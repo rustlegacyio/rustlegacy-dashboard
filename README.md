@@ -29,7 +29,7 @@ owner can host their own, with one Docker container and two lines in the server 
 
 ## ✨ Features
 
-| | |
+| Screen | What you get |
 | --- | --- |
 | 📡 **Live** | Players online per server, 24 h curve, peaks, wipes, memory, restarts |
 | 🗺️ **Map** | Deaths, kills, buildings, player and bot positions, bases; points or heat map, 1 h to 30 days |
