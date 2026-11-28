@@ -24,8 +24,9 @@ export type SiteFeed = {
   events: SiteEvent[];
 };
 
-/** 2 min: 720 KV writes/day, under the 1 000/day Workers KV free tier (60 s hit the cap). */
-export const SITE_FEED_INTERVAL_MS = 120_000;
+/** 4 min: 360 KV writes/day, under the 50 % warning mail of the 1 000/day free tier (2 min sent it daily).
+ *  Must stay well under the site's STALE_MS (10 min) so one failed push does not blank the live blocks. */
+export const SITE_FEED_INTERVAL_MS = 240_000;
 /** A server counts as online when it sent something in the last 3 min. */
 export const ONLINE_MS = 180_000;
 const DAY = 24 * 3_600_000;
