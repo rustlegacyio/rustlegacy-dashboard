@@ -4,7 +4,7 @@ The web dashboard used to run the official [Rust Legacy](https://rustlegacy.io) 
 activity and chat logs, kills and raids, machine health, announcements to players, Discord alerts. Any Rust Legacy
 server owner can host their own.
 
-Next.js (App Router, TypeScript, Tailwind v4), SQLite, Node 22. The UI is in English and French.
+Next.js (App Router, TypeScript, Tailwind v4), SQLite, Node 22. The UI is in English, French, German, Spanish, Portuguese and Russian.
 
 > [!WARNING]
 > **The dashboard has no login of its own.** Anyone who can reach it can read your logs, post announcements and chat
@@ -63,12 +63,12 @@ time.
 
 | Variable | Purpose |
 | -------- | ------- |
-| `INGEST_TOKEN` | Bearer token of the VPS agent for `POST /api/ingest` (not needed without the agent: game servers each get their own token, created in Management) |
+| `INGEST_TOKEN` | Bearer token of the VPS agent for `POST /api/ingest` (not needed without the agent: game servers each get their own token, created in Servers) |
 | `DATA_DIR` | folder of the SQLite database and its backups (`./data` in development, `/data` in the image) |
 | `ALERT_WEBHOOK_URL` | (optional) private Discord webhook for ops alerts, see [Alerts](#alerts); nothing is sent without it |
 | `DISCORD_BOT_TOKEN`, `DISCORD_STATUS_CHANNEL_ID`, `DISCORD_COUNTER_CHANNEL_ID` | (optional) public player counter on Discord, see [Discord counter](#discord-counter) |
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | (optional) raid alerts by DM, see [Discord raid alerts](#discord-raid-alerts) |
-| `TELEMETRY_ENABLED` | `1` on the official dashboard only: opens `POST /api/telemetry` and the "Community" section of Management; otherwise the endpoint answers 404 |
+| `TELEMETRY_ENABLED` | `1` on the official dashboard only: opens `POST /api/telemetry` and the "Community" section of Servers; otherwise the endpoint answers 404 |
 | `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io every 60 s |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
 
@@ -84,7 +84,7 @@ requests itself.
 2. Protect the UI with an authenticating proxy (see [Access](#access)), letting `/api/v2/ingest` and `/api/health` through.
 3. Give the dashboard a **domain name**: s&box refuses IP addresses and private networks. Locally, localhost is only
    accepted on ports 80, 443, 8080 or 8443 (`next dev -p 8080` to test).
-4. In Management, "Add a server": name and region. The token is shown once, with the two lines to paste into the game
+4. On the Servers page, "Add a server": name and region. The token is shown once, with the two lines to paste into the game
    server's config:
 
 ```
@@ -94,7 +94,7 @@ rl_dashboard_token rl_...
 
 The server sends its lines every 5 s and gets the dashboard's announcements and messages in the response. If the
 dashboard is unreachable, it keeps up to 5,000 lines and retries (5 s to 60 s). If its token is refused (401), it stops
-until `rl_dashboard_url` or `rl_dashboard_token` changes. "New token" in Management revokes the old one at once.
+until `rl_dashboard_url` or `rl_dashboard_token` changes. "New token" in Servers revokes the old one at once.
 
 Lines sent: game events (`[Activity]`, `[Bot]`, `[Stats]`...) and the game's server-side warnings and errors (world save,
 Hall of Fame, console commands), shown with a `Warning:` / `Error:` prefix on the Logs page. s&box engine errors and
@@ -135,7 +135,7 @@ URL, then put it in `ALERT_WEBHOOK_URL`. The URL is a secret: never commit or lo
 With `DISCORD_BOT_TOKEN`, the server posts the number of players in game every 60 s (sbox.game counter, all servers):
 
 - `DISCORD_STATUS_CHANNEL_ID`: a single message, edited in place, with the counter, the 24 h peak, the players per
-  official server (non-archived servers in Management) and the last 24 h curve (a PNG drawn by the server and attached:
+  official server (non-archived servers in Servers) and the last 24 h curve (a PNG drawn by the server and attached:
   Discord fetches nothing from the dashboard). The bot must be able to view the channel, send messages, attach files,
   embed links and read history. After a restart it finds its message among the channel's last 20: keep the channel
   read-only for everyone else.
@@ -169,7 +169,7 @@ invite the bot to your Discord (scope `bot applications.commands`, no permission
 `agent/` holds the Python agent (standard library, Python >= 3.10) for Linux servers run as systemd units `rl@1`,
 `rl@2`... It reads `journalctl -u rl@1 -u rl@2 -f -o json`, sends batches (200 lines or 2 s, body <= 900 KB) to
 `POST /api/ingest` and adds a machine sample every 15 s; this is what fills the Machine page. It opens no port. It also
-polls `GET /api/agent/announcements` every 5 s (Bearer token): messages typed in the "Announce to players" panel of the
+polls `GET /api/agent/announcements` every 5 s (Bearer token): messages typed in the "Announcement to players" panel of the
 Live screen are written as `server.announce "text"` into the server's console pipe `/run/rl/<n>.in`, then acknowledged;
 a message not picked up within 10 min expires.
 
