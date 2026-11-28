@@ -109,8 +109,11 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
 - Lines sent: game events (`[Activity]`, `[Bot]`, `[Stats]`...) and the game's server-side warnings and errors (world
   save, Hall of Fame, console commands), shown with a `Warning:` / `Error:` prefix on the Logs page. s&box engine errors
   and uncaught exceptions stay in the server console: the game's code cannot read the engine's log stream.
-- Telemetry (optional, off by default): `rl_telemetry 1` sends the **official** dashboard the server's name, version,
-  players and slots, uptime and next wipe every 5 min, for the community server list. No SteamIDs, no events.
+- Telemetry (on by default, `rl_telemetry_enabled 0` to turn it off): every 5 min, every host (dedicated server or
+  lobby) sends the **official** dashboard its name, version, players and slots, uptime, next wipe, whether it is a
+  dedicated server or a lobby, its frame time (average, worst, hitches) and aggregated network figures (players' ping
+  p50/p95/max, bandwidth in and out, connection quality, connections routed through the host or lost). No SteamIDs,
+  no player names, no events. The host prints one console line when it starts sending.
 
 </details>
 
@@ -137,7 +140,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `ALERT_WEBHOOK_URL` | private Discord webhook for [ops alerts](#-discord) |
 | `DISCORD_BOT_TOKEN`, `DISCORD_STATUS_CHANNEL_ID`, `DISCORD_COUNTER_CHANNEL_ID` | public [player counter](#-discord) on Discord |
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | [raid alerts by DM](#-discord) |
-| `TELEMETRY_ENABLED` | `1` on the official dashboard only (community server list); otherwise `/api/telemetry` answers 404 |
+| `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies); otherwise `/api/telemetry` answers 404 and the page does not exist |
 | `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
 
