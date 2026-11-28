@@ -258,7 +258,7 @@ export function seedDemo(db: Db, nowMs: number): void {
     if (i < entries.length) applyBatch(db, { agent_version: DEMO_VERSION, batch: entries.slice(i).map((e) => e.line) }, nowMs);
   })();
 
-  // Two community servers that turned on rl_telemetry (shown when TELEMETRY_ENABLED=1).
+  // Two community servers that send telemetry (rl_telemetry_enabled) (shown when TELEMETRY_ENABLED=1).
   recordTelemetry(db, { install_id: 'd'.repeat(32), name: 'Chez Bob [FR] Vanilla', game_version: '2.2.0', players: 9, slots: 32, uptime_s: 40_000, next_wipe: null }, nowMs - 2 * MIN);
   recordTelemetry(db, { install_id: 'e'.repeat(32), name: 'Legacy Hardcore x3', game_version: '2.1.4', players: 4, slots: 50, uptime_s: 9_000, next_wipe: '2026-12-03 19:00' }, nowMs - 4 * MIN);
 }
