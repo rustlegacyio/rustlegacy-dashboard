@@ -40,7 +40,7 @@ function MachineChart({
       return t.charts.range(s.name, fmt(t, unit, Math.min(...vals)), fmt(t, unit, Math.max(...vals)), fmt(t, unit, vals[vals.length - 1]));
     })
     .join(t.charts.joiner);
-  const yWidth = unit === 'bytes' ? 56 : 44;
+  const yWidth = unit === 'bytes' ? 56 : unit === 'kbps' ? 72 : 44;
 
   return (
     <Panel id={id} title={title} icon="chart">
@@ -183,5 +183,21 @@ export function MachineCharts({
         />
       </div>
     </>
+  );
+}
+
+/** Community page: players of the official servers, the community's dedicated servers and its lobbies, over 7 days. */
+export function CommunityChart({ rows }: { rows: ChartRow[] }) {
+  const t = useT();
+  const series: Series[] = [
+    { name: t.community.official, legend: t.community.official, ...THIN },
+    { name: t.community.dedicated, legend: `${t.community.dedicated} (${t.charts.styles[1]})`, ...THICK },
+    { name: t.community.lobbies, legend: `${t.community.lobbies} (${t.charts.styles[2]})`, ...THIN, dash: '6 4' },
+  ];
+  return (
+    <MachineChart
+      id="community-chart-title" title={t.community.curve} unit="count" rows={rows} series={series} period="7d"
+      caption={t.community.curveCaption} domain={[0, 'auto']}
+    />
   );
 }

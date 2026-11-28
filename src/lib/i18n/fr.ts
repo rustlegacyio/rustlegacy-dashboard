@@ -24,7 +24,7 @@ const fr = {
     soon: 'bientôt',
     soonLong: ' (bientôt disponible)',
     '/': 'En direct', '/players': 'Joueurs', '/activity': 'Activité', '/chat': 'Chat', '/feedback': 'Retours', '/bots': 'Bots',
-    '/map': 'Carte', '/machine': 'Machine', '/logs': 'Logs', '/servers': 'Gestion', '/stats': 'Stats',
+    '/map': 'Carte', '/machine': 'Machine', '/logs': 'Logs', '/servers': 'Gestion', '/stats': 'Stats', '/community': 'Communauté',
   },
   settings: {
     title: 'Réglages',
@@ -441,6 +441,22 @@ const fr = {
     ariaHeat: (kinds: string, n: number, max: number) =>
       ` Chaleur des ${kinds} : ${p(n, 'événement', 'événements')}, jusqu'à ${max} par case de 50 m.`,
   },
+  community: {
+    help: 'Serveurs et lobbys vus dans les dernières 24 h grâce à leur télémétrie (rl_telemetry_enabled, active par défaut). Déclaré par chaque serveur, non vérifié.',
+    official: 'Officiels',
+    dedicated: 'Serveurs dédiés',
+    lobbies: 'Lobbys',
+    all: 'Tout Rust Legacy',
+    officialNote: 'Nos serveurs, comptés à part : jamais dans les totaux de la communauté.',
+    empty: "Aucun pour l'instant.",
+    total: (servers: number, players: number) => `${servers} en ligne · ${players} joueurs`,
+    ping: (p50: string, p95: string) => `ping ${p50}/${p95} ms`,
+    frame: (ms: string) => `pire image ${ms} ms`,
+    seen: (d: string) => `vu il y a ${d}`,
+    offline: 'hors ligne',
+    curve: 'Joueurs par groupe',
+    curveCaption: 'Joueurs connectés par groupe sur 7 jours, chaque serveur compté une fois par intervalle',
+  },
   admin: {
     badValue: 'Valeur refusée (nom de 1 à 60 caractères).',
     refused: 'Enregistrement refusé.',
@@ -472,9 +488,6 @@ const fr = {
     regions: (n: number) => p(n, 'région', 'régions'),
     archived: (n: number) => `Archivés (${n})`,
     restore: 'Restaurer',
-    community: (n: number) => `Communauté (${n})`,
-    communityHelp: 'Serveurs qui ont activé rl_telemetry, vus dans les dernières 24 h. Déclaré par chaque serveur, non vérifié.',
-    seen: (d: string) => `vu il y a ${d}`,
   },
   send: {
     queued: 'Message en file : il part vers le jeu dans quelques secondes.',

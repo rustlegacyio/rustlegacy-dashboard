@@ -8,7 +8,7 @@ import { ScopePicker } from './ScopePicker';
 import logo from './rust-logo.png';
 
 /** Two tiers: brand, screens and settings (display mode, language); then the scope picker and the live status. */
-export function TopBar({ lastSeenMs, nowMs, demo, servers, feedbackUnread = 0, t }: { lastSeenMs: number | null; nowMs: number; demo: boolean; servers: PickerServer[]; feedbackUnread?: number; t: T }) {
+export function TopBar({ lastSeenMs, nowMs, demo, servers, feedbackUnread = 0, community = false, t }: { lastSeenMs: number | null; nowMs: number; demo: boolean; servers: PickerServer[]; feedbackUnread?: number; community?: boolean; t: T }) {
   const silent = isAgentSilent(lastSeenMs, nowMs);
   const agent =
     lastSeenMs === null
@@ -27,7 +27,7 @@ export function TopBar({ lastSeenMs, nowMs, demo, servers, feedbackUnread = 0, t
             Rust Legacy <span className="font-normal text-muted">/ Ops</span>
           </p>
         </div>
-        <ScreenTabs feedbackUnread={feedbackUnread} />
+        <ScreenTabs feedbackUnread={feedbackUnread} community={community} />
         <div className="flex-none lg:order-last">
           <SettingsMenu />
         </div>
