@@ -509,7 +509,31 @@ describe('game server perf ([Stats] perf block)', () => {
     ins.run(2, 1_200, perf(30, 5));
     ins.run(2, 1_300, JSON.stringify({ players: 3 }));
     const series = [1, 2].map((server) => getGamePerfSeries(db, { server, sinceMs: 0, nowMs: 299_000 }));
-    expect(series[0]).toEqual([{ ts: 1_000, maxMs: 80, pieces: 12 }]);
-    expect(perfRows(series)).toEqual({ frame: [{ ts: 1_000, v: [80, 30] }], pieces: [{ ts: 1_000, v: [12, 5] }] });
+    expect(series[0]).toEqual([{ ts: 1_000, maxMs: 80, pieces: 12, pingP95: null, outKbps: null, players: 1 }]);
+    expect(perfRows(series)).toMatchObject({ frame: [{ ts: 1_000, v: [80, 30] }], pieces: [{ ts: 1_000, v: [12, 5] }] });
+  });
+
+  it('keeps the worst ping p95, bandwidth and players of each bucket ([Stats] net block)', () => {
+    const db = openDb(':memory:');
+    const ins = db.prepare('INSERT INTO stats_snapshots (server, ts, json) VALUES (?, ?, ?)');
+    const line = (players: number, net: Record<string, unknown> | null) =>
+      JSON.stringify({ players, perf: { max_ms: 10, pieces: 0, hitches: 0 }, ...(net ? { net } : {}) });
+    ins.run(1, 1_000, line(4, { ping_p95: 60, out_kbps: 300 }));
+    ins.run(1, 1_500, line(6, { ping_p95: 90, out_kbps: 200 }));
+    ins.run(2, 1_200, line(2, null)); // game 2.8.0: no net block
+    const series = [1, 2].map((server) => getGamePerfSeries(db, { server, sinceMs: 0, nowMs: 299_000 }));
+    expect(series[0]).toEqual([{ ts: 1_000, maxMs: 10, pieces: 0, pingP95: 90, outKbps: 300, players: 6 }]);
+    expect(series[1]).toEqual([{ ts: 1_000, maxMs: 10, pieces: 0, pingP95: null, outKbps: null, players: 2 }]);
+    const rows = perfRows(series);
+    expect(rows.ping).toEqual([{ ts: 1_000, v: [90, null] }]);
+    expect(rows.netOut).toEqual([{ ts: 1_000, v: [300, null] }]);
+    expect(rows.players).toEqual([{ ts: 1_000, v: [6, 2] }]);
+  });
+
+  it('an empty server has no ping, not a zero ping', () => {
+    const db = openDb(':memory:');
+    db.prepare('INSERT INTO stats_snapshots (server, ts, json) VALUES (?, ?, ?)').run(1, 1_000,
+      JSON.stringify({ players: 0, perf: { max_ms: 5, pieces: 0, hitches: 0 }, net: { ping_p95: null, out_kbps: 0 } }));
+    expect(getGamePerfSeries(db, { server: 1, sinceMs: 0, nowMs: 299_000 })[0]).toMatchObject({ pingP95: null, outKbps: 0, players: 0 });
   });
 });

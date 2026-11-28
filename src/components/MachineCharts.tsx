@@ -10,13 +10,14 @@ import { Panel } from './Panel';
 const HEIGHT = 240;
 const GIB = 1024 ** 3;
 
-type Unit = 'bytes' | 'load' | 'percent' | 'ms' | 'count';
+type Unit = 'bytes' | 'load' | 'percent' | 'ms' | 'count' | 'kbps';
 type Series = { name: string; legend: string; width: number; stroke: string; dash?: string };
 
 function fmt(t: T, unit: Unit, v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
   if (unit === 'ms') return `${Math.round(v)} ms`;
   if (unit === 'count') return String(Math.round(v));
+  if (unit === 'kbps') return `${Math.round(v)} kB/s`;
   return unit === 'bytes' ? t.bytes(v * GIB) : unit === 'load' ? t.fixed(v, 2) : `${Math.round(v)} %`;
 }
 
@@ -121,10 +122,14 @@ function perService(services: { name: string; label: string }[], t: T): Series[]
   }));
 }
 
-/** The game servers' own load, from their [Stats] lines: worst frame of each interval and building pieces. */
+/** The game servers' own load, from their [Stats] lines: worst frame, players' ping p95, players, outgoing bandwidth and
+ * building pieces of each interval. */
 export function GameCharts({
-  frame, pieces, services, period,
-}: { frame: ChartRow[]; pieces: ChartRow[]; services: { name: string; label: string }[]; period: MachinePeriod }) {
+  frame, pieces, ping, netOut, players, services, period,
+}: {
+  frame: ChartRow[]; pieces: ChartRow[]; ping: ChartRow[]; netOut: ChartRow[]; players: ChartRow[];
+  services: { name: string; label: string }[]; period: MachinePeriod;
+}) {
   const t = useT();
   const series = perService(services, t);
   return (
@@ -133,6 +138,18 @@ export function GameCharts({
         id="frame-chart-title" title={t.charts.frame} unit="ms" rows={frame} series={series} period={period}
         caption={t.charts.frameCaption}
         domain={[0, 'auto']}
+      />
+      <MachineChart
+        id="ping-chart-title" title={t.charts.ping} unit="ms" rows={ping} series={series} period={period}
+        caption={t.charts.pingCaption} domain={[0, 'auto']}
+      />
+      <MachineChart
+        id="players-chart-title" title={t.charts.serverPlayers} unit="count" rows={players} series={series} period={period}
+        caption={t.charts.serverPlayersCaption} domain={[0, 'auto']}
+      />
+      <MachineChart
+        id="net-out-chart-title" title={t.charts.netOut} unit="kbps" rows={netOut} series={series} period={period}
+        caption={t.charts.netOutCaption} domain={[0, 'auto']}
       />
       <MachineChart
         id="pieces-chart-title" title={t.charts.pieces} unit="count" rows={pieces} series={series} period={period}

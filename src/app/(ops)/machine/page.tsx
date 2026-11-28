@@ -29,7 +29,7 @@ export default async function MachinePage({ searchParams }: { searchParams: Prom
         <MachinePeriodNav params={params} t={t} />
       </PageHead>
       <MachineStatus view={view} nowMs={nowMs} t={t} />
-      {perf.frame.length ? <GameCharts frame={perf.frame} pieces={perf.pieces} services={services} period={params.period} /> : null}
+      {perf.frame.length ? <GameCharts {...perf} services={services} period={params.period} /> : null}
       {view.state === 'ok' ? (
         <MachineCharts memory={charts.memory} load={charts.load} disk={charts.disk} services={services} period={params.period} />
       ) : null}

@@ -49,22 +49,21 @@ export function getMachineView(db: Db, p: MachineParams, servers: number[], nowM
 
 export type ChartRow = { ts: number; v: (number | null)[] };
 
-/** Rows for the game server charts, one value per server (same order as `series`): worst frame (ms) and building pieces. */
-export function perfRows(series: GamePerfPoint[][]): { frame: ChartRow[]; pieces: ChartRow[] } {
-  const byTs = new Map<number, { frame: (number | null)[]; pieces: (number | null)[] }>();
+/** Rows for the game server charts, one value per server (same order as `series`): worst frame (ms), building pieces,
+ * players' ping p95 (ms), outgoing bandwidth (kB/s) and players. */
+export function perfRows(series: GamePerfPoint[][]): Record<'frame' | 'pieces' | 'ping' | 'netOut' | 'players', ChartRow[]> {
+  const keys = { frame: 'maxMs', pieces: 'pieces', ping: 'pingP95', netOut: 'outKbps', players: 'players' } as const;
+  const byTs = new Map<number, Record<keyof typeof keys, (number | null)[]>>();
   series.forEach((points, i) => {
     for (const p of points) {
-      const row = byTs.get(p.ts) ?? { frame: series.map(() => null), pieces: series.map(() => null) };
-      row.frame[i] = p.maxMs;
-      row.pieces[i] = p.pieces;
+      const row = byTs.get(p.ts) ?? { frame: series.map(() => null), pieces: series.map(() => null), ping: series.map(() => null), netOut: series.map(() => null), players: series.map(() => null) };
+      for (const k of Object.keys(keys) as (keyof typeof keys)[]) row[k][i] = p[keys[k]];
       byTs.set(p.ts, row);
     }
   });
   const times = [...byTs.keys()].sort((a, b) => a - b);
-  return {
-    frame: times.map((ts) => ({ ts, v: byTs.get(ts)!.frame })),
-    pieces: times.map((ts) => ({ ts, v: byTs.get(ts)!.pieces })),
-  };
+  const rows = (k: keyof typeof keys) => times.map((ts) => ({ ts, v: byTs.get(ts)![k] }));
+  return { frame: rows('frame'), pieces: rows('pieces'), ping: rows('ping'), netOut: rows('netOut'), players: rows('players') };
 }
 
 /** Rows for the three charts. Memory is in gibibytes, one value per displayed service; disk is a percentage. */
