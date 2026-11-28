@@ -102,7 +102,7 @@ describe('runRetention: plain tables', () => {
 
   it('returns a count for every managed table (0 when nothing to do)', () => {
     const r = runRetention(openDb(':memory:'), NOW);
-    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0 });
+    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0 });
   });
 });
 
@@ -877,5 +877,17 @@ describe('single live chain under failures (fix round 4)', () => {
     const before = h.pending.length;
     expect(startMaintenance(h.opts)).toBe(false);
     expect(h.pending).toHaveLength(before);
+  });
+});
+
+describe('runRetention: community samples', () => {
+  it('drops community samples older than SNAPSHOT_DAYS', () => {
+    const db = openDb(':memory:');
+    const now = 1_800_000_000_000;
+    const ins = db.prepare('INSERT INTO community_samples (install_id, ts, kind, players, json) VALUES (?, ?, NULL, 1, NULL)');
+    ins.run('a'.repeat(32), now - 31 * 86_400_000);
+    ins.run('b'.repeat(32), now - 86_400_000);
+    expect(runRetention(db, now).deleted.community_samples).toBe(1);
+    expect((db.prepare('SELECT install_id FROM community_samples').all() as { install_id: string }[]).map((r) => r.install_id)).toEqual(['b'.repeat(32)]);
   });
 });

@@ -132,5 +132,6 @@ export function runRetention(db: Db, nowMs: number): { deleted: Record<string, n
   deleted.stats_snapshots = byAge('stats_snapshots', SNAPSHOT_DAYS);
   deleted.sbox_samples = byAge('sbox_samples', SBOX_SAMPLE_DAYS);
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
+  deleted.community_samples = byAge('community_samples', SNAPSHOT_DAYS);
   return { deleted };
 }
