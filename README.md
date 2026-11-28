@@ -112,8 +112,9 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
 - Telemetry (on by default, `rl_telemetry_enabled 0` to turn it off): every 5 min, every host (dedicated server or
   lobby) sends the **official** dashboard its name, version, players and slots, uptime, next wipe, whether it is a
   dedicated server or a lobby, its frame time (average, worst, hitches) and aggregated network figures (players' ping
-  p50/p95/max, bandwidth in and out, connection quality). No SteamIDs,
-  no player names, no events. The host prints one console line when it starts sending.
+  p50/p95/max, bandwidth in and out, connection quality). No SteamIDs, no player list, no events; the server or lobby
+  name is sent as set (a lobby's default name holds its host's Steam name). The host prints one console line when it
+  starts sending.
 
 </details>
 

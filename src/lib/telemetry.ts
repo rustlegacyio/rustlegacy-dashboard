@@ -35,17 +35,21 @@ export const MAX_ACTIVE_SERVERS = 500;
 /** Same for lobbies, counted apart so a wave of lobbies never keeps a dedicated server out. */
 export const MAX_ACTIVE_LOBBIES = 2000;
 const FORGET_AFTER_MS = 7 * 86_400_000;
-const LIST_LIMIT = 300;
+/** The game pings every 5 min: a faster sender (forged, no token) still adds at most one history row per install per 4 min. */
+const SAMPLE_GAP_MS = 240_000;
 
-/** Upserts one telemetry ping and keeps it as a sample; a second ping of the same install within a minute is refused (nothing
- * written), and so is a new install while its kind's cap is reached. Installs silent for 7 days are forgotten. */
+/** Upserts one telemetry ping and keeps it as a sample (at most one per SAMPLE_GAP_MS); a second ping of the same install
+ * within a minute is refused (nothing written), and so is a new install, or one changing kind, while that kind's cap is reached.
+ * Installs silent for 7 days are forgotten. */
 export function recordTelemetry(db: Db, t: TelemetryBody, nowMs: number): 'ok' | 'rate-limited' {
-  const prev = db.prepare('SELECT last_seen FROM community_servers WHERE install_id = ?').get(t.install_id) as { last_seen: number } | undefined;
+  const prev = db.prepare('SELECT last_seen, kind FROM community_servers WHERE install_id = ?').get(t.install_id) as
+    { last_seen: number; kind: string | null } | undefined;
   if (prev && nowMs - prev.last_seen < MIN_GAP_MS) return 'rate-limited';
   const kind = t.kind ?? null;
-  if (!prev) {
-    db.prepare('DELETE FROM community_servers WHERE last_seen < ?').run(nowMs - FORGET_AFTER_MS);
-    const lobby = kind === 'lobby';
+  const lobby = kind === 'lobby';
+  // a known install switching between lobby and dedicated is counted against its new kind's cap, like a new one
+  if (!prev || (prev.kind === 'lobby') !== lobby) {
+    if (!prev) db.prepare('DELETE FROM community_servers WHERE last_seen < ?').run(nowMs - FORGET_AFTER_MS);
     const active = db.prepare(
       `SELECT COUNT(*) AS n FROM community_servers WHERE last_seen >= ? AND ${lobby ? "kind = 'lobby'" : "(kind IS NULL OR kind <> 'lobby')"}`,
     ).get(nowMs - LIST_WINDOW_MS) as { n: number };
@@ -60,8 +64,11 @@ export function recordTelemetry(db: Db, t: TelemetryBody, nowMs: number): 'ok' |
          slots = excluded.slots, uptime_s = excluded.uptime_s, next_wipe = excluded.next_wipe, last_seen = excluded.last_seen,
          kind = excluded.kind, stats = excluded.stats`,
     ).run(t.install_id, t.name, t.game_version, t.players, t.slots, t.uptime_s, t.next_wipe, nowMs, nowMs, kind, stats);
-    db.prepare('INSERT INTO community_samples (install_id, ts, kind, players, json) VALUES (?, ?, ?, ?, ?)')
-      .run(t.install_id, nowMs, kind, t.players, stats);
+    const last = db.prepare('SELECT MAX(ts) AS ts FROM community_samples WHERE install_id = ?').get(t.install_id) as { ts: number | null };
+    if (last.ts === null || nowMs - last.ts >= SAMPLE_GAP_MS) {
+      db.prepare('INSERT INTO community_samples (install_id, ts, kind, players, json) VALUES (?, ?, ?, ?, ?)')
+        .run(t.install_id, nowMs, kind, t.players, stats);
+    }
   })();
   return 'ok';
 }
@@ -83,14 +90,15 @@ function readStats(json: string | null): { perf: PerfStats | null; net: NetStats
   };
 }
 
-/** Community servers seen in the last 24 h, most players first, at most LIST_LIMIT. */
+/** Community servers seen in the last 24 h, most players first. No row limit: the caps bound it (MAX_ACTIVE_SERVERS +
+ * MAX_ACTIVE_LOBBIES, plus the officials), and a cut would drop empty servers and skew the Community totals. */
 export function listCommunity(db: Db, nowMs: number): CommunityServer[] {
   const rows = db.prepare(
     `SELECT c.install_id AS installId, c.name, game_version AS gameVersion, c.players, slots, uptime_s AS uptimeS, next_wipe AS nextWipe,
        first_seen AS firstSeen, c.last_seen AS lastSeen, c.kind, c.stats, s.id AS official
      FROM community_servers c LEFT JOIN servers s ON s.install_id = c.install_id AND s.archived_at IS NULL
-     WHERE c.last_seen >= ? ORDER BY c.players DESC, c.name LIMIT ?`,
-  ).all(nowMs - LIST_WINDOW_MS, LIST_LIMIT) as (Omit<CommunityServer, 'online' | 'perf' | 'net'> & { stats: string | null })[];
+     WHERE c.last_seen >= ? ORDER BY c.players DESC, c.name`,
+  ).all(nowMs - LIST_WINDOW_MS) as (Omit<CommunityServer, 'online' | 'perf' | 'net'> & { stats: string | null })[];
   return rows.map(({ stats, kind, ...r }) => ({
     ...r,
     kind: kind === 'dedicated' || kind === 'lobby' ? kind : null,
