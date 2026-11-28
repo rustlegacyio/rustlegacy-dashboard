@@ -30,6 +30,7 @@ export function migrate(db: Database): void {
   const srv = db.prepare("SELECT name FROM pragma_table_info('servers')").all() as { name: string }[];
   if (!srv.some((c) => c.name === 'token_hash')) db.exec('ALTER TABLE servers ADD COLUMN token_hash TEXT');
   if (!srv.some((c) => c.name === 'last_seen')) db.exec('ALTER TABLE servers ADD COLUMN last_seen INTEGER');
+  if (!srv.some((c) => c.name === 'install_id')) db.exec('ALTER TABLE servers ADD COLUMN install_id TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_servers_token ON servers (token_hash)');
   // Community servers recorded before the kind and stats of each ping.
   const cs = db.prepare("SELECT name FROM pragma_table_info('community_servers')").all() as { name: string }[];

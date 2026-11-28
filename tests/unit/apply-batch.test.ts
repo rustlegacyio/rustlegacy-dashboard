@@ -315,4 +315,27 @@ describe('corrupt previous machine sample', () => {
     db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)').run(T0 - 60_000, 'null');
     expect(() => applyBatch(db, body([], sample(T0, 5, 5)), T0 + 1000)).not.toThrow();
   });
+
+  describe('[Stats] install id', () => {
+    const ID = 'a'.repeat(32);
+    const stats = (server: number, ts: number, installId: string): IngestLine =>
+      ({ server, cursor: `c${++n}`, ts, line: `[Stats] {"players":0,"install_id":"${installId}"}` });
+    const idOf = (server: number) => (db.prepare('SELECT install_id FROM servers WHERE id = ?').get(server) as { install_id: string | null }).install_id;
+
+    it('[Stats] links its install id', () => {
+      applyBatch(db, body([stats(1, T0, ID)]), T0);
+      expect(idOf(1)).toBe(ID);
+    });
+    it('invalid install id is ignored', () => {
+      applyBatch(db, body([stats(1, T0, 'zz')]), T0);
+      expect(idOf(1)).toBeNull();
+    });
+    it('the last server to announce an id keeps it', () => {
+      db.prepare("INSERT INTO servers (id, name) VALUES (3, 'NA #1')").run();
+      applyBatch(db, body([stats(1, T0, ID)]), T0);
+      applyBatch(db, body([stats(3, T0 + 1000, ID)]), T0 + 1000);
+      expect(idOf(3)).toBe(ID);
+      expect(idOf(1)).toBeNull();
+    });
+  });
 });

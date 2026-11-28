@@ -128,7 +128,9 @@ CREATE TABLE IF NOT EXISTS servers (
   region TEXT,
   archived_at INTEGER,
   token_hash TEXT,
-  last_seen INTEGER
+  last_seen INTEGER,
+  -- telemetry install id the server announces in its authenticated [Stats] lines: marks its telemetry as official
+  install_id TEXT
 );
 
 -- Telemetry of community servers (official dashboard only, TELEMETRY_ENABLED=1): declared by each server, not verified.

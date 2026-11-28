@@ -57,6 +57,9 @@ export function applyBatch(
     const trimStructures = db.prepare(
       'DELETE FROM structure_snapshots WHERE server = ? AND ts < (SELECT MAX(ts) FROM structure_snapshots WHERE server = ?)',
     );
+    // [Stats] comes from the server's own token or the agent: the only trusted link between a telemetry id and a server
+    const freeInstall = db.prepare('UPDATE servers SET install_id = NULL WHERE install_id = ? AND id <> ?');
+    const setInstall = db.prepare('UPDATE servers SET install_id = ? WHERE id = ?');
     const addPing = db.prepare(
       `UPDATE players SET ping_n = ping_n + 1, ping_sum = ping_sum + @p,
          ping_min = MIN(COALESCE(ping_min, @p), @p), ping_max = MAX(COALESCE(ping_max, @p), @p) WHERE steam_id = @id`,
@@ -140,7 +143,14 @@ export function applyBatch(
       }
       accepted++;
       if (p.type === 'unreadable' && source === 'agent') bumpUnreadable.run(now, body.agent_version);
-      else if (p.type === 'stats') insSnap.stats.run(l.server, l.ts, JSON.stringify(p.data));
+      else if (p.type === 'stats') {
+        insSnap.stats.run(l.server, l.ts, JSON.stringify(p.data));
+        const id = p.data.install_id;
+        if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) {
+          freeInstall.run(id, l.server);
+          setInstall.run(id, l.server);
+        }
+      }
       else if (p.type === 'players') {
         insSnap.players.run(l.server, l.ts, JSON.stringify(p.data));
         // 0 and 10 s or more are not a real round trip (host's own player, a stalled connection)
