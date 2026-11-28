@@ -1,0 +1,20 @@
+/** The N of rl@N, unique across every VPS (1..999). */
+export type ServerId = number;
+
+export type ParsedLine =
+  | {
+      type: 'activity';
+      kind: string;
+      actorName: string;
+      actorId: string | null;
+      x: number | null;
+      y: number | null;
+      z: number | null;
+      detail: string | null;
+    }
+  | { type: 'stats'; data: Record<string, unknown> }
+  | { type: 'players'; data: unknown[] }
+  | { type: 'bots'; data: unknown[] }
+  | { type: 'structures'; data: unknown[] }
+  | { type: 'other'; text: string }
+  | { type: 'unreadable'; text: string; reason: string };

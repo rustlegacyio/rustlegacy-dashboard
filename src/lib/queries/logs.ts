@@ -1,0 +1,59 @@
+import type { Db } from '../db/client';
+import type { ServerId } from '../parse/types';
+import { clampInt, finiteOrUndef, inServers } from './util';
+
+export type RawLogRow = { server: ServerId; ts: number; line: string };
+/** A row plus its real length; `truncated` when `line` was cut to `maxLineChars`. */
+export type LogRow = RawLogRow & { truncated: boolean; fullLength: number };
+/** Characters of a log line the screen renders; the agent accepts lines up to 250 000. */
+export const LOG_LINE_MAX = 2000;
+
+/**
+ * Literal substring search (LIKE metacharacters % _ \ are escaped; ASCII case-insensitive, SQLite LIKE).
+ * Empty/absent q = no text filter. Newest first, limit clamped 1..1000.
+ * `maxLineChars` cuts each line in SQL (the full text is never loaded); without it lines are whole.
+ */
+export function searchLogs(
+  db: Db,
+  o: { q?: string; servers?: number[]; sinceMs?: number; limit: number; maxLineChars?: number; unreadableOnly?: boolean },
+): LogRow[] {
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  if (o.q) {
+    where.push("line LIKE ? ESCAPE '\\'");
+    params.push(`%${o.q.replace(/[\\%_]/g, '\\$&')}%`);
+  }
+  if (o.unreadableOnly) where.push('unreadable_reason IS NOT NULL');
+  if (o.servers !== undefined) { const c = inServers(o.servers); where.push(c.sql); params.push(...c.params); }
+  const since = finiteOrUndef(o.sinceMs);
+  if (since !== undefined) { where.push('ts >= ?'); params.push(since); }
+  const cap = o.maxLineChars === undefined ? undefined : clampInt(o.maxLineChars, 1, 250_000);
+  const col = cap === undefined ? 'line' : `substr(line, 1, ${cap}) AS line`;
+  // SQLite counts code points (not UTF-16 units): compare like with like, and never cut a surrogate pair.
+  const shown = cap === undefined ? 'length(line)' : `length(substr(line, 1, ${cap}))`;
+  params.push(clampInt(o.limit, 1, 1000));
+  const rows = db
+    .prepare(`SELECT server, ts, ${col}, length(line) AS fullLength, ${shown} AS shownLength FROM raw_logs ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ts DESC, rowid DESC LIMIT ?`)
+    .all(...params) as (RawLogRow & { fullLength: number; shownLength: number })[];
+  return rows.map(({ shownLength, ...r }) => ({ ...r, truncated: r.fullLength > shownLength }));
+}
+
+export type UnreadableLine = { server: ServerId; ts: number; line: string; reason: string };
+export type UnreadableSummary = { count: number; latest: UnreadableLine[] };
+
+/**
+ * Lignes que le parseur n'a pas su lire depuis `sinceMs` : leur nombre et les `limit` plus récentes
+ * (ligne coupée à `maxLineChars` en SQL, raison comprise). Les lignes d'avant la colonne n'ont pas de raison : non comptées.
+ */
+export function getUnreadableSummary(db: Db, o: { sinceMs: number; limit: number; maxLineChars?: number }): UnreadableSummary {
+  const since = finiteOrUndef(o.sinceMs) ?? 0;
+  const cap = clampInt(o.maxLineChars ?? 300, 1, 250_000);
+  const count = (db.prepare('SELECT COUNT(*) AS n FROM raw_logs WHERE unreadable_reason IS NOT NULL AND ts >= ?').get(since) as { n: number }).n;
+  const latest = db
+    .prepare(
+      `SELECT server, ts, substr(line, 1, ${cap}) AS line, unreadable_reason AS reason FROM raw_logs
+       WHERE unreadable_reason IS NOT NULL AND ts >= ? ORDER BY ts DESC, rowid DESC LIMIT ?`,
+    )
+    .all(since, clampInt(o.limit, 1, 100)) as UnreadableLine[];
+  return { count, latest };
+}

@@ -1,0 +1,150 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import fr from '@/lib/i18n/fr';
+import { openDb, type Db } from '@/lib/db/client';
+import { migrate } from '@/lib/db/migrate';
+import { getDb, resetDb } from '@/lib/db/instance';
+import { createAnnouncements, pendingAnnouncements } from '@/lib/announce';
+import { describeEvent } from '@/lib/activity-text';
+import { getChatView, parseChatFilter, splitMentions } from '@/lib/chat';
+import { applyBatch } from '@/lib/ingest/apply';
+import { getLiveView } from '@/lib/live-data';
+import { wipeText } from '@/components/ServerStates';
+import { POST as chat } from '@/app/api/chat/route';
+import { ALICE, BOB, seed, T0 } from '../fixtures/seed';
+
+let dir: string;
+let db: Db;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'rl-chat-'));
+  db = openDb(join(dir, 'd.db'));
+  seed(db);
+});
+afterEach(() => {
+  db.close();
+  resetDb();
+  delete process.env.DATA_DIR;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const names = new Map([['alice', ALICE], ['bob (le) bricoleur', BOB], ['bob', '76561198000000099']]);
+
+describe('splitMentions', () => {
+  it('links the longest known name after @, case ignored', () => {
+    expect(splitMentions('hey @bob (le) bricoleur, ça va', names)).toEqual([
+      { text: 'hey ' }, { text: '@bob (le) bricoleur', steamId: BOB }, { text: ', ça va' },
+    ]);
+    expect(splitMentions('@Alice!', names)).toEqual([{ text: '@Alice', steamId: ALICE }, { text: '!' }]);
+  });
+  it('ignores mail-like @, unknown names and a name followed by a letter', () => {
+    expect(splitMentions('a@alice', names)).toEqual([{ text: 'a@alice' }]);
+    expect(splitMentions('@zed hi', names)).toEqual([{ text: '@zed hi' }]);
+    expect(splitMentions('@alicette', names)).toEqual([{ text: '@alicette' }]);
+    expect(splitMentions('', names)).toEqual([{ text: '' }]);
+  });
+});
+
+describe('chat view', () => {
+  it('chat, /w, /r and dashboard messages, oldest first, whisper target parsed, @ linked', () => {
+    const ev = db.prepare('INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?,?,?,?,?,?,?)');
+    ev.run(1, T0 - 50, 'CHAT', ALICE, 'Alice', 'salut @bob (le) bricoleur', 'k1');
+    ev.run(2, T0 - 40, 'WHISPER', BOB, 'Bob (le) Bricoleur', `to=Alice (${ALICE}) :: on trade ?`, 'k2');
+    ev.run(2, T0 - 30, 'REPLY', ALICE, 'Alice', 'to=Admin (dashboard) :: un tricheur', 'k3');
+    createAnnouncements(db, 'je regarde', [1], T0 - 20, 'whisper', ALICE);
+    const v = getChatView(db, [1, 2], T0, fr);
+    expect(v.lines.map((l) => l.kind)).toEqual(['CHAT', 'WHISPER', 'REPLY', 'WHISPER']);
+    expect(v.lines[0].message).toEqual([{ text: 'salut ' }, { text: '@bob (le) bricoleur', steamId: BOB }]);
+    expect(v.lines[1]).toMatchObject({ author: 'Bob (le) Bricoleur', authorId: BOB, to: { name: 'Alice', id: ALICE }, message: [{ text: 'on trade ?' }] });
+    expect(v.lines[2].to).toEqual({ name: 'Admin', id: 'dashboard' });
+    expect(v.lines[3]).toMatchObject({ author: 'Admin', authorId: null, to: { name: 'Alice', id: ALICE } });
+    expect(v.lines[3].message[0].text).toMatch(/^je regarde \(/); // undelivered: status shown
+    expect(getChatView(db, [2], T0, fr).lines.every((l) => l.server === 2)).toBe(true);
+    expect(v.lastPartner).toEqual({ name: 'Alice', steamId: ALICE }); // Admin's whisper to Alice is the latest
+  });
+  it('bot lines from the game log, and the author / type / text filters', () => {
+    applyBatch(db, {
+      agent_version: 't', batch: [
+        { server: 1, ts: T0 - 60, cursor: 'b1', line: '[Activity] CHAT Gizmo (bot:7) gg @alice' },
+        { server: 1, ts: T0 - 55, cursor: 'b2', line: `[Activity] WHISPER Gizmo (bot:7) to=Alice (${ALICE}) :: need a hand?` },
+        { server: 1, ts: T0 - 50, cursor: 'b3', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 salut` },
+      ],
+    }, T0);
+    createAnnouncements(db, 'restart à 5 h', [1], T0 - 20);
+    const kinds = (sp: Record<string, string>) => getChatView(db, [1], T0,fr, parseChatFilter(sp)).lines.map((l) => `${l.kind} ${l.author}`);
+    expect(kinds({})).toEqual(['CHAT Alice', 'ANNOUNCE Annonce']); // bot lines live on the Bots page
+    expect(getChatView(db, [1], T0, fr, parseChatFilter({ from: 'bots' })).lines[1]).toMatchObject({ authorId: 'bot:7', to: { name: 'Alice', id: ALICE }, message: [{ text: 'need a hand?' }] });
+    expect(kinds({ from: 'bots' })).toEqual(['CHAT Gizmo', 'WHISPER Gizmo']);
+    expect(kinds({ from: 'players' })).toEqual(['CHAT Alice']);
+    expect(kinds({ from: 'admin' })).toEqual(['ANNOUNCE Annonce']);
+    expect(kinds({ type: 'private' })).toEqual([]);
+    expect(kinds({ type: 'public', from: 'bots' })).toEqual(['CHAT Gizmo']);
+    expect(kinds({ q: 'SALUT' })).toEqual(['CHAT Alice']);
+    expect(kinds({ q: 'restart' })).toEqual(['ANNOUNCE Annonce']);
+    expect(kinds({ q: '100%' })).toEqual([]); // LIKE metacharacters are literal
+    expect(parseChatFilter({ from: 'x', type: ['public'], q: '  a  ' })).toEqual({ from: 'all', type: 'all', q: 'a' });
+  });
+  it('/r answers the player who last whispered to Admin', () => {
+    db.prepare('INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?,?,?,?,?,?,?)')
+      .run(1, T0 - 30, 'WHISPER', BOB, 'Bob', 'to=Admin (dashboard) :: aide', 'k1');
+    expect(getChatView(db, [1, 2], T0, fr).lastPartner).toEqual({ name: 'Bob', steamId: BOB });
+  });
+  it('describes whispers and replies in the feeds', () => {
+    expect(describeEvent({ kind: 'WHISPER', actorName: 'Bob', detail: `to=Alice (${ALICE}) :: yo` }, fr).text).toBe('Bob → Alice : yo');
+    expect(describeEvent({ kind: 'REPLY', actorName: 'Bob', detail: 'garbage' }, fr).text).toBe('Bob a chuchoté');
+  });
+});
+
+describe('wipe dates', () => {
+  it('come from the latest [Stats] (Unix seconds) and read in French', () => {
+    db.prepare('INSERT INTO stats_snapshots (server, ts, json) VALUES (?,?,?)').run(
+      1, T0, JSON.stringify({ players: 1, slots: 50, wiped: (T0 - 86_400_000) / 1000, next_wipe: -1 }),
+    );
+    const p = getLiveView(db, T0, [1], fr).places[0];
+    expect(p).toMatchObject({ slots: 50, wipedAt: T0 - 86_400_000, nextWipeAt: null });
+    expect(wipeText(p, T0, fr)).toMatch(/^Wipe il y a 1 j/);
+    expect(wipeText({ ...p, nextWipeAt: T0 + 3_600_000 }, T0, fr)).toMatch(/· prochain .* \(dans 1 h/);
+    expect(wipeText({ ...p, wipedAt: null }, T0, fr)).toBeNull();
+  });
+});
+
+describe('announcements table migration', () => {
+  it('adds kind and target to an old table, old rows stay popups', () => {
+    const old = new Database(join(dir, 'old.db'));
+    old.exec('CREATE TABLE announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, server INTEGER NOT NULL, created_at INTEGER NOT NULL, text TEXT NOT NULL, delivered_at INTEGER)');
+    old.prepare('INSERT INTO announcements (server, created_at, text) VALUES (1, ?, ?)').run(T0, 'vieux');
+    migrate(old);
+    expect(pendingAnnouncements(old, T0)).toEqual([{ id: 1, server: 1, text: 'vieux', kind: 'announce', to: null }]);
+    old.close();
+  });
+});
+
+describe('POST /api/chat', () => {
+  const post = (body: unknown) =>
+    chat(new Request('http://localhost/api/chat', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }));
+  beforeEach(() => {
+    process.env.DATA_DIR = join(dir, 'api');
+  });
+  it('queues a chat line for the servers, a whisper on the player server, 409 when offline', async () => {
+    const live = getDb();
+    live.prepare('INSERT INTO players_snapshots (server, ts, json) VALUES (?,?,?)').run(2, Date.now(), JSON.stringify([{ steam_id: ALICE, name: 'Alice' }]));
+    expect((await post({ text: 'bonsoir', servers: [1, 2] })).status).toBe(200);
+    expect((await post({ text: 'yo', servers: [1], to: ALICE })).status).toBe(200);
+    expect((await post({ text: 'yo', servers: [1, 2], to: BOB })).status).toBe(409);
+    expect((await post({ text: 'yo', servers: [1, 2], to: 'abc' })).status).toBe(400);
+    expect(pendingAnnouncements(live, Date.now()).map((a) => [a.server, a.kind, a.to])).toEqual([
+      [1, 'say', null], [2, 'say', null], [2, 'whisper', ALICE],
+    ]);
+  });
+  it('400 on an archived, unknown or empty server list, nothing queued', async () => {
+    const live = getDb();
+    live.prepare('UPDATE servers SET archived_at = 1 WHERE id = 2').run();
+    expect((await post({ text: 'x', servers: [1, 2] })).status).toBe(400);
+    expect((await post({ text: 'x', servers: [1, 9] })).status).toBe(400);
+    expect((await post({ text: 'x', servers: [] })).status).toBe(400);
+    expect((await post({ text: 'x', server: 'all' })).status).toBe(400);
+    expect(pendingAnnouncements(live, Date.now())).toEqual([]);
+  });
+});

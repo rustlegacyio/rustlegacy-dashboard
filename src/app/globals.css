@@ -1,0 +1,257 @@
+@import 'tailwindcss';
+
+/* Dark (default) values; light overrides below. */
+:root {
+  color-scheme: dark;
+  --bg: #2b2b2f;
+  --panel: #38383d;
+  --panel-2: #414147;
+  --bar: #232326;
+  --line: #4a4a50;
+  --text: #e9e6df;
+  --muted: #a4a19a; /* was #9a978f (4.0:1 on panel); lightened to reach AA 4.5:1 */
+  --accent: #d6452b;
+  --good: #6fbf73;
+  --warn: #e0a93b;
+  --critical: #d6452b;
+  /* Derived for accessibility (see design.md): text on accent surfaces, focus ring and chart line on panels. */
+  --accent-strong: #d4442b;
+  --accent-bright: #e2644a;
+  --key-edge: #7d2a19;
+  /* Header band (Ambiance): contour lines, every fifth one stronger. */
+  --topo: #403f45;
+  --topo-index: #59565b;
+  /* Map markers (MAP_KINDS holds the same dark values), >= 3:1 on --bar and --panel. */
+  --map-deaths: #f2c14e;
+  --map-kills: #ff7a5c;
+  --map-builds: #d9c3a0;
+  --map-players: #7fd08a;
+  --map-bots: #c9a7f5;
+  --map-bases: #6fc6e8;
+  /* Heat map ramp (HEAT_STOPS): embers glowing on the dark relief. */
+  --heat-1: #7a2e1c;
+  --heat-2: #c4482a;
+  --heat-3: #f08a3c;
+  --heat-4: #ffd88a;
+  /* Activity chips: a tint of the kind colour, text in the same family (>= 4.5:1). Combat rust, death ochre,
+     connection green, chat blue, admin violet, building warm grey, the rest neutral. */
+  --chip-kill-bg: #5b2f26;
+  --chip-kill-fg: #ffb7a3;
+  --chip-build-bg: #45403a;
+  --chip-build-fg: #e4d6c0;
+  --chip-join-bg: #29452d;
+  --chip-join-fg: #a4dfaa;
+  --chip-sleeper-bg: #5b2f26;
+  --chip-sleeper-fg: #ffb7a3;
+  --chip-death-bg: #4f3f1f;
+  --chip-death-fg: #f2cf7d;
+  --chip-leave-bg: #434348;
+  --chip-leave-fg: #cbc8c1;
+  --chip-admin-bg: #3d3557;
+  --chip-admin-fg: #cfc1f7;
+  --chip-chat-bg: #23404f;
+  --chip-chat-fg: #a3d3ec;
+  --chip-other-bg: #434348;
+  --chip-other-fg: #cbc8c1;
+}
+
+/* Light: warm grey paper, the dark ink becomes the text, rust darkened to keep 4.5:1 (see design.md).
+   data-theme is set before first paint by MODE_SCRIPT (src/lib/mode.ts); chips have their own light tints. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e3e1dd;
+  --panel: #f5f4f1;
+  --panel-2: #dcd9d4;
+  --bar: #ebe9e5;
+  --line: #d3d0ca;
+  --text: #232326;
+  --muted: #5f5c57;
+  --accent: #c43b22;
+  --good: #2e7a3b;
+  --warn: #8a5d0c;
+  --critical: #c43b22;
+  --accent-strong: #b8361f;
+  --accent-bright: #b8361f;
+  --key-edge: #6e2414;
+  --topo: #cfcbc5;
+  --topo-index: #b1aca4;
+  --map-deaths: #8c6000;
+  --map-kills: #b8361f;
+  --map-builds: #77603f;
+  --map-players: #2e7a3b;
+  --map-bots: #6a4fb0;
+  --map-bases: #1d6f93;
+  /* Heat on paper: sand to deep rust, darker where busier. */
+  --heat-1: #f0d2a8;
+  --heat-2: #e39a58;
+  --heat-3: #c4502a;
+  --heat-4: #7c1e10;
+  --chip-kill-bg: #f6ddd5;
+  --chip-kill-fg: #9c2c17;
+  --chip-build-bg: #ece4d8;
+  --chip-build-fg: #654f30;
+  --chip-join-bg: #dcefdd;
+  --chip-join-fg: #22652d;
+  --chip-sleeper-bg: #f6ddd5;
+  --chip-sleeper-fg: #9c2c17;
+  --chip-death-bg: #f3e6c4;
+  --chip-death-fg: #6f4c06;
+  --chip-leave-bg: #e4e2de;
+  --chip-leave-fg: #4c4944;
+  --chip-admin-bg: #e6e0f5;
+  --chip-admin-fg: #4c3c84;
+  --chip-chat-bg: #d8e9f2;
+  --chip-chat-fg: #1c5573;
+  --chip-other-bg: #e4e2de;
+  --chip-other-fg: #4c4944;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-bar: var(--bar);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-critical: var(--critical);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-bright: var(--accent-bright);
+  --font-sans: var(--font-roboto-condensed), 'Roboto Condensed', sans-serif;
+  --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', monospace;
+  --radius-*: initial;
+}
+
+html {
+  scrollbar-color: var(--muted) var(--bar);
+}
+
+/* Raised key (from the agents dashboard): a dark lower edge that sinks on press. Primary actions only. */
+.key {
+  box-shadow: 0 3px 0 0 var(--key-edge), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.key:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.key:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45);
+}
+
+/* Table rows: a faint tint under the pointer, so a long row is easy to follow. */
+tbody tr:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+/* Signature: one cell per server slot. */
+.cell {
+  height: 9px;
+  background: var(--panel-2);
+  transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cell-on {
+  background: var(--accent-strong);
+}
+
+::selection {
+  background: var(--accent-strong);
+  color: #ffffff;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+/* Uppercase condensed banners: logo and section titles only (16 px and up); smaller labels stay in sentence case. */
+.banner {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Numbers and times */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visible keyboard focus everywhere (3:1 against bar, bg and panel). */
+:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* Activity kind chips */
+.chip {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 2px 8px 2px 6px;
+  width: 6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+}
+.chip-kill { background: var(--chip-kill-bg); color: var(--chip-kill-fg); }
+.chip-build { background: var(--chip-build-bg); color: var(--chip-build-fg); }
+.chip-join { background: var(--chip-join-bg); color: var(--chip-join-fg); }
+.chip-sleeper { background: var(--chip-sleeper-bg); color: var(--chip-sleeper-fg); }
+.chip-death { background: var(--chip-death-bg); color: var(--chip-death-fg); }
+.chip-leave { background: var(--chip-leave-bg); color: var(--chip-leave-fg); }
+.chip-admin { background: var(--chip-admin-bg); color: var(--chip-admin-fg); }
+.chip-chat { background: var(--chip-chat-bg); color: var(--chip-chat-fg); }
+.chip-other { background: var(--chip-other-bg); color: var(--chip-other-fg); }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Stats screen: a bar grows from its start on first paint (none with reduced motion, see above). */
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+}
+.bar-grow {
+  transform-origin: left;
+  animation: bar-grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Pages: the blocks rise in one after the other on first paint (not on live refreshes, which keep them mounted). */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+#contenu > * { animation: rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+#contenu > :nth-child(2) { animation-delay: 50ms; }
+#contenu > :nth-child(3) { animation-delay: 100ms; }
+#contenu > :nth-child(4) { animation-delay: 150ms; }
+#contenu > :nth-child(5) { animation-delay: 200ms; }
+#contenu > :nth-child(n + 6) { animation-delay: 250ms; }
+
+/* A feed line that arrives slides in over a fading accent wash. */
+@keyframes row-in {
+  from { opacity: 0; transform: translateX(-6px); background-color: color-mix(in srgb, var(--accent) 22%, transparent); }
+  40% { opacity: 1; transform: none; }
+}
+.row-in { animation: row-in 1200ms ease-out both; }
+
+/* A live figure that just changed lights up for a moment. */
+@keyframes value-flash {
+  from { color: var(--accent-bright); }
+}
+.value-flash { animation: value-flash 1400ms ease-out; }

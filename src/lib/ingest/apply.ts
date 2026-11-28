@@ -1,0 +1,187 @@
+import type { Db } from '../db/client';
+import { parseLine } from '../parse/line';
+import type { ServerId } from '../parse/types';
+import { snapshotEntries } from '../queries/online';
+import { isRecord, safeParse } from '../queries/util';
+import { closeOpenSessions, closePlayerSessions, openSession } from './sessions';
+
+export type IngestLine = { server: ServerId; cursor: string; ts: number; line: string };
+export type MachineSample = {
+  ts: number; load1: number; mem_available_bytes: number; mem_total_bytes: number;
+  disk_used_bytes: number; disk_total_bytes: number;
+  services: Record<string, { active: boolean; memory_bytes: number | null; restarts: number; invocation?: string }>;
+};
+export type IngestBody = { agent_version: string; batch: IngestLine[]; machine?: MachineSample };
+
+export { closeOpenSessions };
+
+/**
+ * Applies one agent batch atomically. Returns how many lines were newly processed
+ * (accepted) and how many were already known (ignored). Activity lines are
+ * deduplicated on (server, cursor); the other lines have no cursor column, so they
+ * are deduplicated on (server, ts, line) in raw_logs. `source` 'game' (v2 ingest) leaves agent_state alone.
+ */
+export function applyBatch(
+  db: Db, body: IngestBody, now: number, source: 'agent' | 'game' = 'agent',
+): { accepted: number; ignored: number } {
+  const run = db.transaction((): { accepted: number; ignored: number } => {
+    const touch = db.prepare('UPDATE servers SET last_seen = ? WHERE id = ?');
+    for (const s of new Set(body.batch.map((l) => l.server))) touch.run(now, s);
+    const insEvent = db.prepare(
+      `INSERT INTO events (server, ts, kind, actor_id, actor_name, x, y, z, detail, cursor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (server, cursor) DO NOTHING`,
+    );
+    const insRaw = db.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (?, ?, ?)');
+    const insRawOnce = db.prepare(
+      `INSERT INTO raw_logs (server, ts, line, unreadable_reason)
+       SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM raw_logs WHERE server = ? AND ts = ? AND line = ?)`,
+    );
+    const upsertPlayer = db.prepare(
+      `INSERT INTO players (steam_id, name, first_seen, last_seen, kills, deaths, builds)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (steam_id) DO UPDATE SET
+         name = CASE WHEN excluded.last_seen >= players.last_seen THEN excluded.name ELSE players.name END,
+         first_seen = MIN(players.first_seen, excluded.first_seen),
+         last_seen = MAX(players.last_seen, excluded.last_seen),
+         kills = players.kills + excluded.kills,
+         deaths = players.deaths + excluded.deaths,
+         builds = players.builds + excluded.builds`,
+    );
+    const insSnap = {
+      stats: db.prepare('INSERT INTO stats_snapshots (server, ts, json) VALUES (?, ?, ?)'),
+      players: db.prepare('INSERT INTO players_snapshots (server, ts, json) VALUES (?, ?, ?)'),
+      bots: db.prepare('INSERT INTO bot_snapshots (server, ts, json) VALUES (?, ?, ?)'),
+      structures: db.prepare('INSERT INTO structure_snapshots (server, ts, json) VALUES (?, ?, ?)'),
+    };
+    // A report replaces the previous one: whatever is older than the newest of its server goes (a late report loses).
+    const trimStructures = db.prepare(
+      'DELETE FROM structure_snapshots WHERE server = ? AND ts < (SELECT MAX(ts) FROM structure_snapshots WHERE server = ?)',
+    );
+    const addPing = db.prepare(
+      `UPDATE players SET ping_n = ping_n + 1, ping_sum = ping_sum + @p,
+         ping_min = MIN(COALESCE(ping_min, @p), @p), ping_max = MAX(COALESCE(ping_max, @p), @p) WHERE steam_id = @id`,
+    );
+    const bumpUnreadable = db.prepare(
+      `INSERT INTO agent_state (id, last_seen, version, unreadable_count) VALUES (1, ?, ?, 1)
+       ON CONFLICT (id) DO UPDATE SET unreadable_count = unreadable_count + 1`,
+    );
+
+    // Make sure agent_state exists before any increment.
+    if (source === 'agent') {
+      db.prepare(
+        `INSERT INTO agent_state (id, last_seen, version) VALUES (1, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET last_seen = excluded.last_seen, version = excluded.version`,
+      ).run(now, body.agent_version);
+    }
+
+    const findLate = db.prepare(
+      `SELECT kind, ts FROM events
+       WHERE server = ? AND ts >= ? AND (kind = 'SERVER_START' OR (kind = 'LEAVE' AND actor_id = ?))
+       ORDER BY ts ASC, id ASC LIMIT 1`,
+    );
+    const nextJoin = db.prepare(
+      'SELECT MIN(joined_at) AS ts FROM sessions WHERE server = ? AND steam_id = ? AND joined_at > ?',
+    );
+    const startedHere = new Set<ServerId>();
+    let accepted = 0;
+    let ignored = 0;
+
+    // Stable sort: sessions depend on time order, not on arrival order.
+    const lines = [...body.batch].sort((a, b) => a.server - b.server || a.ts - b.ts);
+    for (const l of lines) {
+      const p = parseLine(l.line);
+
+      if (p.type === 'activity') {
+        const res = insEvent.run(
+          l.server, l.ts, p.kind, p.actorId, p.actorName, p.x, p.y, p.z, p.detail, l.cursor,
+        );
+        if (res.changes === 0) {
+          ignored++;
+          continue;
+        }
+        accepted++;
+        insRaw.run(l.server, l.ts, l.line);
+
+        if (p.kind === 'SERVER_START') {
+          startedHere.add(l.server);
+          closeOpenSessions(db, l.server, l.ts, 'restart');
+        }
+        const id = p.actorId;
+        if (id && !id.startsWith('bot:')) {
+          const kills = p.kind === 'KILL' ? 1 : 0;
+          const deaths = p.kind === 'DEATH' ? 1 : 0;
+          const builds = p.kind === 'PLACE' || p.kind === 'BUILD' ? 1 : 0;
+          upsertPlayer.run(id, p.actorName, l.ts, l.ts, kills, deaths, builds);
+          if (p.kind === 'JOIN') {
+            closePlayerSessions(db, l.server, id, l.ts, 'restart');
+            openSession(db, l.server, id, l.ts);
+            // Late arrival: a LEAVE or SERVER_START already stored after this JOIN ends it right away.
+            const late = findLate.get(l.server, l.ts, id) as { kind: string; ts: number } | undefined;
+            const next = nextJoin.get(l.server, id, l.ts) as { ts: number | null };
+            const lateEnd =
+              late && late.kind === 'LEAVE' ? { at: late.ts, by: 'leave' as const }
+              : late ? { at: late.ts, by: 'restart' as const } : null;
+            // A newer session of the same player also ends this one (the player rejoined).
+            const end = next.ts !== null && (!lateEnd || next.ts < lateEnd.at) ? { at: next.ts, by: 'restart' as const } : lateEnd;
+            if (end) closePlayerSessions(db, l.server, id, end.at, end.by, l.ts);
+          } else if (p.kind === 'LEAVE') {
+            closePlayerSessions(db, l.server, id, l.ts, 'leave');
+          }
+        }
+        continue;
+      }
+
+      // A [Structures] report is already kept whole by structure_snapshots: raw_logs only gets a stub (the report can be 100 KB).
+      const stored = p.type === 'structures' ? `[Structures] ${p.data.length} bases, ${l.line.length} chars` : l.line;
+      const reason = p.type === 'unreadable' ? p.reason : null;
+      if (insRawOnce.run(l.server, l.ts, stored, reason, l.server, l.ts, stored).changes === 0) {
+        ignored++;
+        continue;
+      }
+      accepted++;
+      if (p.type === 'unreadable' && source === 'agent') bumpUnreadable.run(now, body.agent_version);
+      else if (p.type === 'stats') insSnap.stats.run(l.server, l.ts, JSON.stringify(p.data));
+      else if (p.type === 'players') {
+        insSnap.players.run(l.server, l.ts, JSON.stringify(p.data));
+        // 0 and 10 s or more are not a real round trip (host's own player, a stalled connection)
+        for (const e of snapshotEntries(p.data) ?? []) {
+          if (e.ping !== null && e.ping > 0 && e.ping < 10_000) addPing.run({ id: e.id, p: Math.round(e.ping) });
+        }
+      }
+      else if (p.type === 'bots') insSnap.bots.run(l.server, l.ts, JSON.stringify(p.data));
+      else if (p.type === 'structures') {
+        insSnap.structures.run(l.server, l.ts, JSON.stringify(p.data));
+        trimStructures.run(l.server, l.server);
+      }
+    }
+
+    const m = body.machine;
+    if (m && !db.prepare('SELECT 1 FROM machine_samples WHERE ts = ?').get(m.ts)) {
+      const prev = db
+        .prepare('SELECT ts, json FROM machine_samples WHERE ts < ? ORDER BY ts DESC, rowid DESC LIMIT 1')
+        .get(m.ts) as { ts: number; json: string } | undefined;
+      // A corrupt stored sample is "no baseline", never a reason to fail every batch.
+      const parsed = prev ? safeParse(prev.json) : undefined;
+      if (prev && isRecord(parsed)) {
+        const old = parsed as Partial<MachineSample>;
+        for (const key of Object.keys(m.services)) {
+          const s = Number(key.slice(3));
+          if (startedHere.has(s)) continue;
+          const before = old.services?.[key]?.restarts;
+          const after = m.services?.[key]?.restarts;
+          // A manual restart does not move NRestarts but gives a new InvocationID; either one means a restart.
+          const wasInv = old.services?.[key]?.invocation;
+          const nowInv = m.services?.[key]?.invocation;
+          const counted = typeof before === 'number' && typeof after === 'number' && after > before;
+          if (counted || (wasInv && nowInv && wasInv !== nowInv)) {
+            closeOpenSessions(db, s, m.ts, 'restart', prev.ts);
+          }
+        }
+      }
+      db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)').run(m.ts, JSON.stringify(m));
+    }
+
+    return { accepted, ignored };
+  });
+  return run();
+}

@@ -1,0 +1,176 @@
+// Schema SQL embedded as a string so it is bundled with the code and survives
+// the Next standalone output (no runtime file lookup). Times: ms since epoch UTC.
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  server INTEGER NOT NULL,
+  ts INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  actor_id TEXT,
+  actor_name TEXT,
+  x REAL,
+  y REAL,
+  z REAL,
+  detail TEXT,
+  cursor TEXT NOT NULL,
+  UNIQUE (server, cursor)
+);
+CREATE INDEX IF NOT EXISTS idx_events_ts ON events (ts);
+CREATE INDEX IF NOT EXISTS idx_events_actor_ts ON events (actor_id, ts);
+CREATE INDEX IF NOT EXISTS idx_events_kind ON events (kind, id);
+
+CREATE TABLE IF NOT EXISTS players (
+  steam_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  kills INTEGER NOT NULL DEFAULT 0,
+  deaths INTEGER NOT NULL DEFAULT 0,
+  builds INTEGER NOT NULL DEFAULT 0,
+  playtime_s INTEGER NOT NULL DEFAULT 0,
+  -- ping of every [Players] snapshot the player was in (ms): count, sum, lowest, highest
+  ping_n INTEGER NOT NULL DEFAULT 0,
+  ping_sum INTEGER NOT NULL DEFAULT 0,
+  ping_min INTEGER,
+  ping_max INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  steam_id TEXT NOT NULL,
+  server INTEGER NOT NULL,
+  joined_at INTEGER NOT NULL,
+  left_at INTEGER,
+  closed_by TEXT CHECK (closed_by IN ('leave', 'restart', 'snapshot'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_steam_id ON sessions (steam_id);
+
+CREATE TABLE IF NOT EXISTS stats_snapshots (
+  server INTEGER NOT NULL,
+  ts INTEGER NOT NULL,
+  json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_stats_snapshots_server_ts ON stats_snapshots (server, ts);
+
+CREATE TABLE IF NOT EXISTS players_snapshots (
+  server INTEGER NOT NULL,
+  ts INTEGER NOT NULL,
+  json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_players_snapshots_server_ts ON players_snapshots (server, ts);
+
+CREATE TABLE IF NOT EXISTS bot_snapshots (
+  server INTEGER NOT NULL,
+  ts INTEGER NOT NULL,
+  json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_bot_snapshots_server_ts ON bot_snapshots (server, ts);
+
+-- Only the latest [Structures] report of each server is kept (bases are replaced, never accumulated).
+CREATE TABLE IF NOT EXISTS structure_snapshots (
+  server INTEGER NOT NULL,
+  ts INTEGER NOT NULL,
+  json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_structure_snapshots_server_ts ON structure_snapshots (server, ts);
+
+CREATE TABLE IF NOT EXISTS machine_samples (
+  ts INTEGER NOT NULL,
+  json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_machine_samples_ts ON machine_samples (ts);
+
+CREATE TABLE IF NOT EXISTS raw_logs (
+  server INTEGER NOT NULL,
+  ts INTEGER NOT NULL,
+  line TEXT NOT NULL,
+  unreadable_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_raw_logs_ts ON raw_logs (ts);
+
+CREATE TABLE IF NOT EXISTS agent_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  last_seen INTEGER NOT NULL,
+  version TEXT,
+  unreadable_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS alert_state (
+  key TEXT PRIMARY KEY,
+  since INTEGER NOT NULL,
+  value INTEGER
+);
+
+-- Messages sent from the dashboard. One row per target server; the agent fetches the pending ones.
+-- kind: announce (popup to all), say (chat line to all), whisper (chat whisper to target, a SteamID).
+CREATE TABLE IF NOT EXISTS announcements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  server INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  delivered_at INTEGER,
+  kind TEXT NOT NULL DEFAULT 'announce',
+  target TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_announcements_pending ON announcements (delivered_at, created_at);
+
+-- Players' in-game reports (events of kind FEEDBACK) that an admin marked as read. No row = unread.
+CREATE TABLE IF NOT EXISTS feedback_reads (
+  event_id INTEGER PRIMARY KEY,
+  read_at INTEGER NOT NULL
+);
+
+-- Registry of game servers. 1 and 2 are the agent (v1) servers; the others are created in Gestion with a token (v2).
+CREATE TABLE IF NOT EXISTS servers (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  region TEXT,
+  archived_at INTEGER,
+  token_hash TEXT,
+  last_seen INTEGER
+);
+
+-- Opt-in telemetry of community servers (official dashboard only, TELEMETRY_ENABLED=1): declared by each server, not verified.
+CREATE TABLE IF NOT EXISTS community_servers (
+  install_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  game_version TEXT NOT NULL,
+  players INTEGER NOT NULL,
+  slots INTEGER,
+  uptime_s INTEGER NOT NULL,
+  next_wipe TEXT,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+
+-- Discord raid alerts (discord-alerts.ts), for every server that relays (official or community, keyed by its install id).
+-- A code from /discord in game, single use, waiting for /link on the bot.
+CREATE TABLE IF NOT EXISTS discord_codes (
+  code TEXT PRIMARY KEY,
+  install_id TEXT NOT NULL,
+  steam_id TEXT NOT NULL,
+  server_name TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+-- A link only counts on the server that issued its code: a server can only DM the players who linked there.
+CREATE TABLE IF NOT EXISTS discord_links (
+  steam_id TEXT NOT NULL,
+  install_id TEXT NOT NULL,
+  discord_id TEXT NOT NULL,
+  server_name TEXT NOT NULL,
+  linked_at INTEGER NOT NULL,
+  notified_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (steam_id, install_id)
+);
+CREATE INDEX IF NOT EXISTS idx_discord_links_discord ON discord_links (discord_id);
+
+-- sbox.game figures of the whole game (every server, lobby and solo game), read every 5 min (sbox-history.ts).
+CREATE TABLE IF NOT EXISTS sbox_samples (
+  ts INTEGER PRIMARY KEY,
+  users_now INTEGER NOT NULL,
+  users_total INTEGER NOT NULL,
+  seconds_total INTEGER NOT NULL,
+  sessions_total INTEGER NOT NULL
+);
+`;

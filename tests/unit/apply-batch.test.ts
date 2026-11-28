@@ -1,0 +1,318 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { openDb, type Db } from '@/lib/db/client';
+import { applyBatch, type IngestBody, type IngestLine, type MachineSample } from '@/lib/ingest/apply';
+import { closeOpenSessions } from '@/lib/ingest/sessions';
+
+const A = '76561198000000001';
+const B = '76561198000000002';
+const T0 = 1_700_000_000_000;
+
+let n = 0;
+const act = (server: number, kind: string, id: string, ts: number, extra = ''): IngestLine => ({
+  server,
+  cursor: `c${++n}`,
+  ts,
+  line: `12:00:00 Generic  [Activity] ${kind} Alice (${id})${extra}`,
+});
+const body = (batch: IngestLine[], machine?: MachineSample): IngestBody => ({
+  agent_version: '1.2.3',
+  batch,
+  machine,
+});
+const sample = (ts: number, r1: number, r2: number, i1?: string, i2?: string): MachineSample => ({
+  ts, load1: 0.1, mem_available_bytes: 1, mem_total_bytes: 2, disk_used_bytes: 1, disk_total_bytes: 2,
+  services: {
+    'rl@1': { active: true, memory_bytes: 1, restarts: r1, ...(i1 ? { invocation: i1 } : {}) },
+    'rl@2': { active: true, memory_bytes: 1, restarts: r2, ...(i2 ? { invocation: i2 } : {}) },
+  },
+});
+const count = (db: Db, table: string) =>
+  (db.prepare(`SELECT COUNT(*) c FROM ${table}`).get() as { c: number }).c;
+const sessions = (db: Db) =>
+  db.prepare('SELECT * FROM sessions ORDER BY id').all() as Array<{
+    server: number; steam_id: string; joined_at: number; left_at: number | null; closed_by: string | null;
+  }>;
+const player = (db: Db, id: string) =>
+  db.prepare('SELECT * FROM players WHERE steam_id = ?').get(id) as
+    | { name: string; kills: number; deaths: number; builds: number; playtime_s: number; first_seen: number; last_seen: number }
+    | undefined;
+
+let db: Db;
+beforeEach(() => {
+  db = openDb(':memory:');
+});
+
+describe('applyBatch', () => {
+  it('JOIN then LEAVE 90 s later closes a session with 90 s playtime', () => {
+    const r = applyBatch(db, body([act(1, 'JOIN', A, T0), act(1, 'LEAVE', A, T0 + 90_000)]), T0 + 100_000);
+    expect(r).toEqual({ accepted: 2, ignored: 0 });
+    const s = sessions(db);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ closed_by: 'leave', left_at: T0 + 90_000, joined_at: T0 });
+    expect(player(db, A)!.playtime_s).toBe(90);
+    expect(count(db, 'raw_logs')).toBe(2);
+  });
+
+  it('applying the same batch twice adds nothing the second time', () => {
+    const b = body([act(1, 'JOIN', A, T0), act(1, 'KILL', A, T0 + 1000, ' at 1 2 3 victim'), act(1, 'LEAVE', A, T0 + 5000)]);
+    expect(applyBatch(db, b, T0 + 6000)).toEqual({ accepted: 3, ignored: 0 });
+    expect(applyBatch(db, b, T0 + 7000)).toEqual({ accepted: 0, ignored: 3 });
+    expect(count(db, 'events')).toBe(3);
+    expect(count(db, 'raw_logs')).toBe(3);
+    expect(count(db, 'sessions')).toBe(1);
+    expect(player(db, A)).toMatchObject({ kills: 1, playtime_s: 5 });
+  });
+
+  it('LEAVE alone keeps the event but creates no session and no playtime', () => {
+    expect(() => applyBatch(db, body([act(1, 'LEAVE', A, T0)]), T0)).not.toThrow();
+    expect(count(db, 'events')).toBe(1);
+    expect(count(db, 'sessions')).toBe(0);
+    expect(player(db, A)!.playtime_s).toBe(0);
+  });
+
+  it('JOIN, JOIN, LEAVE closes the first as restart and the second as leave', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0), act(1, 'JOIN', A, T0 + 10_000), act(1, 'LEAVE', A, T0 + 30_000)]), T0);
+    const s = sessions(db);
+    expect(s).toHaveLength(2);
+    expect(s[0]).toMatchObject({ closed_by: 'restart', left_at: T0 + 10_000 });
+    expect(s[1]).toMatchObject({ closed_by: 'leave', left_at: T0 + 30_000 });
+    expect(player(db, A)!.playtime_s).toBe(30);
+  });
+
+  it('LEAVE earlier than JOIN never gives negative playtime', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0), act(1, 'LEAVE', A, T0 - 5000)]), T0);
+    expect(player(db, A)!.playtime_s).toBe(0);
+  });
+
+  it('sorts a batch by ts: LEAVE listed before its JOIN still closes the session', () => {
+    applyBatch(db, body([act(1, 'LEAVE', A, T0 + 90_000), act(1, 'JOIN', A, T0)]), T0);
+    const s = sessions(db);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ closed_by: 'leave', left_at: T0 + 90_000 });
+    expect(player(db, A)!.playtime_s).toBe(90);
+  });
+
+  it('a JOIN arriving in a later batch than its LEAVE is closed immediately', () => {
+    applyBatch(db, body([act(1, 'LEAVE', A, T0 + 90_000)]), T0);
+    applyBatch(db, body([act(1, 'JOIN', A, T0)]), T0);
+    const s = sessions(db);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ closed_by: 'leave', left_at: T0 + 90_000 });
+    expect(player(db, A)!.playtime_s).toBe(90);
+  });
+
+  it('a late JOIN before a later SERVER_START is closed restart at that start', () => {
+    applyBatch(db, body([act(1, 'SERVER_START', A, T0 + 60_000)]), T0);
+    applyBatch(db, body([act(1, 'JOIN', A, T0)]), T0);
+    expect(sessions(db)[0]).toMatchObject({ closed_by: 'restart', left_at: T0 + 60_000 });
+    expect(player(db, A)!.playtime_s).toBe(60);
+  });
+
+  it('a late older JOIN does not close a newer open session', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0 + 100_000)]), T0);
+    applyBatch(db, body([act(1, 'JOIN', A, T0)]), T0);
+    const open = sessions(db).filter((x) => x.left_at === null);
+    expect(open).toHaveLength(1);
+    expect(open[0].joined_at).toBe(T0 + 100_000);
+  });
+
+  it('SERVER_START of server 1 closes only server 1 sessions', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0), act(2, 'JOIN', B, T0)]), T0);
+    applyBatch(db, body([act(1, 'SERVER_START', A, T0 + 60_000)]), T0);
+    const s = sessions(db);
+    expect(s.find((x) => x.server === 1)).toMatchObject({ closed_by: 'restart', left_at: T0 + 60_000 });
+    expect(s.find((x) => x.server === 2)).toMatchObject({ closed_by: null, left_at: null });
+    expect(player(db, A)!.playtime_s).toBe(60);
+  });
+
+  it('counts KILL, DEATH, PLACE and BUILD on the actor', () => {
+    applyBatch(db, body([
+      act(1, 'KILL', A, T0), act(1, 'KILL', A, T0 + 1), act(1, 'DEATH', A, T0 + 2),
+      act(1, 'PLACE', A, T0 + 3), act(1, 'BUILD', A, T0 + 4),
+    ]), T0);
+    expect(player(db, A)).toMatchObject({ kills: 2, deaths: 1, builds: 2, first_seen: T0, last_seen: T0 + 4 });
+  });
+
+  it('does not create player rows for bots but keeps their events', () => {
+    applyBatch(db, body([act(1, 'KILL', 'bot:12', T0), act(1, 'JOIN', 'bot:12', T0)]), T0);
+    expect(count(db, 'players')).toBe(0);
+    expect(count(db, 'sessions')).toBe(0);
+    expect(count(db, 'events')).toBe(2);
+  });
+
+  it('a broken [Players] line is stored raw and counted, valid lines still pass', () => {
+    const bad: IngestLine = { server: 1, cursor: 'x1', ts: T0, line: '12:00:00 Generic  [Players] [{"id":' };
+    applyBatch(db, body([bad, act(1, 'JOIN', A, T0)]), T0);
+    expect(count(db, 'sessions')).toBe(1);
+    expect(count(db, 'raw_logs')).toBe(2);
+    expect((db.prepare('SELECT unreadable_count u FROM agent_state').get() as { u: number }).u).toBe(1);
+    const reasons = db.prepare('SELECT line, unreadable_reason r FROM raw_logs ORDER BY rowid').all() as { line: string; r: string | null }[];
+    expect(reasons.filter((r) => r.r !== null)).toEqual([{ line: bad.line, r: expect.any(String) }]);
+    expect(reasons.find((r) => r.line !== bad.line)?.r).toBeNull();
+  });
+
+  it('stores stats, players and bots snapshots', () => {
+    applyBatch(db, body([
+      { server: 2, cursor: 's', ts: T0, line: '[Stats] {"fps":60}' },
+      { server: 2, cursor: 'p', ts: T0, line: '[Players] [{"id":"1"}]' },
+      { server: 2, cursor: 'b', ts: T0, line: '[Bots] [{"id":"2"}]' },
+    ]), T0);
+    expect(db.prepare('SELECT server, ts, json FROM stats_snapshots').get()).toEqual({ server: 2, ts: T0, json: '{"fps":60}' });
+    expect(count(db, 'players_snapshots')).toBe(1);
+    expect(count(db, 'bot_snapshots')).toBe(1);
+  });
+
+  it('keeps each player ping average, min and max over the [Players] snapshots', () => {
+    applyBatch(db, body([
+      act(1, 'JOIN', A, T0),
+      { server: 1, cursor: 'p1', ts: T0 + 1, line: `[Players] [{"id":"${A}","ping":40},{"id":"${B}","ping":90}]` },
+      { server: 1, cursor: 'p2', ts: T0 + 2, line: `[Players] [{"id":"${A}","ping":80}]` },
+      { server: 1, cursor: 'p3', ts: T0 + 3, line: `[Players] [{"id":"${A}","ping":0},{"id":"${A}","ping":null}]` },
+    ]), T0);
+    expect(db.prepare('SELECT ping_n n, ping_sum s, ping_min lo, ping_max hi FROM players WHERE steam_id = ?').get(A))
+      .toEqual({ n: 2, s: 120, lo: 40, hi: 80 });
+    expect(count(db, 'players')).toBe(1); // B never joined: no row made up from a snapshot
+  });
+
+  it('replaying non-activity lines adds no raw log, snapshot or unreadable count', () => {
+    const b = body([
+      { server: 1, cursor: 'u', ts: T0, line: '[Players] [{"id":' },
+      { server: 1, cursor: 's', ts: T0, line: '[Stats] {"fps":60}' },
+    ]);
+    expect(applyBatch(db, b, T0)).toEqual({ accepted: 2, ignored: 0 });
+    expect(applyBatch(db, b, T0)).toEqual({ accepted: 0, ignored: 2 });
+    expect(count(db, 'raw_logs')).toBe(2);
+    expect(count(db, 'stats_snapshots')).toBe(1);
+    expect((db.prepare('SELECT unreadable_count u FROM agent_state').get() as { u: number }).u).toBe(1);
+  });
+
+  it('updates agent_state on every call, even an empty batch', () => {
+    applyBatch(db, body([]), 5000);
+    expect(db.prepare('SELECT last_seen, version, unreadable_count FROM agent_state').get()).toEqual({
+      last_seen: 5000, version: '1.2.3', unreadable_count: 0,
+    });
+    applyBatch(db, { agent_version: '2.0', batch: [] }, 9000);
+    expect(db.prepare('SELECT last_seen, version FROM agent_state').get()).toEqual({ last_seen: 9000, version: '2.0' });
+  });
+
+  it('game source leaves agent_state alone and sets servers.last_seen', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0)]), T0 + 5, 'game');
+    expect(count(db, 'agent_state')).toBe(0);
+    expect((db.prepare('SELECT last_seen FROM servers WHERE id = 1').get() as { last_seen: number }).last_seen).toBe(T0 + 5);
+    expect((db.prepare('SELECT last_seen FROM servers WHERE id = 2').get() as { last_seen: number | null }).last_seen).toBeNull();
+  });
+
+  it('agent source also sets servers.last_seen', () => {
+    applyBatch(db, body([act(2, 'JOIN', A, T0)]), T0 + 7);
+    expect((db.prepare('SELECT last_seen FROM servers WHERE id = 2').get() as { last_seen: number }).last_seen).toBe(T0 + 7);
+    expect(count(db, 'agent_state')).toBe(1);
+  });
+
+  it('a restart of rl@3 is detected', () => {
+    const s3 = (ts: number, r: number): MachineSample => ({ ...sample(ts, 0, 0), services: { ...sample(ts, 0, 0).services, 'rl@3': { active: true, memory_bytes: 1, restarts: r } } });
+    applyBatch(db, body([act(3, 'JOIN', A, T0)], s3(T0, 0)), T0);
+    applyBatch(db, body([], s3(T0 + 15_000, 1)), T0);
+    expect(sessions(db).find((x) => x.server === 3)).toMatchObject({ closed_by: 'restart', left_at: T0 + 15_000 });
+  });
+
+  it('a restarts increase in a machine sample closes that server sessions only', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0), act(2, 'JOIN', B, T0)], sample(T0, 0, 0)), T0);
+    applyBatch(db, body([], sample(T0 + 15_000, 1, 0)), T0);
+    const s = sessions(db);
+    expect(s.find((x) => x.server === 1)).toMatchObject({ closed_by: 'restart', left_at: T0 + 15_000 });
+    expect(s.find((x) => x.server === 2)!.left_at).toBeNull();
+    expect(count(db, 'machine_samples')).toBe(2);
+    const stored = JSON.parse((db.prepare('SELECT json FROM machine_samples ORDER BY ts DESC').get() as { json: string }).json);
+    expect(stored.ts).toBe(T0 + 15_000);
+  });
+
+  // systemd's NRestarts only counts automatic restarts: a manual `systemctl restart` or a deploy keeps it, but gives a new InvocationID.
+  it('a new invocation id closes that server sessions even when the restarts counter did not move', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0), act(2, 'JOIN', B, T0)], sample(T0, 0, 0, 'aaa', 'bbb')), T0);
+    applyBatch(db, body([], sample(T0 + 15_000, 0, 0, 'ccc', 'bbb')), T0);
+    const s = sessions(db);
+    expect(s.find((x) => x.server === 1)).toMatchObject({ closed_by: 'restart', left_at: T0 + 15_000 });
+    expect(s.find((x) => x.server === 2)!.left_at).toBeNull();
+  });
+
+  it('the same invocation id, or one missing on either side, closes nothing', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0)], sample(T0, 0, 0, 'aaa')), T0);
+    applyBatch(db, body([], sample(T0 + 15_000, 0, 0, 'aaa')), T0);
+    applyBatch(db, body([], sample(T0 + 30_000, 0, 0)), T0); // an older agent sends none
+    applyBatch(db, body([], sample(T0 + 45_000, 0, 0, 'zzz')), T0);
+    expect(sessions(db)[0].left_at).toBeNull();
+  });
+
+  it('the first machine sample, or an unchanged counter, closes nothing', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0)], sample(T0, 5, 5)), T0);
+    applyBatch(db, body([], sample(T0 + 1, 5, 5)), T0);
+    expect(sessions(db)[0].left_at).toBeNull();
+  });
+
+  it('a write error after earlier writes rolls back the whole batch', () => {
+    db.exec('DROP TABLE sessions');
+    expect(() => applyBatch(db, body([act(1, 'KILL', A, T0), act(1, 'JOIN', A, T0 + 1)]), T0)).toThrow();
+    expect(count(db, 'events')).toBe(0);
+    expect(count(db, 'raw_logs')).toBe(0);
+    expect(count(db, 'players')).toBe(0);
+    expect(count(db, 'agent_state')).toBe(0);
+  });
+
+  it('a restarts rise does not close sessions that began after the SERVER_START', () => {
+    applyBatch(db, body([], sample(T0, 0, 0)), T0);
+    applyBatch(db, body([act(1, 'SERVER_START', A, T0 + 5000), act(1, 'JOIN', A, T0 + 6000)], sample(T0 + 15_000, 1, 0)), T0);
+    expect(sessions(db)[0].left_at).toBeNull();
+  });
+
+  it('a restarts rise does not close sessions joined after the previous sample', () => {
+    applyBatch(db, body([], sample(T0, 0, 0)), T0);
+    applyBatch(db, body([act(1, 'JOIN', A, T0 + 5000)], sample(T0 + 15_000, 1, 0)), T0);
+    expect(sessions(db)[0].left_at).toBeNull();
+  });
+
+  it('replaying a machine sample adds no row and does not re-close sessions', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0)], sample(T0, 0, 0)), T0);
+    const rise = body([], sample(T0 + 15_000, 1, 0));
+    applyBatch(db, rise, T0);
+    applyBatch(db, body([act(1, 'JOIN', B, T0 + 16_000)]), T0);
+    applyBatch(db, rise, T0);
+    expect(count(db, 'machine_samples')).toBe(2);
+    expect(sessions(db).find((x) => x.steam_id === B)!.left_at).toBeNull();
+  });
+
+  it('a late older sample is compared with the sample just before it', () => {
+    applyBatch(db, body([], sample(T0, 0, 0)), T0);
+    applyBatch(db, body([], sample(T0 + 30_000, 2, 0)), T0);
+    applyBatch(db, body([act(1, 'JOIN', A, T0 - 1000)]), T0);
+    applyBatch(db, body([], sample(T0 + 15_000, 1, 0)), T0);
+    expect(sessions(db)[0]).toMatchObject({ closed_by: 'restart', left_at: T0 + 15_000 });
+  });
+
+  it('accepts numeric-looking cursors 0123 and 123 as distinct', () => {
+    const mk = (cursor: string, ts: number): IngestLine => ({ ...act(1, 'KILL', A, ts), cursor });
+    expect(applyBatch(db, body([mk('0123', T0), mk('123', T0 + 1)]), T0)).toEqual({ accepted: 2, ignored: 0 });
+    expect(count(db, 'events')).toBe(2);
+  });
+});
+
+describe('closeOpenSessions', () => {
+  it('returns the number of closed sessions and adds playtime', () => {
+    applyBatch(db, body([act(1, 'JOIN', A, T0), act(1, 'JOIN', B, T0)]), T0);
+    expect(closeOpenSessions(db, 1, T0 + 2000, 'snapshot')).toBe(2);
+    expect(closeOpenSessions(db, 1, T0 + 3000, 'snapshot')).toBe(0);
+    expect(sessions(db).every((s) => s.closed_by === 'snapshot')).toBe(true);
+    expect(player(db, B)!.playtime_s).toBe(2);
+  });
+});
+
+describe('corrupt previous machine sample', () => {
+  it('is treated as no baseline instead of failing the batch', () => {
+    db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)').run(T0 - 60_000, '{not json');
+    expect(() => applyBatch(db, body([], sample(T0, 5, 5)), T0 + 1000)).not.toThrow();
+    expect(count(db, 'machine_samples')).toBe(2);
+  });
+  it('a JSON non-object (null) previous sample is also no baseline', () => {
+    db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)').run(T0 - 60_000, 'null');
+    expect(() => applyBatch(db, body([], sample(T0, 5, 5)), T0 + 1000)).not.toThrow();
+  });
+});
