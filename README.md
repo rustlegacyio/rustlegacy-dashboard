@@ -284,5 +284,5 @@ come say hi on [Discord](https://discord.gg/4ASt3cURrD).
 license.
 
 <div align="center">
-<sub>Made for the Rust Legacy community · <a href="https://rustlegacy.io">rustlegacy.io</a></sub>
+<sub>Made for the Rust Legacy community · <a href="https://rustlegacy.io">rustlegacy.io</a><br>Fan-made project, not affiliated with Facepunch Studios.</sub>
 </div>
