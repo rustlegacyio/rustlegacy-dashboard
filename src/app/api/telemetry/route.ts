@@ -11,7 +11,6 @@ const ms = z.number().min(0).max(60_000);
 const pingMs = z.number().int().min(0).max(10_000).nullable();
 const kbps = z.number().int().min(0).max(1_000_000);
 const quality = z.number().min(0).max(1000).nullable();
-const small = z.number().int().min(0).max(10_000);
 const schema = z.object({
   install_id: z.string().regex(/^[0-9a-f]{32}$/),
   name: z.string().trim().min(1).max(60),
@@ -25,7 +24,7 @@ const schema = z.object({
   perf: z.object({ avg_ms: ms, max_ms: ms, hitches: z.number().int().min(0).max(1_000_000) }).strict().optional(),
   net: z.object({
     ping_p50: pingMs, ping_p95: pingMs, ping_max: pingMs, in_kbps: kbps, out_kbps: kbps,
-    quality_min: quality, quality_avg: quality, routed: small, lost: small,
+    quality_min: quality, quality_avg: quality,
   }).strict().optional(),
 }).strict();
 const err = (status: number, error: string) => Response.json({ error }, { status });

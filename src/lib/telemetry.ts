@@ -3,7 +3,7 @@ import type { Db } from './db/client';
 export type TelemetryPerf = { avg_ms: number; max_ms: number; hitches: number };
 export type TelemetryNet = {
   ping_p50: number | null; ping_p95: number | null; ping_max: number | null; in_kbps: number; out_kbps: number;
-  quality_min: number | null; quality_avg: number | null; routed: number; lost: number;
+  quality_min: number | null; quality_avg: number | null;
 };
 export type TelemetryBody = {
   install_id: string; name: string; game_version: string; players: number; slots: number | null; uptime_s: number; next_wipe: string | null;
@@ -13,7 +13,7 @@ export type TelemetryBody = {
 export type PerfStats = { avgMs: number; maxMs: number; hitches: number };
 export type NetStats = {
   pingP50: number | null; pingP95: number | null; pingMax: number | null; inKbps: number; outKbps: number;
-  qualityMin: number | null; qualityAvg: number | null; routed: number; lost: number;
+  qualityMin: number | null; qualityAvg: number | null;
 };
 export type CommunityServer = {
   installId: string; name: string; gameVersion: string; players: number; slots: number | null; uptimeS: number; nextWipe: string | null;
@@ -78,7 +78,7 @@ function readStats(json: string | null): { perf: PerfStats | null; net: NetStats
     net: n && typeof n === 'object' ? {
       pingP50: numOrNull(n.ping_p50), pingP95: numOrNull(n.ping_p95), pingMax: numOrNull(n.ping_max),
       inKbps: numOrNull(n.in_kbps) ?? 0, outKbps: numOrNull(n.out_kbps) ?? 0,
-      qualityMin: numOrNull(n.quality_min), qualityAvg: numOrNull(n.quality_avg), routed: numOrNull(n.routed) ?? 0, lost: numOrNull(n.lost) ?? 0,
+      qualityMin: numOrNull(n.quality_min), qualityAvg: numOrNull(n.quality_avg),
     } : null,
   };
 }

@@ -12,7 +12,7 @@ const ID = 'a'.repeat(32);
 const ping = (extra: Record<string, unknown> = {}): TelemetryBody => ({
   install_id: ID, name: 'Chez Bob', game_version: '2.2.0', players: 3, slots: 20, uptime_s: 3600, next_wipe: null, ...extra,
 }) as TelemetryBody;
-const NET = { ping_p50: 42, ping_p95: 88, ping_max: 140, in_kbps: 35, out_kbps: 410, quality_min: 0.92, quality_avg: 0.98, routed: 0, lost: 1 };
+const NET = { ping_p50: 42, ping_p95: 88, ping_max: 140, in_kbps: 35, out_kbps: 410, quality_min: 0.92, quality_avg: 0.98 };
 
 describe('recordTelemetry / listCommunity', () => {
   it('records then updates, first_seen kept', () => {
@@ -56,7 +56,7 @@ describe('recordTelemetry / listCommunity', () => {
     const c = listCommunity(db, T)[0];
     expect(c.kind).toBe('lobby');
     expect(c.perf).toEqual({ avgMs: 8.5, maxMs: 40, hitches: 2 });
-    expect(c.net).toEqual({ pingP50: 42, pingP95: 88, pingMax: 140, inKbps: 35, outKbps: 410, qualityMin: 0.92, qualityAvg: 0.98, routed: 0, lost: 1 });
+    expect(c.net).toEqual({ pingP50: 42, pingP95: 88, pingMax: 140, inKbps: 35, outKbps: 410, qualityMin: 0.92, qualityAvg: 0.98 });
   });
 
   it('online is 12 minutes, the list keeps 24 h', () => {
@@ -142,6 +142,7 @@ describe('POST /api/telemetry', () => {
     expect((await post(ping({ install_id: 'b'.repeat(32), kind: 'cloud' }))).status).toBe(400);
     expect((await post(ping({ install_id: 'b'.repeat(32), perf: { avg_ms: 1, max_ms: 1e9, hitches: 0 } }))).status).toBe(400);
     expect((await post(ping({ install_id: 'b'.repeat(32), net: { ...NET, extra: 1 } }))).status).toBe(400);
+    expect((await post(ping({ install_id: 'b'.repeat(32), net: { ...NET, routed: 0 } }))).status).toBe(400);
     expect((await post(ping({ kind: 'dedicated', perf: { avg_ms: 8.5, max_ms: 40, hitches: 2 }, net: { ...NET, ping_p50: null, ping_p95: null, ping_max: null, quality_min: null, quality_avg: null } }))).status).toBe(200);
   });
   it('400 on an extra field, a long name or a bad id; 413 over 8 KiB', async () => {
