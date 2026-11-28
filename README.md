@@ -112,7 +112,7 @@ These paths must bypass the proxy's login (they check their own token, or none):
 
 | Path | Who calls it | Auth |
 | ---- | ------------ | ---- |
-| `/api/v2/ingest` | game servers | the server's token from Management |
+| `/api/v2/ingest` | game servers | the server's token from the Servers page |
 | `/api/ingest`, `/api/agent/announcements` | the VPS agent | `INGEST_TOKEN` |
 | `/api/discord/relay`, `/api/discord/interactions` | game servers, Discord | none / Discord signature (only with raid alerts) |
 | `/api/telemetry` | game servers | none, open only with `TELEMETRY_ENABLED=1` |
