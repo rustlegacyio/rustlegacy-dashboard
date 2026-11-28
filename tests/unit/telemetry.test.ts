@@ -90,6 +90,15 @@ describe('recordTelemetry / listCommunity', () => {
     ]);
   });
 
+  it('official marked from the registry', () => {
+    const db = openDb(':memory:');
+    db.prepare('UPDATE servers SET install_id = ? WHERE id = 1').run(ID);
+    recordTelemetry(db, ping(), T);
+    expect(listCommunity(db, T)[0].official).toBe(1);
+    db.prepare('UPDATE servers SET archived_at = ? WHERE id = 1').run(T);
+    expect(listCommunity(db, T)[0].official).toBeNull();
+  });
+
   it('forgets installs silent for 7 days', () => {
     const db = openDb(':memory:');
     recordTelemetry(db, ping({ install_id: 'b'.repeat(32) }), T);

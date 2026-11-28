@@ -86,15 +86,15 @@ function readStats(json: string | null): { perf: PerfStats | null; net: NetStats
 /** Community servers seen in the last 24 h, most players first, at most LIST_LIMIT. */
 export function listCommunity(db: Db, nowMs: number): CommunityServer[] {
   const rows = db.prepare(
-    `SELECT install_id AS installId, name, game_version AS gameVersion, players, slots, uptime_s AS uptimeS, next_wipe AS nextWipe,
-       first_seen AS firstSeen, last_seen AS lastSeen, kind, stats
-     FROM community_servers WHERE last_seen >= ? ORDER BY players DESC, name LIMIT ?`,
-  ).all(nowMs - LIST_WINDOW_MS, LIST_LIMIT) as (Omit<CommunityServer, 'online' | 'official' | 'perf' | 'net'> & { stats: string | null })[];
+    `SELECT c.install_id AS installId, c.name, game_version AS gameVersion, c.players, slots, uptime_s AS uptimeS, next_wipe AS nextWipe,
+       first_seen AS firstSeen, c.last_seen AS lastSeen, c.kind, c.stats, s.id AS official
+     FROM community_servers c LEFT JOIN servers s ON s.install_id = c.install_id AND s.archived_at IS NULL
+     WHERE c.last_seen >= ? ORDER BY c.players DESC, c.name LIMIT ?`,
+  ).all(nowMs - LIST_WINDOW_MS, LIST_LIMIT) as (Omit<CommunityServer, 'online' | 'perf' | 'net'> & { stats: string | null })[];
   return rows.map(({ stats, kind, ...r }) => ({
     ...r,
     kind: kind === 'dedicated' || kind === 'lobby' ? kind : null,
     online: nowMs - r.lastSeen <= ONLINE_MS,
-    official: null,
     ...readStats(stats),
   }));
 }
