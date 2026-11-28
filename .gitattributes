@@ -1,0 +1,2 @@
+# The agent runs on Linux: keep LF even in a Windows checkout (bash rejects CRLF)
+agent/** text eol=lf
