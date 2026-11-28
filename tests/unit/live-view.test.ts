@@ -236,9 +236,9 @@ describe('time helpers', () => {
 });
 
 describe('screens and server filter', () => {
-  it('lists the 11 screens, all enabled', () => {
-    expect(SCREENS.map((s) => fr.screens[s.href])).toEqual(['En direct', 'Joueurs', 'Activité', 'Chat', 'Retours', 'Bots', 'Carte', 'Machine', 'Logs', 'Gestion', 'Stats']);
-    expect(SCREENS.filter((s) => s.enabled).map((s) => s.href)).toEqual(['/', '/players', '/activity', '/chat', '/feedback', '/bots', '/map', '/machine', '/logs', '/servers', '/stats']);
+  it('lists the 12 screens, all enabled', () => {
+    expect(SCREENS.map((s) => fr.screens[s.href])).toEqual(['En direct', 'Joueurs', 'Activité', 'Chat', 'Retours', 'Bots', 'Carte', 'Machine', 'Logs', 'Gestion', 'Stats', 'Communauté']);
+    expect(SCREENS.filter((s) => s.enabled).map((s) => s.href)).toEqual(['/', '/players', '/activity', '/chat', '/feedback', '/bots', '/map', '/machine', '/logs', '/servers', '/stats', '/community']);
   });
 });
 

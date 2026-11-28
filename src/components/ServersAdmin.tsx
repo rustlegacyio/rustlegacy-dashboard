@@ -6,7 +6,6 @@ import type { T } from '@/lib/i18n';
 import type { PickerServer } from '@/lib/live-data';
 import { REGIONS, regionLabel, type RegionCode } from '@/lib/regions';
 import type { ServerInfo } from '@/lib/servers';
-import type { CommunityServer } from '@/lib/telemetry';
 import { Icon } from './Icon';
 import { useT } from './LangProvider';
 import { PageHead } from './PageHead';
@@ -184,8 +183,8 @@ function AddServer({ onCreated }: { onCreated: (name: string, token: string) => 
 }
 
 /** Gestion: create servers (token shown once), rename, move between regions, re-key, archive and restore. */
-export function ServersAdmin({ servers, archived, community, nowMs }: {
-  servers: AdminServer[]; archived: ServerInfo[]; community: CommunityServer[] | null; nowMs: number;
+export function ServersAdmin({ servers, archived, nowMs }: {
+  servers: AdminServer[]; archived: ServerInfo[]; nowMs: number;
 }) {
   const router = useRouter();
   const t = useT();
@@ -233,24 +232,6 @@ export function ServersAdmin({ servers, archived, community, nowMs }: {
             ))}
           </ul>
           {restoreError ? <p role="alert" className="text-sm text-warn">{restoreError}</p> : null}
-        </details>
-      ) : null}
-      {community ? (
-        <details className="bg-panel px-5 py-[18px]">
-          <summary className="banner cursor-pointer text-base tracking-[0.14em]">{t.admin.community(community.length)}</summary>
-          <p className="mt-2 text-sm text-muted">{t.admin.communityHelp}</p>
-          {community.length ? (
-            <ul className="mt-3">
-              {community.map((c) => (
-                <li key={c.installId} className="num flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line py-3 text-sm first:border-t-0">
-                  <span className="font-sans text-base text-text">{c.name}</span>
-                  <span>{t.admin.players(c.slots !== null ? `${c.players}/${c.slots}` : String(c.players))}</span>
-                  <span className="text-muted">{`v${c.gameVersion}`}</span>
-                  <span className="text-muted">{t.admin.seen(t.duration(Math.max(0, nowMs - c.lastSeen) / 1000))}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </details>
       ) : null}
     </>

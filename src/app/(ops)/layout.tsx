@@ -23,7 +23,7 @@ export default async function OpsLayout({ children }: { children: ReactNode }) {
       >
         {t.skip}
       </a>
-      <TopBar lastSeenMs={agent.lastSeenMs} nowMs={nowMs} demo={agent.demo} servers={pickerServers(getDb(), nowMs)} feedbackUnread={unreadFeedbackCount(getDb())} t={t} />
+      <TopBar lastSeenMs={agent.lastSeenMs} nowMs={nowMs} demo={agent.demo} servers={pickerServers(getDb(), nowMs)} feedbackUnread={unreadFeedbackCount(getDb())} community={process.env.TELEMETRY_ENABLED === '1'} t={t} />
       <SilenceBanner lastSeenMs={agent.lastSeenMs} nowMs={nowMs} t={t} />
       <div className="relative isolate">
         <Ambiance recent={recent} />
