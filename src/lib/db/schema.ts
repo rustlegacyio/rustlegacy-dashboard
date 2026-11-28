@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS community_servers (
   stats TEXT
 );
 
--- One row per accepted telemetry ping, for the community curves (purged after SNAPSHOT_DAYS).
+-- Telemetry pings kept for the community curves: at most one per install every 4 min, purged after 7 days.
 CREATE TABLE IF NOT EXISTS community_samples (
   install_id TEXT NOT NULL,
   ts INTEGER NOT NULL,
@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS community_samples (
   json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_community_samples_ts ON community_samples (ts);
+CREATE INDEX IF NOT EXISTS idx_community_samples_install ON community_samples (install_id, ts);
 
 -- Discord raid alerts (discord-alerts.ts), for every server that relays (official or community, keyed by its install id).
 -- A code from /discord in game, single use, waiting for /link on the bot.

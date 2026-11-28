@@ -7,6 +7,8 @@ export const MACHINE_DETAIL_DAYS = 7;
 export const MACHINE_AVG_DAYS = 365;
 export const BOT_SNAPSHOT_DAYS = 7;
 export const SNAPSHOT_DAYS = 30;
+/** The Community page reads 7 days of telemetry samples. */
+export const COMMUNITY_SAMPLE_DAYS = 7;
 export const SBOX_SAMPLE_DAYS = 400;
 
 type Rec = Record<string, unknown>;
@@ -132,6 +134,6 @@ export function runRetention(db: Db, nowMs: number): { deleted: Record<string, n
   deleted.stats_snapshots = byAge('stats_snapshots', SNAPSHOT_DAYS);
   deleted.sbox_samples = byAge('sbox_samples', SBOX_SAMPLE_DAYS);
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
-  deleted.community_samples = byAge('community_samples', SNAPSHOT_DAYS);
+  deleted.community_samples = byAge('community_samples', COMMUNITY_SAMPLE_DAYS);
   return { deleted };
 }

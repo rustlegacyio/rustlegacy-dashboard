@@ -881,11 +881,11 @@ describe('single live chain under failures (fix round 4)', () => {
 });
 
 describe('runRetention: community samples', () => {
-  it('drops community samples older than SNAPSHOT_DAYS', () => {
+  it('drops community samples older than 7 days (the page reads 7 days)', () => {
     const db = openDb(':memory:');
     const now = 1_800_000_000_000;
     const ins = db.prepare('INSERT INTO community_samples (install_id, ts, kind, players, json) VALUES (?, ?, NULL, 1, NULL)');
-    ins.run('a'.repeat(32), now - 31 * 86_400_000);
+    ins.run('a'.repeat(32), now - 8 * 86_400_000);
     ins.run('b'.repeat(32), now - 86_400_000);
     expect(runRetention(db, now).deleted.community_samples).toBe(1);
     expect((db.prepare('SELECT install_id FROM community_samples').all() as { install_id: string }[]).map((r) => r.install_id)).toEqual(['b'.repeat(32)]);

@@ -47,9 +47,10 @@ describe('getCommunityView', () => {
 
   it('curve takes each install once per bucket', () => {
     const db = openDb(':memory:');
-    recordTelemetry(db, ping(id('d'), { kind: 'lobby', players: 3 }), T);
-    recordTelemetry(db, ping(id('d'), { kind: 'lobby', players: 5 }), T + 61_000);
-    const v = getCommunityView(db, T - 1000, T + 120_000);
+    const B = Math.floor(T / 600_000) * 600_000 + 1000; // start of a 10-minute bucket
+    recordTelemetry(db, ping(id('d'), { kind: 'lobby', players: 3 }), B);
+    recordTelemetry(db, ping(id('d'), { kind: 'lobby', players: 5 }), B + 250_000);
+    const v = getCommunityView(db, B - 1000, B + 300_000);
     expect(v.curve).toHaveLength(1);
     expect(v.curve[0]).toMatchObject({ official: 0, dedicated: 0, lobbies: 5 });
   });

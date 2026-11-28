@@ -40,13 +40,12 @@ describe('recordTelemetry / listCommunity', () => {
     expect(listCommunity(db, T + 86_400_000 + 1).map((s) => s.players)).toEqual([7, 2]);
   });
 
-  it('refuses new installs past the active cap, keeps known ones, lists at most 300', () => {
+  it('refuses new installs past the active cap, keeps known ones', () => {
     const db = openDb(':memory:');
     const id = (i: number) => i.toString(16).padStart(32, '0');
     for (let i = 0; i < MAX_ACTIVE_SERVERS; i++) expect(recordTelemetry(db, ping({ install_id: id(i) }), T)).toBe('ok');
     expect(recordTelemetry(db, ping({ install_id: 'f'.repeat(32) }), T + 61_000)).toBe('rate-limited');
     expect(recordTelemetry(db, ping({ install_id: id(0), players: 9 }), T + 61_000)).toBe('ok');
-    expect(listCommunity(db, T + 61_000)).toHaveLength(300);
     expect(listCommunity(db, T + 61_000)[0].players).toBe(9);
   });
 
@@ -82,12 +81,41 @@ describe('recordTelemetry / listCommunity', () => {
     const db = openDb(':memory:');
     recordTelemetry(db, ping({ net: NET }), T);
     recordTelemetry(db, ping(), T + 30_000);
-    recordTelemetry(db, ping({ players: 6, kind: 'lobby' }), T + 61_000);
+    recordTelemetry(db, ping({ players: 6, kind: 'lobby' }), T + 240_000);
     const rows = db.prepare('SELECT install_id, ts, kind, players FROM community_samples ORDER BY ts').all();
     expect(rows).toEqual([
       { install_id: ID, ts: T, kind: null, players: 3 },
-      { install_id: ID, ts: T + 61_000, kind: 'lobby', players: 6 },
+      { install_id: ID, ts: T + 240_000, kind: 'lobby', players: 6 },
     ]);
+  });
+
+  it('at most one sample per install every 4 minutes (forged fast pings do not grow the history)', () => {
+    const db = openDb(':memory:');
+    recordTelemetry(db, ping(), T);
+    expect(recordTelemetry(db, ping({ players: 4 }), T + 61_000)).toBe('ok');
+    expect(recordTelemetry(db, ping({ players: 5 }), T + 122_000)).toBe('ok');
+    expect((db.prepare('SELECT COUNT(*) AS n FROM community_samples').get() as { n: number }).n).toBe(1);
+    expect(listCommunity(db, T + 122_000)[0].players).toBe(5);
+  });
+
+  it('switching to dedicated is held to the dedicated cap', () => {
+    const db = openDb(':memory:');
+    const id = (i: number) => i.toString(16).padStart(32, '0');
+    for (let i = 0; i < MAX_ACTIVE_SERVERS; i++) recordTelemetry(db, ping({ install_id: id(i), kind: 'dedicated' }), T);
+    const lobby = 'e'.repeat(32);
+    expect(recordTelemetry(db, ping({ install_id: lobby, kind: 'lobby' }), T)).toBe('ok');
+    expect(recordTelemetry(db, ping({ install_id: lobby, kind: 'dedicated' }), T + 61_000)).toBe('rate-limited');
+    expect(recordTelemetry(db, ping({ install_id: lobby, kind: 'lobby', players: 9 }), T + 61_000)).toBe('ok');
+  });
+
+  it('lists every server seen in 24 h, no cut at a fixed count', () => {
+    const db = openDb(':memory:');
+    const id = (i: number) => i.toString(16).padStart(32, '0');
+    for (let i = 0; i < 400; i++) recordTelemetry(db, ping({ install_id: id(i), kind: 'lobby', players: 5 }), T);
+    recordTelemetry(db, ping({ install_id: 'f'.repeat(32), kind: 'dedicated', players: 0 }), T);
+    const all = listCommunity(db, T);
+    expect(all).toHaveLength(401);
+    expect(all.some((c) => c.installId === 'f'.repeat(32))).toBe(true);
   });
 
   it('official marked from the registry', () => {
