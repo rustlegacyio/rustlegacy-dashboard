@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/rustlegacyio/rustlegacy-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/rustlegacyio/rustlegacy-dashboard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-d0452c)](LICENSE)
-[![Discord](https://img.shields.io/discord/1558276308176470186?label=discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/4ASt3cURrD)
+[![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/4ASt3cURrD)
 [![Play on s&box](https://img.shields.io/badge/play-s%26box-f2eade?logo=steam&logoColor=white&labelColor=1b1b1b)](https://sbox.game/redfive/rustlegacy)
 <br>
 ![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
