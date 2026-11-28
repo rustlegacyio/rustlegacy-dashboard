@@ -49,19 +49,24 @@ export function getMachineSeries(db: Db, o: { sinceMs: number }): MachinePoint[]
   return pts;
 }
 
-export type GamePerfPoint = { ts: number; maxMs: number | null; pieces: number | null };
+export type GamePerfPoint = {
+  ts: number; maxMs: number | null; pieces: number | null; pingP95: number | null; outKbps: number | null; players: number | null;
+};
 
 /**
  * The `perf` block of one server's [Stats] lines (game SnapshotReport, every rl_stats_interval s) since `sinceMs`, in at most
- * MAX_POINTS buckets that start at the same times for every server: the worst frame (ms) and the most building pieces of each
- * bucket. Lines from game versions without `perf` are skipped.
+ * MAX_POINTS buckets that start at the same times for every server: per bucket, the worst frame (ms), the most building pieces,
+ * the worst players' ping p95, the highest outgoing bandwidth (kB/s, `net` block, null before it existed or with no remote
+ * player) and the most players. Lines from game versions without `perf` are skipped.
  */
 export function getGamePerfSeries(db: Db, o: { server: number; sinceMs: number; nowMs: number }): GamePerfPoint[] {
   const width = bucketWidth(1, o.sinceMs, o.nowMs);
   return db
     .prepare(
       `SELECT CAST(ts / ? AS INTEGER) * ? AS ts, MAX(json_extract(json, '$.perf.max_ms')) AS maxMs,
-         MAX(json_extract(json, '$.perf.pieces')) AS pieces
+         MAX(json_extract(json, '$.perf.pieces')) AS pieces,
+         MAX(json_extract(json, '$.net.ping_p95')) AS pingP95, MAX(json_extract(json, '$.net.out_kbps')) AS outKbps,
+         MAX(json_extract(json, '$.players')) AS players
        FROM stats_snapshots WHERE server = ? AND ts >= ? AND json_valid(json) AND json_extract(json, '$.perf') IS NOT NULL
        GROUP BY CAST(ts / ? AS INTEGER) ORDER BY ts ASC`,
     )
