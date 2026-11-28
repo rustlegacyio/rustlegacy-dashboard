@@ -1,0 +1,18 @@
+node_modules
+.next
+out
+data
+.env*
+!.env.example
+test-results
+playwright-report
+# tsconfig also type-checks playwright.config.ts and tests/e2e during `next build`: keep tests/e2e.
+tests/unit
+tests/fixtures
+agent
+*.db
+*.tsbuildinfo
+.git
+Dockerfile
+.dockerignore
+README.md

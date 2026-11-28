@@ -1,0 +1,264 @@
+import type { Db } from '../db/client';
+import { applyBatch, type IngestLine, type MachineSample } from '../ingest/apply';
+import type { ServerId } from '../parse/types';
+import { createServer } from '../servers';
+import { recordTelemetry } from '../telemetry';
+
+// Fictional example data for developing the screens. It goes through applyBatch, the same code as
+// the real agent, so sessions, player counters and snapshots are produced by the real pipeline.
+// Marked with agent_state.version === 'demo'; the UI shows « Données d'exemple » while it is set.
+
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const TICK = 5 * MIN;
+export const DEMO_VERSION = 'demo';
+const SLOTS = 64;
+const GIB = 1024 ** 3;
+
+/** Small deterministic PRNG (mulberry32) so two seeds look the same. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const NAMES = [
+  'RedFive', 'Kaelthas', 'Marguerite', 'ToxicBarrel', 'nightshift', 'Papy_Rust', 'Lilou', 'Jean-Mi', 'Bob (le) Bricoleur',
+  'Zorglub', 'Mamie Ortie', 'Capitaine Caverne', 'Tonton Flingue', 'Pixel', 'Sacha', 'Gaspard', 'Nono le Robot', 'Cassandre',
+  'Dr. Gnôle', 'Fanfan', 'Ysé', 'Barnabé', 'Kiki', 'Roxane', 'El Pollo', 'Mistral', 'Hortense', 'Gégé', 'Opaline', 'Rémi',
+  'Lucien', 'Tatiana', 'Boris', 'Coco', 'Violette', 'Anselme', 'Pétronille', 'Max', 'Dédé', 'Solène', 'Octave', 'Zaza',
+  'Maurice', 'Lola', 'Hugo', 'Nina', 'Timéo', 'Brunhilde',
+];
+const PLAYERS = NAMES.map((name, i) => ({ name, id: `76561198${String(100_000_001 + i * 7919)}` }));
+const BOTS = [
+  { id: 'bot:1', name: 'Bot Dutch', server: 1 as ServerId },
+  { id: 'bot:2', name: 'Bot Sasha', server: 1 as ServerId },
+  { id: 'bot:3', name: 'Bot Viktor', server: 1 as ServerId },
+  { id: 'bot:4', name: 'Bot Mina', server: 2 as ServerId },
+  { id: 'bot:5', name: 'Bot Hank', server: 2 as ServerId },
+  { id: 'bot:6', name: 'Bot Rosa', server: 3 as ServerId },
+];
+const GOALS = ['Chopping', 'Crafting', 'Looting', 'Patrolling', 'Hunting'];
+const ITEMS = ['Wood Ceiling', 'Wood Foundation', 'Wood Doorway', 'Metal Door', 'Furnace', 'Storage Box', 'Campfire', 'Workbench'];
+const DEATH_CAUSES = ['chute', 'ours mutant', 'froid', 'faim', 'zombie', 'explosion'];
+
+function hourParis(ms: number): number {
+  const h = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(ms);
+  return Number(h.find((p) => p.type === 'hour')!.value) + Number(h.find((p) => p.type === 'minute')!.value) / 60;
+}
+
+/** Diurnal curve: quiet around 09:00, peak around 21:00 Paris time. */
+const diurnal = (ms: number) => (0.5 + 0.5 * Math.cos((2 * Math.PI * (hourParis(ms) - 21)) / 24)) ** 1.4;
+
+const clock = (ms: number) => new Date(ms).toISOString().slice(11, 19);
+const prefix = (ms: number) => `${clock(ms)} Generic  `;
+
+type Entry = { ts: number; line: IngestLine };
+
+export function seedDemo(db: Db, nowMs: number): void {
+  const existing = db.prepare('SELECT version FROM agent_state WHERE id = 1').get() as { version: string | null } | undefined;
+  if (existing?.version === DEMO_VERSION) return; // already seeded
+
+  const rand = rng(20261102);
+  const pick = <T,>(a: readonly T[]): T => a[Math.floor(rand() * a.length)];
+  const pos = () => ({ x: Math.round((rand() - 0.5) * 3000), y: Math.round((rand() - 0.5) * 3000), z: Math.round(rand() * 60) });
+  const start = Math.floor((nowMs - DAY) / TICK) * TICK;
+  // A third server fed by the game itself (v2, with a token): « Rust Legacy Official NA #1 », 12 slots, a few players.
+  const na = createServer(db, { name: 'Rust Legacy Official NA #1', region: 'NA' }).id;
+  const servers: ServerId[] = [1, 2, na];
+  const restartAt: Record<ServerId, number> = { 1: nowMs - (14 * 60 + 20) * MIN, 2: nowMs - 9 * 60 * MIN, [na]: nowMs - 5 * 60 * MIN };
+  const maxPlayers: Record<ServerId, number> = { 1: 16, 2: 24, [na]: 3 };
+  const minPlayers: Record<ServerId, number> = { 1: 2, 2: 3, [na]: 1 };
+
+  const entries: Entry[] = [];
+  let cursor = 0;
+  const add = (server: ServerId, ts: number, text: string) => {
+    entries.push({ ts, line: { server, cursor: `demo-${server}-${++cursor}`, ts, line: prefix(ts) + text } });
+  };
+  const who = (p: { name: string; id: string }) => {
+    const q = pos();
+    return `${p.name} (${p.id}) at ${q.x} ${q.y} ${q.z}`;
+  };
+
+  const online: Record<ServerId, Map<string, number>> = Object.fromEntries(servers.map((s) => [s, new Map()]));
+  const restarted: Record<ServerId, boolean> = Object.fromEntries(servers.map((s) => [s, false]));
+  const byId = new Map(PLAYERS.map((p) => [p.id, p]));
+  const onAnyServer = (id: string) => servers.some((s) => online[s].has(id));
+
+  for (let t = start; t <= nowMs; t += TICK) {
+    const tick = Math.min(t, nowMs);
+    for (const s of servers) {
+      if (!restarted[s] && tick >= restartAt[s]) {
+        restarted[s] = true;
+        add(s, restartAt[s], '[Activity] SERVER_START Serveur (bot:0) v2.5.1');
+        online[s].clear(); // sessions are closed by the SERVER_START line itself
+      }
+      const target = Math.round(minPlayers[s] + (maxPlayers[s] - minPlayers[s]) * diurnal(tick) + (rand() - 0.5) * 3);
+      const lo = tick - TICK + 1000;
+      while (online[s].size < target) {
+        const free = PLAYERS.filter((p) => !onAnyServer(p.id));
+        if (free.length === 0) break;
+        const p = pick(free);
+        const ts = Math.max(lo, tick - Math.floor(rand() * (TICK - 2000)));
+        online[s].set(p.id, ts);
+        add(s, ts, `[Activity] JOIN ${p.name} (${p.id})`);
+      }
+      while (online[s].size > target) {
+        const id = pick([...online[s].keys()]);
+        const ts = Math.max(lo, tick - Math.floor(rand() * (TICK - 2000)));
+        online[s].delete(id);
+        add(s, ts, `[Activity] LEAVE ${byId.get(id)!.name} (${id})`);
+      }
+      // Gameplay events between two ticks.
+      const ids = [...online[s].keys()];
+      const n = ids.length === 0 ? 0 : Math.floor(rand() * (1 + (ids.length > 6 ? 3 : 1.5)));
+      for (let i = 0; i < n; i++) {
+        const actor = byId.get(pick(ids))!;
+        const ts = tick - Math.floor(rand() * (TICK - 2000));
+        const r = rand();
+        if (r < 0.3 && ids.length > 1) {
+          const victim = byId.get(pick(ids.filter((x) => x !== actor.id)))!;
+          add(s, ts, `[Activity] KILL ${who(actor)} ${victim.name}`);
+        } else if (r < 0.5) {
+          add(s, ts, `[Activity] DEATH ${who(actor)} ${pick(DEATH_CAUSES)}`);
+        } else {
+          add(s, ts, `[Activity] PLACE ${who(actor)} ${pick(ITEMS)}`);
+        }
+      }
+      if (rand() < 0.08) {
+        const bot = pick(BOTS.filter((b) => b.server === (s === na ? 3 : s)));
+        const ts = tick - Math.floor(rand() * (TICK - 2000));
+        const q = pos();
+        add(s, ts, `[Activity] ${pick(['BOT_KILL', 'BOT_DEATH', 'BOT_RESPAWN'])} ${bot.name} (${bot.id}) at ${q.x} ${q.y} ${q.z}`);
+      }
+
+      // Snapshots.
+      const list = [...online[s].keys()].map((id) => {
+        const q = pos();
+        return { steam_id: id, name: byId.get(id)!.name, x: q.x, y: q.y, z: q.z, hp: 40 + Math.floor(rand() * 61) };
+      });
+      add(s, tick, `[Players] ${JSON.stringify(list)}`);
+      add(s, tick, `[Stats] ${JSON.stringify({
+        players: list.length, slots: s === na ? 12 : SLOTS, sleepers: 20 + Math.floor(rand() * 15), buildings: 380 + Math.floor((tick - start) / TICK),
+        bots_alive: 2 + Math.floor(rand() * 2),
+        // wiped 1 day ago (#1) / 9 days ago (#2), next wipe in 6 days, Unix seconds like the game
+        wiped: Math.floor((nowMs - (s === 1 ? 1 : 9) * 86_400_000) / 1000), next_wipe: Math.floor((nowMs + 6 * 86_400_000) / 1000),
+      })}`);
+      const bots = BOTS.filter((b) => b.server === (s === na ? 3 : s)).map((b) => {
+        const hp = rand() < 0.12 ? 0 : 30 + Math.floor(rand() * 71);
+        const q = pos();
+        return {
+          id: b.id, name: b.name, state: hp === 0 ? 'dead' : rand() < 0.2 ? 'combat' : 'alive', goal: pick(GOALS), hp,
+          kills: Math.floor(rand() * 9), deaths: Math.floor(rand() * 5), x: q.x, y: q.y,
+        };
+      });
+      add(s, tick, `[Bots] ${JSON.stringify(bots)}`);
+    }
+  }
+
+  // Fixed showcase events: sleeper kills and admin commands, so every chip colour has data.
+  const showcase = (server: ServerId, agoMin: number, a: number, v: number, kind: 'sleeper' | 'admin') => {
+    const ts = nowMs - agoMin * MIN;
+    const actor = PLAYERS[a];
+    const victim = PLAYERS[v];
+    if (kind === 'sleeper') {
+      add(server, ts, `[Sleeper] ${actor.name} (${actor.id}) killed the sleeper of ${victim.name} (${victim.id}) at 12000.5,-8000.25,3000`);
+    } else {
+      add(server, ts, `[Admin] ${actor.name}: gave 500 wood to ${victim.name}`);
+    }
+  };
+  showcase(1, 41, 5, 7, 'sleeper');
+  showcase(2, 130, 1, 3, 'sleeper');
+  showcase(1, 300, 0, 9, 'sleeper');
+  showcase(2, 22, 0, 1, 'admin');
+  showcase(1, 95, 0, 2, 'admin');
+  showcase(2, 400, 0, 4, 'admin');
+  const say = (server: ServerId, agoMin: number, a: number, text: string) => {
+    const actor = PLAYERS[a];
+    add(server, nowMs - agoMin * MIN, `[Activity] CHAT ${actor.name} (${actor.id}) at 120 -80 30 ${text}`);
+  };
+  say(1, 12, 0, 'anyone selling a hatchet?');
+  say(1, 11, 2, 'friendly? dont shoot');
+  say(2, 55, 1, 'raid on the north base, need help');
+  say(1, 10, 3, `@${PLAYERS[0].name} I have one, 50 wood?`);
+  const whisper = (server: ServerId, agoMin: number, a: number, b: number, text: string, kind = 'WHISPER') => {
+    const from = PLAYERS[a];
+    const to = PLAYERS[b];
+    add(server, nowMs - agoMin * MIN, `[Activity] ${kind} ${from.name} (${from.id}) at 120 -80 30 to=${to.name} (${to.id}) :: ${text}`);
+  };
+  whisper(1, 9, 0, 3, 'deal, meet at the radtown?');
+  whisper(1, 8, 3, 0, 'ok 5 min', 'REPLY');
+  add(1, nowMs - 7 * MIN, `[Activity] WHISPER ${PLAYERS[2].name} (${PLAYERS[2].id}) at 120 -80 30 to=Admin (dashboard) :: someone is cheating near the dome`);
+
+  const feedback = (server: ServerId, agoMin: number, a: number, type: string, text: string) => {
+    const p = PLAYERS[a];
+    add(server, nowMs - agoMin * MIN, `[Activity] FEEDBACK ${p.name} (${p.id}) at 120 -80 30 type=${type} v=2.3.4 :: ${text}`);
+  };
+  feedback(1, 25, 4, 'bug', 'The furnace stops smelting when I log out and back in.');
+  feedback(2, 70, 6, 'bug', 'Arrows go through the wooden door at the north base.');
+  feedback(1, 140, 8, 'feedback', 'Love the new bots, but the sleeping ones should be easier to spot.');
+  feedback(2, 310, 1, 'feedback', 'The map is too dark at night, hard to read coordinates.');
+  feedback(1, 480, 7, 'idea', 'A rope item to climb cliffs would be great.');
+  feedback(1, 600, 2, 'idea', 'Let us rename our sleeping bags.');
+
+  // Bases: the game reports its foundations as one [Structures] line that replaces the previous report (fixed, no rand()).
+  const foundations = (x: number, y: number, cols: number, rows: number) =>
+    Array.from({ length: cols * rows }, (_, i) => [x + (i % cols) * 5, y + Math.floor(i / cols) * 5, 4]);
+  const baseOf = (owner: string, m: 'wood' | 'metal', f: number[][]) => ({ o: owner, m, n: f.length * 5, f });
+  add(1, nowMs - 2 * MIN, `[Structures] ${JSON.stringify([
+    baseOf(PLAYERS[0].id, 'wood', foundations(-820, 1210, 3, 2)),
+    baseOf(PLAYERS[2].id, 'metal', foundations(640, -380, 2, 2)),
+    baseOf('bot:1', 'wood', foundations(1500, 900, 2, 1)),
+  ])}`);
+  add(2, nowMs - 3 * MIN, `[Structures] ${JSON.stringify([
+    baseOf(PLAYERS[1].id, 'wood', foundations(-1400, -900, 4, 2)),
+    baseOf(PLAYERS[4].id, 'wood', foundations(300, 1700, 2, 2)),
+  ])}`);
+
+  // Machine samples every minute.
+  const machine = (ts: number): MachineSample => {
+    const svc = (s: ServerId) => {
+      // Memory grows with the time since the last restart (the run before the restart was 20 h old at its end).
+      const age = ts >= restartAt[s] ? ts - restartAt[s] : ts - (restartAt[s] - 20 * 60 * MIN);
+      return {
+        active: true,
+        memory_bytes: Math.round((1.6 + (age / (14 * 60 * MIN)) * 1.1 + (rand() - 0.5) * 0.04) * GIB * (s === 1 ? 1.15 : 1)),
+        restarts: (s === 1 ? 2 : 1) + (ts >= restartAt[s] ? 1 : 0),
+      };
+    };
+    const s1 = svc(1);
+    const s2 = svc(2);
+    return {
+      ts,
+      load1: Math.round((0.6 + 1.4 * diurnal(ts) + rand() * 0.3) * 100) / 100,
+      mem_available_bytes: Math.round(11 * GIB - (s1.memory_bytes! + s2.memory_bytes!) - 1.4 * GIB),
+      mem_total_bytes: 11 * GIB,
+      disk_used_bytes: Math.round((142 + (ts - start) / DAY * 1.5) * GIB),
+      disk_total_bytes: 466 * GIB,
+      services: { 'rl@1': s1, 'rl@2': s2 },
+    };
+  };
+
+  // One body per minute: that minute's lines plus its machine sample, in time order.
+  entries.sort((a, b) => a.ts - b.ts);
+  const first = Math.floor(start / MIN) * MIN;
+  db.transaction(() => {
+    let i = 0;
+    for (let m = first; m <= nowMs; m += MIN) {
+      const end = Math.min(m + MIN, nowMs + 1);
+      const batch: IngestLine[] = [];
+      while (i < entries.length && entries[i].ts < end) batch.push(entries[i++].line);
+      applyBatch(db, { agent_version: DEMO_VERSION, batch, machine: machine(Math.min(m, nowMs)) }, nowMs);
+    }
+    if (i < entries.length) applyBatch(db, { agent_version: DEMO_VERSION, batch: entries.slice(i).map((e) => e.line) }, nowMs);
+  })();
+
+  // Two community servers that turned on rl_telemetry (shown when TELEMETRY_ENABLED=1).
+  recordTelemetry(db, { install_id: 'd'.repeat(32), name: 'Chez Bob [FR] Vanilla', game_version: '2.2.0', players: 9, slots: 32, uptime_s: 40_000, next_wipe: null }, nowMs - 2 * MIN);
+  recordTelemetry(db, { install_id: 'e'.repeat(32), name: 'Legacy Hardcore x3', game_version: '2.1.4', players: 4, slots: 50, uptime_s: 9_000, next_wipe: '2026-12-03 19:00' }, nowMs - 4 * MIN);
+}

@@ -1,0 +1,106 @@
+/**
+ * The game chat commands (/w, /r, /help) and their suggestions, as in Code/UI/WhisperCommand.cs and ChatBox.razor, for the
+ * dashboard's chat input. Pure: usable from the client. Names can contain spaces: the target is the longest known name.
+ */
+
+import type { T } from './i18n';
+
+/** `key`: the command's fields and help in the dictionary (`t.commands`). */
+export type Command = { name: string; key: 'w' | 'r' | 'help'; aliases: string[] };
+
+export const COMMANDS: Command[] = [
+  { name: '/w', key: 'w', aliases: ['/whisper', '/msg'] },
+  { name: '/r', key: 'r', aliases: ['/reply'] },
+  { name: '/help', key: 'help', aliases: ['/?'] },
+];
+
+const lower = (s: string) => s.toLowerCase();
+const matches = (c: Command, token: string) => [c.name, ...c.aliases].some((n) => n.startsWith(lower(token)));
+const is = (c: Command, token: string) => [c.name, ...c.aliases].includes(lower(token));
+const startsWithCi = (s: string, prefix: string) => lower(s).startsWith(lower(prefix));
+const distinctCi = (names: string[]) => names.filter((n, i) => n.trim() && names.findIndex((m) => lower(m) === lower(n)) === i);
+
+export const MAX_NAME_SUGGESTIONS = 6;
+
+/** A suggestion row; `fill` null for the hint of the command being typed (its fields). */
+export type Suggestion = { label: string; args: string; help: string; fill: string | null };
+
+/**
+ * While typing: the matching commands (with the fields to fill), the names after « /w », the names after an « @ » (at the
+ * start or after a space). None once a whole name and a space are typed.
+ */
+export function suggestions(text: string, names: string[], t: T): Suggestion[] {
+  const typed = text.trimStart();
+  const space = typed.indexOf(' ');
+  const rows: Suggestion[] = [];
+  if (typed.startsWith('/')) {
+    const cmds = space < 0 ? COMMANDS.filter((c) => matches(c, typed)) : COMMANDS.filter((c) => is(c, typed.slice(0, space)));
+    rows.push(...cmds.map((c) => ({ label: c.name, ...t.commands[c.key], fill: space < 0 ? `${c.name} ` : null })));
+  }
+  const command = typed.split(' ')[0];
+  if (space >= 0 && is(COMMANDS[0], command)) {
+    const partial = typed.slice(space + 1).trimStart();
+    rows.push(
+      ...distinctCi(names).filter((n) => startsWithCi(n, partial)).slice(0, MAX_NAME_SUGGESTIONS)
+        .map((n) => ({ label: n, args: '', help: '', fill: `${command} ${n} ` })),
+    );
+  }
+  const at = text.lastIndexOf('@');
+  if (at >= 0 && (at === 0 || text[at - 1] === ' ')) {
+    const partial = text.slice(at + 1);
+    rows.push(
+      ...distinctCi(names).filter((n) => startsWithCi(n, partial)).slice(0, MAX_NAME_SUGGESTIONS)
+        .map((n) => ({ label: `@${n}`, args: '', help: '', fill: `${text.slice(0, at)}@${n} ` })),
+    );
+  }
+  return rows;
+}
+
+/** « Fancy McLong hi there » → the longest matching name (case ignored) and a non-empty message; null without a name. */
+export function splitTarget(rest: string, names: string[]): { name: string; message: string } | null {
+  let name: string | null = null;
+  for (const n of names) {
+    if (!n.trim() || rest.length < n.length || (rest.length > n.length && rest[n.length] !== ' ')) continue;
+    if (!startsWithCi(rest, n) || (name !== null && n.length <= name.length)) continue;
+    name = n;
+  }
+  return name === null ? null : { name, message: rest.slice(name.length).trim() };
+}
+
+export type Partner = { name: string; steamId: string };
+
+export type ChatAction =
+  | { kind: 'say'; text: string }
+  | { kind: 'whisper'; to: string; name: string; text: string }
+  | { kind: 'help' }
+  | { kind: 'error'; message: string };
+
+/**
+ * What a line typed as « Admin » does: a normal line to everyone, « /w Nom message » privately to a player online,
+ * « /r message » to the last whisper partner, « /help » the command list.
+ */
+export function resolveChat(text: string, online: Partner[], last: Partner | null, tr: T): ChatAction {
+  const t = text.replace(/[\r\n]+/g, ' ').trim();
+  const space = t.indexOf(' ');
+  const token = space < 0 ? t : t.slice(0, space);
+  const rest = space < 0 ? '' : t.slice(space + 1).trim();
+  const cmd = t.startsWith('/') ? COMMANDS.find((c) => is(c, token)) : undefined;
+  if (!cmd) return t.startsWith('/') ? { kind: 'error', message: tr.commands.unknown(token) } : { kind: 'say', text: t };
+  if (cmd.name === '/help') return { kind: 'help' };
+  if (!rest) return { kind: 'error', message: tr.commands.usage };
+  if (cmd.name === '/r') {
+    if (!last) return { kind: 'error', message: tr.commands.noPartner };
+    return { kind: 'whisper', to: last.steamId, name: last.name, text: rest };
+  }
+  const split = splitTarget(rest, online.map((p) => p.name));
+  if (!split) return { kind: 'error', message: tr.commands.notOnline(rest.split(' ')[0]) };
+  if (!split.message) return { kind: 'error', message: tr.commands.usage };
+  const p = online.find((o) => lower(o.name) === lower(split.name)) as Partner;
+  return { kind: 'whisper', to: p.steamId, name: p.name, text: split.message };
+}
+
+export const helpLines = (t: T) =>
+  COMMANDS.map((c) => {
+    const { args, help } = t.commands[c.key];
+    return t.commands.line(args ? `${c.name} ${args}` : c.name, help) + (c.aliases.length ? t.commands.also(c.aliases.join(', ')) : '');
+  });

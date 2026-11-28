@@ -1,0 +1,52 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { scopeHref } from '@/lib/scope';
+import { SCREENS } from '@/lib/screens';
+import { Icon, type IconName } from './Icon';
+import { useT } from './LangProvider';
+import { tabClass } from './tab-class';
+
+export const SCREEN_ICONS: Record<string, IconName> = {
+  '/': 'live', '/players': 'players', '/activity': 'activity', '/chat': 'chat', '/feedback': 'feedback', '/bots': 'bots', '/map': 'map', '/machine': 'machine', '/logs': 'logs', '/servers': 'system', '/stats': 'chart',
+};
+import { useScope } from './use-scope';
+
+/** The screens. Screens not built yet are plain text (aria-disabled), not links to a 404. */
+export function ScreenTabs({ feedbackUnread = 0 }: { feedbackUnread?: number }) {
+  const pathname = usePathname();
+  const scope = useScope();
+  const t = useT();
+  return (
+    <nav aria-label={t.screens.label} className="order-last w-full min-w-0 lg:order-none lg:w-auto">
+      <ul className="flex flex-wrap gap-1">
+        {SCREENS.map((s) => {
+          const active = s.href === '/' ? pathname === '/' : pathname.startsWith(s.href);
+          return (
+            <li key={s.href}>
+              {s.enabled ? (
+                <Link href={scopeHref(s.href, '', scope)} aria-current={active ? 'page' : undefined} className={`${tabClass(active)} gap-2`}>
+                  <Icon name={SCREEN_ICONS[s.href]} className={active ? '' : 'text-muted'} />
+                  {t.screens[s.href]}
+                  {s.href === '/feedback' && feedbackUnread > 0 ? (
+                    <span className="num bg-accent-strong px-1.5 text-xs text-white" aria-label={t.feedback.unreadBadge(feedbackUnread)}>{feedbackUnread}</span>
+                  ) : null}
+                </Link>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  title={t.screens.soon}
+                  className="font-bold flex min-h-11 cursor-not-allowed items-center border border-dashed border-line px-[18px] text-sm text-muted"
+                >
+                  {t.screens[s.href]}
+                  <span className="sr-only">{t.screens.soonLong}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

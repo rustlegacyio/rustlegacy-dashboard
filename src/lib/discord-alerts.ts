@@ -1,0 +1,121 @@
+import { createPublicKey, randomInt, verify } from 'node:crypto';
+import type { Db } from './db/client';
+import { call } from './discord-status';
+
+/**
+ * Discord raid alerts. A game server (official or community) relays to /api/discord/relay: a /discord code for a player, or a
+ * raid on a base with its owners. The player types /link CODE to the bot (/api/discord/interactions); each raid then DMs the
+ * linked owners. A link is scoped to the install id of the server that issued the code, so a server (or anyone who forges its
+ * requests) can only reach the players who linked there.
+ */
+/** The alerts' bot (DISCORD_ALERTS_BOT_TOKEN, e.g. the Rust Legacy app), else the counter's bot. */
+export const alertsToken = () => process.env.DISCORD_ALERTS_BOT_TOKEN || process.env.DISCORD_BOT_TOKEN;
+
+export const CODE_TTL_MS = 10 * 60_000;
+/** One DM per linked player and server at most this often: a raid lasts longer than one blast. */
+export const DM_GAP_MS = 10 * 60_000;
+/** The relay has no token: past this many pending codes, new ones are refused. */
+export const MAX_LIVE_CODES = 5000;
+// 32 symbols without 0/O/1/I: 8 of them are 10^12 codes, out of reach of guessing within 10 minutes.
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** A new single-use code for this player on this server (replaces the previous one), or null when too many are pending. */
+export function issueCode(db: Db, installId: string, serverName: string, steamId: string, nowMs: number): string | null {
+  db.prepare('DELETE FROM discord_codes WHERE expires_at < ? OR (install_id = ? AND steam_id = ?)').run(nowMs, installId, steamId);
+  const live = db.prepare('SELECT COUNT(*) AS n FROM discord_codes').get() as { n: number };
+  if (live.n >= MAX_LIVE_CODES) return null;
+  const insert = db.prepare('INSERT OR IGNORE INTO discord_codes (code, install_id, steam_id, server_name, expires_at) VALUES (?, ?, ?, ?, ?)');
+  for (;;) {
+    const code = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+    if (insert.run(code, installId, steamId, serverName, nowMs + CODE_TTL_MS).changes) return code;
+  }
+}
+
+/** Links the code's player to this Discord user (and uses the code up); null for an unknown or expired code. */
+export function redeemCode(db: Db, code: string, discordId: string, nowMs: number): { server: string } | null {
+  return db.transaction(() => {
+    const row = db.prepare('SELECT install_id, steam_id, server_name FROM discord_codes WHERE code = ? AND expires_at >= ?')
+      .get(code.trim().toUpperCase(), nowMs) as { install_id: string; steam_id: string; server_name: string } | undefined;
+    if (!row) return null;
+    db.prepare('DELETE FROM discord_codes WHERE code = ?').run(code.trim().toUpperCase());
+    db.prepare(
+      `INSERT INTO discord_links (steam_id, install_id, discord_id, server_name, linked_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (steam_id, install_id) DO UPDATE SET discord_id = excluded.discord_id, server_name = excluded.server_name,
+         linked_at = excluded.linked_at, notified_at = 0`,
+    ).run(row.steam_id, row.install_id, discordId, row.server_name, nowMs);
+    return { server: row.server_name };
+  })();
+}
+
+/** Removes every link of this Discord user; how many there were. */
+export const unlinkDiscord = (db: Db, discordId: string): number =>
+  db.prepare('DELETE FROM discord_links WHERE discord_id = ?').run(discordId).changes;
+
+/** Discord users to DM for a raid on this server: owners linked here and not messaged in DM_GAP_MS, marked as messaged. */
+export function raidRecipients(db: Db, installId: string, owners: string[], nowMs: number): string[] {
+  if (owners.length === 0) return [];
+  const due = db.prepare(
+    `SELECT steam_id, discord_id FROM discord_links
+     WHERE install_id = ? AND notified_at <= ? AND steam_id IN (${owners.map(() => '?').join(',')})`,
+  ).all(installId, nowMs - DM_GAP_MS, ...owners) as { steam_id: string; discord_id: string }[];
+  const mark = db.prepare('UPDATE discord_links SET notified_at = ? WHERE steam_id = ? AND install_id = ?');
+  for (const r of due) mark.run(nowMs, r.steam_id, installId);
+  return [...new Set(due.map((r) => r.discord_id))];
+}
+
+/** Names come from game servers: no markdown tricks. Mentions are already off (allowed_mentions). */
+const plain = (s: string) => s.replace(/[\\*_~`|>#[\]()]/g, '\\$&');
+
+/** No attacker name: the owner learns that a raid is on, not who does it. */
+export const raidText = (server: string) => `🚨 Your base on **${plain(server)}** is being raided!`;
+
+export const linkedText = (server: string) =>
+  `✅ Linked. I'll DM you here when your base on **${plain(server)}** is raided. Type /unlink to stop.`;
+
+/** Opens the DM channel and posts; 'closed' when Discord refuses (DMs off, or no server shared with the bot). */
+export async function sendDm(token: string, userId: string, content: string): Promise<'ok' | 'closed' | 'error'> {
+  try {
+    const ch = await call(token, 'POST', '/users/@me/channels', { recipient_id: userId });
+    if (!ch.ok) return ch.status === 403 || ch.status === 400 ? 'closed' : 'error';
+    const { id } = await ch.json() as { id: string };
+    const msg = await call(token, 'POST', `/channels/${id}/messages`, { content, allowed_mentions: { parse: [] } });
+    return msg.ok ? 'ok' : msg.status === 403 ? 'closed' : 'error';
+  } catch {
+    return 'error';
+  }
+}
+
+const COMMANDS = [
+  {
+    name: 'link', description: 'Get raid alerts by DM: paste the code /discord gave you in game',
+    options: [{ type: 3, name: 'code', description: 'The 8-character code from /discord', required: true, min_length: 8, max_length: 8 }],
+  },
+  { name: 'unlink', description: 'Stop the raid alerts on every server' },
+].map((c) => ({ ...c, type: 1, integration_types: [0], contexts: [0, 1] })); // guild install; usable in servers and the bot's DMs
+
+/** Production wiring (instrumentation.ts): upserts /link and /unlink at each start (POST by name leaves the app's other commands alone). */
+export function startDiscordAlerts(): void {
+  const token = alertsToken();
+  if (!token || !process.env.DISCORD_PUBLIC_KEY) return;
+  // The first part of a bot token is its user id in base64, which is also the application id.
+  const app = Buffer.from(token.split('.')[0], 'base64').toString();
+  for (const c of COMMANDS) {
+    call(token, 'POST', `/applications/${app}/commands`, c)
+      .then((r) => { if (!r.ok) console.error(`discord : commande /${c.name} refusée, HTTP ${r.status}`); })
+      .catch((e) => console.error('discord : commandes', e instanceof Error ? e.message : e)); // token never logged
+  }
+}
+
+// DER header of an Ed25519 SPKI key: Discord gives the raw 32 bytes in hex.
+const SPKI_ED25519 = Buffer.from('302a300506032b6570032100', 'hex');
+
+/** Discord's request signature: Ed25519 over timestamp + raw body, with the application's public key. */
+export function verifyDiscord(publicKeyHex: string, signatureHex: string | null, timestamp: string | null, body: string): boolean {
+  if (!signatureHex || !timestamp || !/^[0-9a-f]{64}$/i.test(publicKeyHex) || !/^[0-9a-f]{128}$/i.test(signatureHex)) return false;
+  try {
+    const key = createPublicKey({ key: Buffer.concat([SPKI_ED25519, Buffer.from(publicKeyHex, 'hex')]), format: 'der', type: 'spki' });
+    return verify(null, Buffer.from(timestamp + body), key, Buffer.from(signatureHex, 'hex'));
+  } catch {
+    return false;
+  }
+}

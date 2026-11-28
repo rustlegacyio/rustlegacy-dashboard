@@ -1,0 +1,64 @@
+import Link from 'next/link';
+import { FeedbackList } from '@/components/FeedbackList';
+import { PageHead } from '@/components/PageHead';
+import { Panel } from '@/components/Panel';
+import { segClass, segGroup } from '@/components/tab-class';
+import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, parseFeedbackFilter } from '@/lib/feedback';
+import { getDb } from '@/lib/db/instance';
+import { getT } from '@/lib/i18n/server';
+import { liveServers, parseScope, scopeEntries } from '@/lib/scope';
+import { listServers } from '@/lib/servers';
+import type { SearchParams } from '@/lib/screens/players-params';
+
+export const dynamic = 'force-dynamic';
+
+const TYPES: FeedbackFilter['type'][] = ['all', ...FEEDBACK_TYPES];
+const STATES: FeedbackFilter['state'][] = ['all', 'unread', 'read'];
+
+export default async function FeedbackPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const sp = await searchParams;
+  const scope = parseScope(sp);
+  const servers = liveServers(scope, listServers(getDb()));
+  const filter = parseFeedbackFilter(sp);
+  const t = await getT();
+  const v = getFeedbackView(getDb(), servers, filter);
+  const filtered = filter.type !== 'all' || filter.state !== 'all';
+  const href = (p: Partial<FeedbackFilter>) => {
+    const f = { ...filter, ...p };
+    const q = new URLSearchParams({
+      ...Object.fromEntries(scopeEntries(scope)),
+      ...(f.type !== 'all' ? { type: f.type } : {}),
+      ...(f.state !== 'all' ? { state: f.state } : {}),
+    });
+    return `/feedback${q.size ? `?${q}` : ''}`;
+  };
+  return (
+    <>
+      <PageHead title={t.screens['/feedback']} icon="feedback" />
+      <Panel id="feedback-title" title={t.feedback.title} icon="feedback" aside={t.feedback.aside(v.items.length, filtered)}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+          <ul className={segGroup} aria-label={t.feedback.type}>
+            {TYPES.map((o) => (
+              <li key={o}>
+                <Link href={href({ type: o })} scroll={false} aria-current={filter.type === o ? 'true' : undefined} className={segClass(filter.type === o)}>
+                  {t.feedback.types[o]}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <ul className={segGroup} aria-label={t.feedback.state}>
+            {STATES.map((o) => (
+              <li key={o}>
+                <Link href={href({ state: o })} scroll={false} aria-current={filter.state === o ? 'true' : undefined} className={segClass(filter.state === o)}>
+                  {t.feedback.states[o]}
+                  {o === 'unread' && v.unread > 0 ? <span className="num ml-1.5 text-xs">({v.unread})</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <FeedbackList items={v.items} filtered={filtered} t={t} />
+      </Panel>
+    </>
+  );
+}

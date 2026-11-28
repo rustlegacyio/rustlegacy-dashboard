@@ -1,0 +1,9 @@
+11:46:31 Generic  Rook [76561198000000007] is connecting
+11:46:35 Generic  [Activity] JOIN Rook (76561198000000007) at 735 -573 142
+11:52:10 Generic  [Activity] LEAVE Rook (76561198000000007) at 304 161 168
+11:52:11 Generic  [Activity] LEAVE Lilou (76561198000000002)
+11:53:00 Generic  [Activity] KILL Bob (le) Bricoleur (76561198000000001) at 1 2 3 victim=Zoé 🪵 (76561198000000003) type=Bullet
+11:53:30 Generic  [Activity] BOT_KILL Bot Dutch (bot:3) at 5 6 7 victim=Marie (76561198000000004)
+11:54:00 Generic  [Admin] Rook: Killed sleeper Jean.
+11:55:00 Generic  [Sleeper] Alice (76561198000000005) killed the sleeper of Bob (76561198000000006) at 3937,7874,1968
+11:56:00 Generic  [Stats] {"players":24}

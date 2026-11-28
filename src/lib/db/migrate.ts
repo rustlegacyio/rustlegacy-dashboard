@@ -1,0 +1,37 @@
+import type { Database } from 'better-sqlite3';
+import { SCHEMA_SQL } from './schema';
+
+export function migrate(db: Database): void {
+  // Base de données créée avant la colonne unreadable_reason : on l'ajoute (les anciennes lignes restent sans raison).
+  const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'raw_logs'").get();
+  if (hasTable) {
+    const cols = db.prepare("SELECT name FROM pragma_table_info('raw_logs')").all() as { name: string }[];
+    if (!cols.some((c) => c.name === 'unreadable_reason')) db.exec('ALTER TABLE raw_logs ADD COLUMN unreadable_reason TEXT');
+  }
+  db.exec(SCHEMA_SQL);
+  // Created before chat replies: every old row is a popup announcement.
+  const ann = db.prepare("SELECT name FROM pragma_table_info('announcements')").all() as { name: string }[];
+  if (!ann.some((c) => c.name === 'kind')) db.exec("ALTER TABLE announcements ADD COLUMN kind TEXT NOT NULL DEFAULT 'announce'");
+  if (!ann.some((c) => c.name === 'target')) db.exec('ALTER TABLE announcements ADD COLUMN target TEXT');
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_raw_logs_unreadable ON raw_logs (ts) WHERE unreadable_reason IS NOT NULL',
+  );
+  // « [Bots] X helps Y: item » lines were stored as unreadable JSON before the parser left them as plain lines.
+  db.exec("UPDATE raw_logs SET unreadable_reason = NULL WHERE unreadable_reason = 'invalid json' AND line LIKE '%[Bots] % helps %'");
+  // Players created before the ping figures.
+  const pl = db.prepare("SELECT name FROM pragma_table_info('players')").all() as { name: string }[];
+  if (!pl.some((c) => c.name === 'ping_n')) {
+    db.exec(`ALTER TABLE players ADD COLUMN ping_n INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE players ADD COLUMN ping_sum INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE players ADD COLUMN ping_min INTEGER;
+      ALTER TABLE players ADD COLUMN ping_max INTEGER;`);
+  }
+  // Registry created before per-server tokens.
+  const srv = db.prepare("SELECT name FROM pragma_table_info('servers')").all() as { name: string }[];
+  if (!srv.some((c) => c.name === 'token_hash')) db.exec('ALTER TABLE servers ADD COLUMN token_hash TEXT');
+  if (!srv.some((c) => c.name === 'last_seen')) db.exec('ALTER TABLE servers ADD COLUMN last_seen INTEGER');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_servers_token ON servers (token_hash)');
+  // The two servers that existed before the registry keep their old labels.
+  db.exec(`INSERT OR IGNORE INTO servers (id, name, region) VALUES
+    (1, 'Rust Legacy Official EU #1', 'EU'), (2, 'Rust Legacy Official EU #2', 'EU')`);
+}

@@ -1,0 +1,136 @@
+import type { Db } from './db/client';
+
+const DAY = 86_400_000;
+const BUCKET = 300_000; // 5 minutes
+export const RAW_LOGS_DAYS = 14;
+export const MACHINE_DETAIL_DAYS = 7;
+export const MACHINE_AVG_DAYS = 365;
+export const BOT_SNAPSHOT_DAYS = 7;
+export const SNAPSHOT_DAYS = 30;
+export const SBOX_SAMPLE_DAYS = 400;
+
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Weighted mean of the finite values; null when there is none. */
+function mean(vals: { v: unknown; w: number }[]): number | null {
+  let s = 0, n = 0;
+  for (const { v, w } of vals) if (fin(v)) { s += v * w; n += w; }
+  return n ? s / n : null;
+}
+
+/**
+ * Merges the samples of one 5-minute bucket into one row of the MachineSample shape plus `n`
+ * (number of raw samples it stands for, which marks the row as averaged and weights later merges).
+ * - numbers: mean; byte counts rounded to integers, load1 to 3 decimals;
+ * - restarts: MAX (a monotonic counter: the mean would hide a restart);
+ * - active: true only if active in EVERY sample (an outage is never averaged away);
+ * - memory_bytes: mean of the non-null values, null when all are null.
+ */
+function mergeBucket(bucketTs: number, recs: { d: Rec; w: number }[]): Rec {
+  const field = (k: string) => mean(recs.map((r) => ({ v: r.d[k], w: r.w })));
+  const ints = (k: string) => Math.round(field(k) ?? 0);
+  const names = new Set<string>();
+  for (const r of recs) if (isRec(r.d.services)) for (const k of Object.keys(r.d.services)) names.add(k);
+  const services: Rec = {};
+  for (const name of names) {
+    const ss = recs.flatMap((r) => (isRec(r.d.services) && isRec(r.d.services[name]) ? [{ s: r.d.services[name] as Rec, w: r.w }] : []));
+    const mem = mean(ss.map(({ s, w }) => ({ v: s.memory_bytes, w })));
+    const restarts = ss.map(({ s }) => s.restarts).filter(fin);
+    services[name] = {
+      active: ss.every(({ s }) => s.active === true),
+      memory_bytes: mem === null ? null : Math.round(mem),
+      restarts: restarts.length ? Math.max(...restarts) : 0,
+    };
+  }
+  return {
+    ts: bucketTs,
+    load1: Math.round((field('load1') ?? 0) * 1000) / 1000,
+    mem_available_bytes: ints('mem_available_bytes'),
+    mem_total_bytes: ints('mem_total_bytes'),
+    disk_used_bytes: ints('disk_used_bytes'),
+    disk_total_bytes: ints('disk_total_bytes'),
+    services,
+    n: recs.reduce((a, r) => a + r.w, 0),
+  };
+}
+
+function parseRec(json: string): Rec | null {
+  try {
+    const d: unknown = JSON.parse(json);
+    return isRec(d) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Replaces every raw sample older than 7 days by one averaged row per 5-minute bucket.
+ * Only buckets that end at or before `now - 7d` are touched (the cutoff is aligned down to a
+ * bucket start), so a bucket straddling the boundary waits until it is complete.
+ *
+ * Forward-only: a cursor walks the rows by ts, one UTC day (288 buckets, ~5 800 raw rows) per
+ * transaction, and never revisits a day, so it always terminates and a backlog costs one pass.
+ * "Averaged vs raw" is decided in ONE place, in JS, from the parsed row: an object whose `n` is a
+ * finite number >= 1 is averaged, any other object is raw. Rows that are not JSON objects
+ * (unparseable, `null`, numbers, arrays) cannot be classified or read by anyone: they are DELETED
+ * and counted. A bucket holding exactly one averaged row is left alone; a late raw sample landing
+ * in an averaged bucket is merged in, weighted by `n`.
+ * Returns the number of rows removed (rows before minus rows after).
+ */
+function downsampleMachine(db: Db, nowMs: number): number {
+  const cutoff = Math.floor((nowMs - MACHINE_DETAIL_DAYS * DAY) / BUCKET) * BUCKET;
+  const firstFrom = db.prepare('SELECT MIN(ts) AS ts FROM machine_samples WHERE ts >= ? AND ts < ?');
+  const load = db.prepare('SELECT rowid AS id, ts, json FROM machine_samples WHERE ts >= ? AND ts < ? ORDER BY ts, rowid');
+  const del = db.prepare('DELETE FROM machine_samples WHERE rowid = ?');
+  const ins = db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)');
+  const isAveraged = (d: Rec | null) => d !== null && fin(d.n) && d.n >= 1;
+  let removed = 0;
+  let cursor = -Infinity;
+  while (cursor < cutoff) {
+    const lo = (firstFrom.get(cursor === -Infinity ? -Number.MAX_SAFE_INTEGER : cursor, cutoff) as { ts: number | null }).ts;
+    if (lo === null) break;
+    const from = Math.floor(lo / DAY) * DAY;
+    const to = Math.min(from + DAY, cutoff);
+    cursor = to; // strictly > lo: always progresses
+    removed += db.transaction(() => {
+      const groups = new Map<number, { id: number; d: Rec | null }[]>();
+      for (const r of load.all(from, to) as { id: number; ts: number; json: string }[]) {
+        const b = Math.floor(r.ts / BUCKET) * BUCKET;
+        (groups.get(b) ?? groups.set(b, []).get(b)!).push({ id: r.id, d: parseRec(r.json) });
+      }
+      let delta = 0;
+      for (const [b, recs] of groups) {
+        if (recs.length === 1 && isAveraged(recs[0].d)) continue;
+        for (const r of recs) del.run(r.id);
+        const ok = recs.flatMap((r) => (r.d ? [{ d: r.d, w: isAveraged(r.d) ? Math.floor(r.d.n as number) : 1 }] : []));
+        delta += recs.length;
+        if (ok.length) { ins.run(b, JSON.stringify(mergeBucket(b, ok))); delta -= 1; }
+      }
+      return delta;
+    })();
+  }
+  return removed;
+}
+
+/**
+ * Nightly cleanup. events/players/sessions/agent_state are never touched. A row is deleted when
+ * strictly older than its cutoff (ts < now - N days; a row exactly N days old stays).
+ * Each table is handled in its own transaction; the work is bounded because a nightly run only
+ * sees about one day of new data, and a first run over a backlog goes one day of machine samples
+ * at a time. `deleted.machine_samples` counts rows removed by age plus rows removed by
+ * downsampling (raw rows replaced minus averaged rows written).
+ */
+export function runRetention(db: Db, nowMs: number): { deleted: Record<string, number> } {
+  const deleted: Record<string, number> = {};
+  const byAge = (table: string, days: number) =>
+    db.transaction(() => db.prepare(`DELETE FROM ${table} WHERE ts < ?`).run(nowMs - days * DAY).changes)();
+  deleted.raw_logs = byAge('raw_logs', RAW_LOGS_DAYS);
+  deleted.machine_samples = byAge('machine_samples', MACHINE_AVG_DAYS) + downsampleMachine(db, nowMs);
+  deleted.bot_snapshots = byAge('bot_snapshots', BOT_SNAPSHOT_DAYS);
+  deleted.stats_snapshots = byAge('stats_snapshots', SNAPSHOT_DAYS);
+  deleted.sbox_samples = byAge('sbox_samples', SBOX_SAMPLE_DAYS);
+  deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
+  return { deleted };
+}
