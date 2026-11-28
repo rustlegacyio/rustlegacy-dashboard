@@ -927,7 +927,7 @@ class FixRound1Tests(UploaderBase):
     # I2 / M7
     def test_docs_do_not_recommend_token_on_command_line(self):
         readme = (AGENT_DIR.parent / 'README.md').read_text()
-        section = readme[readme.index('## VPS agent'):]
+        section = readme[readme.index('VPS agent (optional)'):]
         script = (AGENT_DIR / 'install.sh').read_text()
         for text in (section, script):
             self.assertIsNone(re.search(r'sudo[^\n]*INGEST_TOKEN=', text))
