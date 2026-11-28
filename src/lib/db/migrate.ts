@@ -31,6 +31,10 @@ export function migrate(db: Database): void {
   if (!srv.some((c) => c.name === 'token_hash')) db.exec('ALTER TABLE servers ADD COLUMN token_hash TEXT');
   if (!srv.some((c) => c.name === 'last_seen')) db.exec('ALTER TABLE servers ADD COLUMN last_seen INTEGER');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_servers_token ON servers (token_hash)');
+  // Community servers recorded before the kind and stats of each ping.
+  const cs = db.prepare("SELECT name FROM pragma_table_info('community_servers')").all() as { name: string }[];
+  if (!cs.some((c) => c.name === 'kind')) db.exec('ALTER TABLE community_servers ADD COLUMN kind TEXT');
+  if (!cs.some((c) => c.name === 'stats')) db.exec('ALTER TABLE community_servers ADD COLUMN stats TEXT');
   // The two servers that existed before the registry keep their old labels.
   db.exec(`INSERT OR IGNORE INTO servers (id, name, region) VALUES
     (1, 'Rust Legacy Official EU #1', 'EU'), (2, 'Rust Legacy Official EU #2', 'EU')`);

@@ -131,7 +131,8 @@ CREATE TABLE IF NOT EXISTS servers (
   last_seen INTEGER
 );
 
--- Opt-in telemetry of community servers (official dashboard only, TELEMETRY_ENABLED=1): declared by each server, not verified.
+-- Telemetry of community servers (official dashboard only, TELEMETRY_ENABLED=1): declared by each server, not verified.
+-- kind: 'dedicated' | 'lobby' | NULL (game versions before the field); stats: the last {perf, net} as received (JSON).
 CREATE TABLE IF NOT EXISTS community_servers (
   install_id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -141,8 +142,20 @@ CREATE TABLE IF NOT EXISTS community_servers (
   uptime_s INTEGER NOT NULL,
   next_wipe TEXT,
   first_seen INTEGER NOT NULL,
-  last_seen INTEGER NOT NULL
+  last_seen INTEGER NOT NULL,
+  kind TEXT,
+  stats TEXT
 );
+
+-- One row per accepted telemetry ping, for the community curves (purged after SNAPSHOT_DAYS).
+CREATE TABLE IF NOT EXISTS community_samples (
+  install_id TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  kind TEXT,
+  players INTEGER NOT NULL,
+  json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_community_samples_ts ON community_samples (ts);
 
 -- Discord raid alerts (discord-alerts.ts), for every server that relays (official or community, keyed by its install id).
 -- A code from /discord in game, single use, waiting for /link on the bot.
