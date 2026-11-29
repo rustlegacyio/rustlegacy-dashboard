@@ -15,7 +15,7 @@ export type MachineView = {
   /** no-agent: nothing ever received; no-samples: agent known but no sample in the period. */
   state: 'no-agent' | 'no-samples' | 'ok';
   agent: AgentState | null;
-  /** The main machine first (always there), then the others that sent a sample in the period. */
+  /** The main machine first, then the others that sent a sample in the period; only those running a server of the scope. */
   machines: MachineHost[];
   services: ServiceView[];
   /** Lignes illisibles des dernières 24 h (indépendant de la période choisie). */
@@ -52,8 +52,10 @@ export function getMachineView(db: Db, p: MachineParams, servers: number[], nowM
     return s;
   });
   const unreadable = getUnreadableSummary(db, { sinceMs: nowMs - UNREADABLE_WINDOW_MS, limit: 5 });
-  const state = machines.some((m) => m.latest) ? 'ok' : agent ? 'no-samples' : 'no-agent';
-  return { state, agent, machines, services, unreadable };
+  // with a server scope, only the machines that run its servers (always one, the main one by default)
+  const shown = machines.length > 1 && machines.some((m) => m.services.length) ? machines.filter((m) => m.services.length) : machines;
+  const state = shown.some((m) => m.latest) ? 'ok' : agent ? 'no-samples' : 'no-agent';
+  return { state, agent, machines: shown, services, unreadable };
 }
 
 export type ChartRow = { ts: number; v: (number | null)[] };

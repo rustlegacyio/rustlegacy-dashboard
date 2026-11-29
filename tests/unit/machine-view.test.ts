@@ -290,6 +290,12 @@ describe('second machine (RL_AGENT_HOST)', () => {
     const html = renderToString(createElement(MachineStatus, { t: fr, view: v, labels: ['EU', 'NA'], nowMs: T0 }));
     expect(html).toContain('NA');
   });
+  it('a server scope keeps only the machine that runs it', () => {
+    putSample(T0 - 10_000);
+    db.prepare("INSERT INTO machine_samples (ts, json, host) VALUES (?, ?, 'na')").run(T0, JSON.stringify({ ts: T0, load1: 3, services: { 'rl@3': { active: true, memory_bytes: 5, restarts: 0 } } }));
+    expect(getMachineView(db, parseMachineParams({ server: '3' }, T0), [3], T0).machines.map((m) => m.host)).toEqual(['na']);
+    expect(getMachineView(db, parseMachineParams({ server: '1' }, T0), [1], T0).machines.map((m) => m.host)).toEqual(['']);
+  });
 });
 
 describe('chartRows', () => {
