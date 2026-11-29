@@ -229,8 +229,7 @@ describe('getMachineView', () => {
   it('empty db: no agent, no tiles', () => {
     const v = getMachineView(db, params(), [1, 2]);
     expect(v.state).toBe('no-agent');
-    expect(v.latest).toBeNull();
-    expect(v.points).toEqual([]);
+    expect(v.machines).toEqual([{ host: '', points: [], latest: null, services: v.services }]);
   });
   it('agent known but nothing in the period', () => {
     db.prepare('INSERT INTO agent_state (id, last_seen, version) VALUES (1, ?, ?)').run(T0 - 5 * 86_400_000, '1.0');
@@ -245,7 +244,7 @@ describe('getMachineView', () => {
     db.prepare('INSERT INTO agent_state (id, last_seen, version) VALUES (1, ?, ?)').run(T0, 'x');
     const v = getMachineView(db, params(), [1, 2]);
     expect(v.state).toBe('ok');
-    expect(v.latest?.ts).toBe(T0);
+    expect(v.machines[0].latest?.ts).toBe(T0);
     expect(v.services.map((s) => [s.id, s.active, s.restarts, s.restartsDelta])).toEqual([[1, true, 1, 1], [2, false, 0, 0]]);
     const only2 = getMachineView(db, params({ server: '2' }), [2]);
     expect(only2.services.map((s) => s.id)).toEqual([2]);
@@ -266,7 +265,7 @@ describe('getMachineView', () => {
     putSample(T0, { mem_total_bytes: 0, disk_total_bytes: 0, mem_available_bytes: 0 });
     db.prepare('INSERT INTO agent_state (id, last_seen) VALUES (1, ?)').run(T0);
     const v = getMachineView(db, params(), [1, 2]);
-    const html = renderToString(createElement(MachineStatus, { t: fr, view: v, nowMs: NOW }));
+    const html = renderToString(createElement(MachineStatus, { t: fr, view: v, labels: ['EU'], nowMs: NOW }));
     expect(html).not.toMatch(/NaN|Infinity|undefined/);
     expect(ratioPercent(1, 0)).toBeNull();
     expect(ratioPercent(NaN, 5)).toBeNull();
@@ -275,10 +274,28 @@ describe('getMachineView', () => {
   });
 });
 
+describe('second machine (RL_AGENT_HOST)', () => {
+  it('its samples stay apart, its services join it, load has one line per machine', () => {
+    putSample(T0 - 10_000);
+    db.prepare("INSERT INTO machine_samples (ts, json, host) VALUES (?, ?, 'na')").run(T0, JSON.stringify({
+      ts: T0, load1: 3, mem_available_bytes: 1, mem_total_bytes: 2, disk_used_bytes: 1, disk_total_bytes: 4,
+      services: { 'rl@3': { active: true, memory_bytes: 5, restarts: 0 } },
+    }));
+    db.prepare('INSERT INTO agent_state (id, last_seen) VALUES (1, ?)').run(T0);
+    const v = getMachineView(db, parseMachineParams({}, T0), [1, 3], T0);
+    expect(v.machines.map((m) => [m.host, m.services.map((s) => s.id)])).toEqual([['', [1]], ['na', [3]]]);
+    expect(v.services.find((s) => s.id === 3)?.active).toBe(true);
+    const c = chartRows(v.machines, [1, 3]);
+    expect(c.load.map((r) => r.v)).toEqual([[1.5, null], [null, 3]]);
+    const html = renderToString(createElement(MachineStatus, { t: fr, view: v, labels: ['EU', 'NA'], nowMs: T0 }));
+    expect(html).toContain('NA');
+  });
+});
+
 describe('chartRows', () => {
   it('builds memory (Gio), load and disk (%) rows, restricted to the selected server', () => {
     seed(db);
-    const pts = getMachineSeries(db, { sinceMs: 0 });
+    const pts = [{ points: getMachineSeries(db, { sinceMs: 0 }) }];
     const c = chartRows(pts, [1, 2]);
     expect(c.load.map((r) => r.v)).toEqual([[0.5], [0.7], [0.9]]);
     expect(c.memory[2].v).toEqual([2e9 / 1024 ** 3, null]);
@@ -288,7 +305,7 @@ describe('chartRows', () => {
   });
   it('disk total 0 gives null, not NaN', () => {
     putSample(T0, { disk_total_bytes: 0 });
-    const c = chartRows(getMachineSeries(db, { sinceMs: 0 }), [1, 2]);
+    const c = chartRows([{ points: getMachineSeries(db, { sinceMs: 0 }) }], [1, 2]);
     expect(c.disk[0].v).toEqual([null]);
   });
 });
@@ -432,7 +449,7 @@ describe('log line cap', () => {
       db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)').run(T0, JSON.stringify({ load1: 1, services: {} }));
       db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)').run(T0, JSON.stringify({ load1: 2, services: {} }));
       const pts = getMachineSeries(db, { sinceMs: 0 });
-      renderToString(inFrench(MachineCharts, { ...chartRows(pts, [1, 2]), services: [{ name: 'rl@1', label: 'Serveur #1' }, { name: 'rl@2', label: 'Serveur #2' }], period: '24h' }));
+      renderToString(inFrench(MachineCharts, { ...chartRows([{ points: pts }], [1, 2]), services: [{ name: 'rl@1', label: 'Serveur #1' }, { name: 'rl@2', label: 'Serveur #2' }], machines: ['EU'], period: '24h' }));
     } finally {
       console.error = orig;
     }
@@ -470,7 +487,7 @@ describe('MachineStatus', () => {
     ins.run(1, T0 - 3000, 'trop vieille', 'format inconnu');
     db.prepare('UPDATE raw_logs SET ts = ? WHERE line = ?').run(T0 - 90_000_000, 'trop vieille');
     const html = renderToString(
-      createElement(MachineStatus, { t: fr, view: getMachineView(db, parseMachineParams({}, T0), [1, 2], T0), nowMs: T0 }),
+      createElement(MachineStatus, { t: fr, view: getMachineView(db, parseMachineParams({}, T0), [1, 2], T0), labels: ['EU'], nowMs: T0 }),
     );
     expect(html).toContain('Actif');
     expect(html).toContain('Arrêté');
@@ -484,7 +501,7 @@ describe('MachineStatus', () => {
   });
   it('empty state when the agent never sent anything', () => {
     const html = renderToString(
-      createElement(MachineStatus, { t: fr, view: getMachineView(db, parseMachineParams({}, T0), [1, 2]), nowMs: T0 }),
+      createElement(MachineStatus, { t: fr, view: getMachineView(db, parseMachineParams({}, T0), [1, 2]), labels: ['EU'], nowMs: T0 }),
     );
     expect(html).toContain('Pas encore de mesures');
     expect(html).toContain('rien envoyé');

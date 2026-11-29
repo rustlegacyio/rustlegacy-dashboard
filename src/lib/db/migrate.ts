@@ -36,6 +36,9 @@ export function migrate(db: Database): void {
   const cs = db.prepare("SELECT name FROM pragma_table_info('community_servers')").all() as { name: string }[];
   if (!cs.some((c) => c.name === 'kind')) db.exec('ALTER TABLE community_servers ADD COLUMN kind TEXT');
   if (!cs.some((c) => c.name === 'stats')) db.exec('ALTER TABLE community_servers ADD COLUMN stats TEXT');
+  // Samples from before a second machine: all from the main one (host '').
+  const ms = db.prepare("SELECT name FROM pragma_table_info('machine_samples')").all() as { name: string }[];
+  if (!ms.some((c) => c.name === 'host')) db.exec("ALTER TABLE machine_samples ADD COLUMN host TEXT NOT NULL DEFAULT ''");
   // The two servers that existed before the registry keep their old labels.
   db.exec(`INSERT OR IGNORE INTO servers (id, name, region) VALUES
     (1, 'Rust Legacy Official EU #1', 'EU'), (2, 'Rust Legacy Official EU #2', 'EU')`);

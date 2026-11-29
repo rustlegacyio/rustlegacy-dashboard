@@ -103,7 +103,7 @@ function ServerRow({ s, nowMs, onToken }: { s: AdminServer; nowMs: number; onTok
 
   const seen = s.lastSeen === null ? t.common.never : t.common.ago(t.duration(Math.max(0, nowMs - s.lastSeen) / 1000));
   return (
-    <li className="grid gap-x-4 gap-y-2 border-t border-line py-3 first:border-t-0 sm:grid-cols-[7rem_minmax(0,1fr)_12rem] lg:grid-cols-[7rem_minmax(0,1fr)_12rem_auto] lg:items-center">
+    <li className="grid gap-x-4 gap-y-2 border-t border-line py-3 first:border-t-0 sm:grid-cols-[8.5rem_minmax(0,1fr)_12rem] lg:grid-cols-[8.5rem_minmax(0,1fr)_12rem_auto] lg:items-center">
       <span className="num flex items-center gap-2 text-sm">
         <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 ${DOT[s.state]}`} />
         {`#${s.id} · ${t.states[s.state]}`}

@@ -208,6 +208,15 @@ describe('applyBatch', () => {
     expect(count(db, 'agent_state')).toBe(1);
   });
 
+  it('a second machine keeps its own samples and leaves agent_state alone', () => {
+    applyBatch(db, body([], sample(T0, 0, 0)), T0);
+    applyBatch(db, { ...body([], { ...sample(T0, 0, 0), host: 'na' }), agent_version: '9.9' }, T0 + 5);
+    applyBatch(db, { ...body([], { ...sample(T0, 0, 0), host: 'na' }), agent_version: '9.9' }, T0 + 6);
+    expect(db.prepare('SELECT host, json FROM machine_samples ORDER BY host').all().map((r) => (r as { host: string }).host)).toEqual(['', 'na']);
+    expect((db.prepare("SELECT json FROM machine_samples WHERE host = 'na'").get() as { json: string }).json).not.toContain('host');
+    expect(db.prepare('SELECT last_seen, version FROM agent_state').get()).toEqual({ last_seen: T0, version: expect.not.stringMatching('9.9') });
+  });
+
   it('a restart of rl@3 is detected', () => {
     const s3 = (ts: number, r: number): MachineSample => ({ ...sample(ts, 0, 0), services: { ...sample(ts, 0, 0).services, 'rl@3': { active: true, memory_bytes: 1, restarts: r } } });
     applyBatch(db, body([act(3, 'JOIN', A, T0)], s3(T0, 0)), T0);

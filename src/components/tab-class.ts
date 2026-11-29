@@ -1,6 +1,6 @@
-/** Class of a main navigation tab (the screens; tighter below 2xl so they stay on one line). Not a client module: usable from server components. */
+/** Class of a main navigation tab (the screens; padding kept tight so the twelve stay on one line in the 1360 px bar). Not a client module: usable from server components. */
 export const tabClass = (active: boolean) =>
-  `font-bold flex min-h-11 items-center px-3 2xl:px-[18px] text-sm active:brightness-85 ${
+  `font-bold flex min-h-11 items-center px-3 text-sm active:brightness-85 ${
     active ? 'bg-accent-strong text-white' : 'bg-panel text-text hover:bg-line'
   }`;
 

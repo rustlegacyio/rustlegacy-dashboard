@@ -18,12 +18,13 @@ export function TopBar({ lastSeenMs, nowMs, demo, servers, feedbackUnread = 0, c
         : t.top.synced(t.duration(Math.max(0, nowMs - lastSeenMs) / 1000));
   return (
     <header className="border-b border-line bg-bar text-text">
-      {/* One line from lg: the brand has a zero basis, so it only takes the room the tabs leave (title truncated) and the tabs
-          wrap only once it is down to the logo. Below lg: brand and settings on the first line, tabs under them. */}
+      {/* One line from lg: the brand has a zero basis, so it only takes the room the tabs leave (the title only when it fits
+          whole, else the logo alone) and the tabs wrap only once it is down to the logo. Below lg: brand and settings on the
+          first line, tabs under them. */}
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-8 lg:flex-nowrap">
-        <div className="flex min-w-0 flex-1 items-center gap-3 lg:min-w-[30px]" title="Rust Legacy / Ops">
+        <div className="@container flex min-w-0 flex-1 items-center gap-3 lg:min-w-[30px]" title="Rust Legacy / Ops">
           <img src={logo.src} alt="" width={30} height={30} className="h-[30px] w-[30px] flex-none" />
-          <p className="banner min-w-0 truncate text-[22px] leading-none tracking-[0.14em]">
+          <p className="banner min-w-0 truncate text-[22px] leading-none tracking-[0.14em] @max-[15.5rem]:sr-only">
             Rust Legacy <span className="font-normal text-muted">/ Ops</span>
           </p>
         </div>

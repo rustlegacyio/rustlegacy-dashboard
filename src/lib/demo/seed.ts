@@ -254,6 +254,12 @@ export function seedDemo(db: Db, nowMs: number): void {
       const batch: IngestLine[] = [];
       while (i < entries.length && entries[i].ts < end) batch.push(entries[i++].line);
       applyBatch(db, { agent_version: DEMO_VERSION, batch, machine: machine(Math.min(m, nowMs)) }, nowMs);
+      // the NA server's own machine (a second agent, RL_AGENT_HOST=na, samples only)
+      const n = machine(Math.min(m, nowMs));
+      applyBatch(db, { agent_version: DEMO_VERSION, batch: [], machine: {
+        ...n, host: 'na', load1: n.load1 / 2, mem_total_bytes: 8 * GIB, mem_available_bytes: 5 * GIB, disk_total_bytes: 160 * GIB,
+        disk_used_bytes: 40 * GIB, services: { [`rl@${na}`]: n.services['rl@2'] },
+      } }, nowMs);
     }
     if (i < entries.length) applyBatch(db, { agent_version: DEMO_VERSION, batch: entries.slice(i).map((e) => e.line) }, nowMs);
   })();
@@ -261,4 +267,7 @@ export function seedDemo(db: Db, nowMs: number): void {
   // Two community servers that send telemetry (rl_telemetry_enabled) (shown when TELEMETRY_ENABLED=1).
   recordTelemetry(db, { install_id: 'd'.repeat(32), name: 'Chez Bob [FR] Vanilla', game_version: '2.2.0', players: 9, slots: 32, uptime_s: 40_000, next_wipe: null }, nowMs - 2 * MIN);
   recordTelemetry(db, { install_id: 'e'.repeat(32), name: 'Legacy Hardcore x3', game_version: '2.1.4', players: 4, slots: 50, uptime_s: 9_000, next_wipe: '2026-12-03 19:00' }, nowMs - 4 * MIN);
+  // A real lobby, and a game client that is not hosting (0 players, named after the server it left): never listed.
+  recordTelemetry(db, { install_id: 'f'.repeat(32), name: "Bob's game", game_version: '2.9.0', players: 2, slots: 8, uptime_s: 3_000, next_wipe: null, kind: 'lobby' }, nowMs - 3 * MIN);
+  recordTelemetry(db, { install_id: '9'.repeat(32), name: 'Rust Legacy Official EU #1', game_version: '2.9.0', players: 0, slots: 64, uptime_s: 60, next_wipe: null, kind: 'lobby' }, nowMs - MIN);
 }

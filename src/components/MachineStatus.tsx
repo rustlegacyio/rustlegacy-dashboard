@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { T } from '@/lib/i18n';
 import { MACHINE_PERIODS, type MachineParams, machineHref } from '@/lib/screens/machine-params';
+import type { MachinePoint } from '@/lib/queries/machine';
 import { type MachineView, ratioPercent, type ServiceView } from '@/lib/screens/machine-view';
 import { isAgentSilent } from '@/lib/silence';
 import { logsHref } from '@/lib/screens/logs-params';
@@ -73,35 +74,47 @@ export function MachinePeriodNav({ params, t }: { params: MachineParams; t: T })
   );
 }
 
-export function MachineStatus({ view, nowMs, t }: { view: MachineView; nowMs: number; t: T }) {
-  const { latest, agent } = view;
+function HostTiles({ latest, t }: { latest: MachinePoint; t: T }) {
+  return (
+    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <Tile
+        label={t.machine.memAvailable}
+        value={t.bytes(latest.memAvailable)}
+        sub={
+          latest.memTotal > 0
+            ? t.machine.memOf(t.bytes(latest.memTotal), pct(ratioPercent(latest.memAvailable, latest.memTotal), t))
+            : t.machine.totalUnknown
+        }
+      />
+      <Tile label={t.charts.load} value={fmtLoad(latest.load1, t)} sub={t.machine.loadSub} />
+      <Tile
+        label={t.charts.disk}
+        value={latest.diskTotal > 0 ? pct(ratioPercent(latest.diskUsed, latest.diskTotal), t) : '—'}
+        sub={latest.diskTotal > 0 ? t.machine.diskOf(t.bytes(latest.diskUsed), t.bytes(latest.diskTotal)) : t.machine.totalUnknown}
+      />
+    </dl>
+  );
+}
+
+export function MachineStatus({ view, labels, nowMs, t }: { view: MachineView; labels: string[]; nowMs: number; t: T }) {
+  const { agent } = view;
+  const latest = view.machines.map((m) => m.latest?.ts ?? 0).reduce((a, b) => Math.max(a, b), 0);
   const silent = isAgentSilent(agent?.lastSeen ?? null, nowMs);
+  const many = view.machines.length > 1;
+  const ago = (ts: number) => ` · ${t.common.ago(t.duration(Math.max(0, nowMs - ts) / 1000))}`;
   return (
     <>
-      <Panel id="machine-now-title" title={t.machine.now} icon="machine" aside={latest ? t.machine.measuredAt(t.dateTime(latest.ts)) : undefined}>
-        {latest ? (
-          <>
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <Tile
-                label={t.machine.memAvailable}
-                value={t.bytes(latest.memAvailable)}
-                sub={
-                  latest.memTotal > 0
-                    ? t.machine.memOf(t.bytes(latest.memTotal), pct(ratioPercent(latest.memAvailable, latest.memTotal), t))
-                    : t.machine.totalUnknown
-                }
-              />
-              <Tile label={t.charts.load} value={fmtLoad(latest.load1, t)} sub={t.machine.loadSub} />
-              <Tile
-                label={t.charts.disk}
-                value={latest.diskTotal > 0 ? pct(ratioPercent(latest.diskUsed, latest.diskTotal), t) : '—'}
-                sub={latest.diskTotal > 0 ? t.machine.diskOf(t.bytes(latest.diskUsed), t.bytes(latest.diskTotal)) : t.machine.totalUnknown}
-              />
-            </dl>
-            <div className="grid gap-3 md:grid-cols-2">
-              {view.services.map((s) => <ServiceBlock key={s.id} s={s} t={t} />)}
-            </div>
-          </>
+      <Panel id="machine-now-title" title={t.machine.now} icon="machine" aside={latest ? t.machine.measuredAt(t.dateTime(latest)) : undefined}>
+        {view.state === 'ok' ? (
+          view.machines.map((m, i) => (
+            <section key={m.host} aria-label={many ? labels[i] : undefined} className={`flex flex-col gap-3 ${i > 0 ? 'mt-3 border-t border-line pt-5' : ''}`}>
+              {many ? <h3 className="text-sm font-bold uppercase tracking-wider text-muted">{labels[i]}</h3> : null}
+              {m.latest ? <HostTiles latest={m.latest} t={t} /> : <EmptyState title={t.machine.noSamplesTitle} reason={t.machine.noSamples} />}
+              <div className="grid gap-3 md:grid-cols-2">
+                {m.services.map((s) => <ServiceBlock key={s.id} s={s} t={t} />)}
+              </div>
+            </section>
+          ))
         ) : view.state === 'no-samples' ? (
           <EmptyState title={t.machine.noSamplesTitle} reason={t.machine.noSamples} />
         ) : (
@@ -113,7 +126,7 @@ export function MachineStatus({ view, nowMs, t }: { view: MachineView; nowMs: nu
         {agent ? (
           <>
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-base">
-            <dt className="text-muted">{t.machine.lastSeen}</dt>
+            <dt className="text-muted">{many ? `${t.machine.lastSeen} · ${labels[0]}` : t.machine.lastSeen}</dt>
             <dd className="num">
               {t.dateTime(agent.lastSeen)}
               <span className={silent ? 'text-warn' : 'text-muted'}>
@@ -121,6 +134,17 @@ export function MachineStatus({ view, nowMs, t }: { view: MachineView; nowMs: nu
                 {silent ? t.machine.silent : ''}
               </span>
             </dd>
+            {view.machines.slice(1).map((m, i) => m.latest ? (
+              <div key={m.host} className="contents">
+                <dt className="text-muted">{`${t.machine.lastSeen} · ${labels[i + 1]}`}</dt>
+                <dd className="num">
+                  {t.dateTime(m.latest.ts)}
+                  <span className={isAgentSilent(m.latest.ts, nowMs) ? 'text-warn' : 'text-muted'}>
+                    {ago(m.latest.ts)}{isAgentSilent(m.latest.ts, nowMs) ? t.machine.silent : ''}
+                  </span>
+                </dd>
+              </div>
+            ) : null)}
             <dt className="text-muted">{t.machine.version}</dt>
             <dd className="num">{agent.version ?? t.machine.versionUnknown}</dd>
             <dt className="text-muted">{t.machine.readErrors}</dt>

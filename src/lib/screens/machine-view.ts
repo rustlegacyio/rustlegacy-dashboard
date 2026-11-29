@@ -1,7 +1,7 @@
 import type { Db } from '../db/client';
 import type { ServerId } from '../parse/types';
 import { getUnreadableSummary, type UnreadableSummary } from '../queries/logs';
-import { type AgentState, type GamePerfPoint, getAgentHealth, getMachineSeries, type MachinePoint } from '../queries/machine';
+import { type AgentState, type GamePerfPoint, getAgentHealth, getMachineSeries, listMachineHosts, type MachinePoint } from '../queries/machine';
 import type { MachineParams } from './machine-params';
 
 const GIB = 1024 ** 3;
@@ -9,12 +9,14 @@ const GIB = 1024 ** 3;
 export type ServiceView = {
   id: ServerId; name: string; active: boolean | null; memoryBytes: number | null; restarts: number; restartsDelta: number;
 };
+/** One machine's samples: '' is the main agent's, another id a second machine's (RL_AGENT_HOST). */
+export type MachineHost = { host: string; points: MachinePoint[]; latest: MachinePoint | null; services: ServiceView[] };
 export type MachineView = {
   /** no-agent: nothing ever received; no-samples: agent known but no sample in the period. */
   state: 'no-agent' | 'no-samples' | 'ok';
   agent: AgentState | null;
-  latest: MachinePoint | null;
-  points: MachinePoint[];
+  /** The main machine first (always there), then the others that sent a sample in the period. */
+  machines: MachineHost[];
   services: ServiceView[];
   /** Lignes illisibles des dernières 24 h (indépendant de la période choisie). */
   unreadable: UnreadableSummary;
@@ -31,20 +33,27 @@ export function ratioPercent(a: number, b: number): number | null {
 /** `servers`: the services shown (rl@N of the scope). */
 export function getMachineView(db: Db, p: MachineParams, servers: number[], nowMs: number = Date.now()): MachineView {
   const agent = getAgentHealth(db);
-  const points = getMachineSeries(db, { sinceMs: p.sinceMs });
-  const latest = points.length ? points[points.length - 1] : null;
-  const first = points[0];
+  const hosts = ['', ...listMachineHosts(db, p.sinceMs).filter((h) => h !== '')];
+  const machines = hosts.map((host): MachineHost => {
+    const points = getMachineSeries(db, { sinceMs: p.sinceMs, host });
+    return { host, points, latest: points.at(-1) ?? null, services: [] };
+  });
   const services = servers.map((id): ServiceView => {
     const name = `rl@${id}`;
-    const cur = latest?.services[name];
-    const before = first?.services[name];
-    return {
+    // a service belongs to the machine whose latest sample reports it; none reports it: the main one, state unknown
+    const m = machines.find((x) => x.latest?.services[name]) ?? machines[0];
+    const cur = m.latest?.services[name];
+    const before = m.points[0]?.services[name];
+    const s: ServiceView = {
       id, name, active: cur ? cur.active : null, memoryBytes: cur?.memoryBytes ?? null, restarts: cur?.restarts ?? 0,
       restartsDelta: cur && before ? Math.max(0, cur.restarts - before.restarts) : 0,
     };
+    m.services.push(s);
+    return s;
   });
   const unreadable = getUnreadableSummary(db, { sinceMs: nowMs - UNREADABLE_WINDOW_MS, limit: 5 });
-  return { state: latest ? 'ok' : agent ? 'no-samples' : 'no-agent', agent, latest, points, services, unreadable };
+  const state = machines.some((m) => m.latest) ? 'ok' : agent ? 'no-samples' : 'no-agent';
+  return { state, agent, machines, services, unreadable };
 }
 
 export type ChartRow = { ts: number; v: (number | null)[] };
@@ -66,18 +75,28 @@ export function perfRows(series: GamePerfPoint[][]): Record<'frame' | 'pieces' |
   return { frame: rows('frame'), pieces: rows('pieces'), ping: rows('ping'), netOut: rows('netOut'), players: rows('players') };
 }
 
-/** Rows for the three charts. Memory is in gibibytes, one value per displayed service; disk is a percentage. */
-export function chartRows(points: MachinePoint[], servers: number[]): { memory: ChartRow[]; load: ChartRow[]; disk: ChartRow[] } {
+/** Rows for the three charts. Memory is in gibibytes, one value per displayed service; load and disk (a percentage) have
+ * one value per machine, null on the rows of the other machines' samples. */
+export function chartRows(machines: { points: MachinePoint[] }[], servers: number[]): { memory: ChartRow[]; load: ChartRow[]; disk: ChartRow[] } {
   const names = servers.map((s) => `rl@${s}`);
+  const all = machines.flatMap((m, i) => m.points.map((p) => ({ p, i }))).sort((a, b) => a.p.ts - b.p.ts);
+  const only = (i: number, v: number | null) => machines.map((_, j) => (j === i ? v : null));
+  // two machines sampled at the same ms share one row (a chart needs unique x values)
+  const merge = (rows: ChartRow[]) => rows.reduce<ChartRow[]>((out, r) => {
+    const last = out.at(-1);
+    if (last?.ts === r.ts) last.v = last.v.map((v, k) => v ?? r.v[k]);
+    else out.push(r);
+    return out;
+  }, []);
   return {
-    memory: points.map((p) => ({
+    memory: merge(all.map(({ p }) => ({
       ts: p.ts,
       v: names.map((n) => {
         const m = p.services[n]?.memoryBytes;
         return m === null || m === undefined ? null : m / GIB;
       }),
-    })),
-    load: points.map((p) => ({ ts: p.ts, v: [p.load1] })),
-    disk: points.map((p) => ({ ts: p.ts, v: [ratioPercent(p.diskUsed, p.diskTotal)] })),
+    }))),
+    load: merge(all.map(({ p, i }) => ({ ts: p.ts, v: only(i, p.load1) }))),
+    disk: merge(all.map(({ p, i }) => ({ ts: p.ts, v: only(i, ratioPercent(p.diskUsed, p.diskTotal)) }))),
   };
 }

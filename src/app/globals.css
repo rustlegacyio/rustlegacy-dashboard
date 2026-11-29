@@ -127,6 +127,8 @@
 
 html {
   scrollbar-color: var(--muted) var(--bar);
+  /* a short page (no scrollbar) must not shift the layout sideways against a long one */
+  scrollbar-gutter: stable;
 }
 
 /* Raised key (from the agents dashboard): a dark lower edge that sinks on press. Primary actions only. */

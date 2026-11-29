@@ -23,6 +23,18 @@ describe('getCommunityView', () => {
     expect(v.lobbies.map((s) => s.installId)).toEqual([id('d')]);
   });
 
+  it('drops lobbies with no player: game clients that are not hosting', () => {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO community_servers (install_id, name, game_version, players, slots, uptime_s, first_seen, last_seen, kind) VALUES (?, 'Rust Legacy Official EU #1', '2.9.0', 0, 64, 60, ?, ?, 'lobby')").run(id('e'), T, T);
+    expect(recordTelemetry(db, ping(id('f'), { kind: 'lobby', players: 0 }), T)).toBe('ok');
+    recordTelemetry(db, ping(id('g'), { kind: 'lobby', players: 1 }), T);
+    recordTelemetry(db, ping(id('h'), { kind: 'dedicated', players: 0 }), T);
+    const v = getCommunityView(db, T - 86_400_000, T);
+    expect(v.lobbies.map((s) => s.installId)).toEqual([id('g')]);
+    expect(v.dedicated.map((s) => s.installId)).toEqual([id('h')]);
+    expect(v.totals.lobbies.servers).toBe(1);
+  });
+
   it('an official lobby still counts as official', () => {
     const db = openDb(':memory:');
     db.prepare('UPDATE servers SET install_id = ? WHERE id = 2').run(id('a'));

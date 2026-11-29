@@ -77,7 +77,8 @@ CREATE INDEX IF NOT EXISTS idx_structure_snapshots_server_ts ON structure_snapsh
 
 CREATE TABLE IF NOT EXISTS machine_samples (
   ts INTEGER NOT NULL,
-  json TEXT NOT NULL
+  json TEXT NOT NULL,
+  host TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_machine_samples_ts ON machine_samples (ts);
 

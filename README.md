@@ -238,6 +238,10 @@ batches to `POST /api/ingest` with a machine sample every 15 s; it opens no port
 - **Variables**: `DASHBOARD_URL` (https required, except localhost or `RL_AGENT_ALLOW_HTTP=1`), `INGEST_TOKEN`,
   `RL_AGENT_STATE` (default `/var/lib/rl-agent/state.json`), `RL_AGENT_BACKFILL=1` (first start without state: read back
   the last 24 h).
+- **Second machine** (servers on another VPS, which send their own logs with their token): install with
+  `sudo DASHBOARD_URL=https://... RL_AGENT_HOST=na RL_AGENT_SERVERS=3,4 bash install.sh`. The agent then only sends a
+  machine sample every 15 s, its local units `rl@1`, `rl@2` reported as servers 3 and 4; the Machine page shows one block
+  per machine, named after its servers' regions.
 - **Failures**: network errors, HTTP 5xx, 429 and 401 are retried (1 s, 2 s, ... 60 s) without moving the cursor;
   400/413 split the batch in two to isolate a rejected line, which is then logged and dropped.
 - `install.sh` is generated: after any change to `rl_agent.py` or `install.sh.in`, run `python3 agent/build_install.py`

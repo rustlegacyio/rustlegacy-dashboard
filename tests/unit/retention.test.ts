@@ -122,6 +122,18 @@ describe('runRetention: machine_samples', () => {
     expect(r.deleted.machine_samples).toBe(19); // rows removed: 20 -> 1
   });
 
+  it('averages each machine apart', () => {
+    const db = openDb(':memory:');
+    const ins = db.prepare('INSERT INTO machine_samples (ts, json, host) VALUES (?, ?, ?)');
+    for (let i = 0; i < 4; i++) {
+      ins.run(OLD + i * 15_000 + 1, JSON.stringify(sample(OLD + i * 15_000 + 1, { load1: 1 })), '');
+      ins.run(OLD + i * 15_000 + 2, JSON.stringify(sample(OLD + i * 15_000 + 2, { load1: 5 })), 'na');
+    }
+    runRetention(db, NOW);
+    const rows = db.prepare('SELECT host, json FROM machine_samples ORDER BY host').all() as { host: string; json: string }[];
+    expect(rows.map((r) => [r.host, JSON.parse(r.json).load1])).toEqual([['', 1], ['na', 5]]);
+  });
+
   it('averages numbers (ints rounded), MAX restarts, any-inactive, memory ignoring nulls', () => {
     const db = openDb(':memory:');
     addSample(db, sample(OLD + 1, { mem: 1000, s1: { restarts: 3, memory_bytes: 100, active: true }, s2: { memory_bytes: null } }));
