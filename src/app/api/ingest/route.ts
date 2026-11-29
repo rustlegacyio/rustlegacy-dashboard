@@ -37,6 +37,7 @@ const schema = z.object({
       disk_used_bytes: uint,
       disk_total_bytes: uint,
       services: z.record(z.string().regex(/^rl@\d{1,3}$/), service),
+      host: z.string().regex(/^[a-z0-9-]{1,16}$/).optional(),
     })
     .optional(),
 });

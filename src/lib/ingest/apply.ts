@@ -10,6 +10,8 @@ export type MachineSample = {
   ts: number; load1: number; mem_available_bytes: number; mem_total_bytes: number;
   disk_used_bytes: number; disk_total_bytes: number;
   services: Record<string, { active: boolean; memory_bytes: number | null; restarts: number; invocation?: string }>;
+  /** A second machine's agent (RL_AGENT_HOST): samples only; absent for the main agent. */
+  host?: string;
 };
 export type IngestBody = { agent_version: string; batch: IngestLine[]; machine?: MachineSample };
 
@@ -69,8 +71,8 @@ export function applyBatch(
        ON CONFLICT (id) DO UPDATE SET unreadable_count = unreadable_count + 1`,
     );
 
-    // Make sure agent_state exists before any increment.
-    if (source === 'agent') {
+    // Make sure agent_state exists before any increment. A second machine's agent has no state there: its samples show it.
+    if (source === 'agent' && !body.machine?.host) {
       db.prepare(
         `INSERT INTO agent_state (id, last_seen, version) VALUES (1, ?, ?)
          ON CONFLICT (id) DO UPDATE SET last_seen = excluded.last_seen, version = excluded.version`,
@@ -166,10 +168,11 @@ export function applyBatch(
     }
 
     const m = body.machine;
-    if (m && !db.prepare('SELECT 1 FROM machine_samples WHERE ts = ?').get(m.ts)) {
+    const host = m?.host ?? '';
+    if (m && !db.prepare('SELECT 1 FROM machine_samples WHERE host = ? AND ts = ?').get(host, m.ts)) {
       const prev = db
-        .prepare('SELECT ts, json FROM machine_samples WHERE ts < ? ORDER BY ts DESC, rowid DESC LIMIT 1')
-        .get(m.ts) as { ts: number; json: string } | undefined;
+        .prepare('SELECT ts, json FROM machine_samples WHERE host = ? AND ts < ? ORDER BY ts DESC, rowid DESC LIMIT 1')
+        .get(host, m.ts) as { ts: number; json: string } | undefined;
       // A corrupt stored sample is "no baseline", never a reason to fail every batch.
       const parsed = prev ? safeParse(prev.json) : undefined;
       if (prev && isRecord(parsed)) {
@@ -188,7 +191,8 @@ export function applyBatch(
           }
         }
       }
-      db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)').run(m.ts, JSON.stringify(m));
+      const { host: _host, ...sample } = m;
+      db.prepare('INSERT INTO machine_samples (ts, json, host) VALUES (?, ?, ?)').run(m.ts, JSON.stringify(sample), host);
     }
 
     return { accepted, ignored };

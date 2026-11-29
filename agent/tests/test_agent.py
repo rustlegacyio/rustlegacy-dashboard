@@ -193,6 +193,25 @@ FAKE_PROC = {
 
 
 class SampleMachineTests(unittest.TestCase):
+    def test_second_machine_keys_local_units_by_dashboard_server(self):
+        s = agent.sample_machine(1, read=lambda k: FAKE_PROC[k], servers=(3, 4), host='na')
+        self.assertEqual(s['host'], 'na')
+        self.assertEqual(set(s['services']), {'rl@3', 'rl@4'})
+        self.assertTrue(s['services']['rl@3']['active'])  # read from the local rl@1
+        self.assertNotIn('host', agent.sample_machine(1, read=lambda k: FAKE_PROC[k]))
+
+    def test_metrics_loop_sends_only_machine_samples(self):
+        sent, stop = [], threading.Event()
+
+        def post(url, headers, data):
+            sent.append(json.loads(data))
+            stop.set()
+            return 200
+        cfg = {'ingest_url': 'https://x/api/ingest', 'token': TOKEN, 'state_path': os.devnull, 'host': 'na', 'servers': (3, 4)}
+        agent.metrics_loop(cfg, stop, post=post, sample=lambda now, servers, host: {'ts': now, 'host': host}, log=lambda m: None)
+        self.assertEqual(sent[0]['batch'], [])
+        self.assertEqual(sent[0]['machine']['host'], 'na')
+
     def test_keys_and_types(self):
         s = agent.sample_machine(1_700_000_000_000, read=lambda k: FAKE_PROC[k])
         self.assertEqual(set(s), {'ts', 'load1', 'mem_available_bytes', 'mem_total_bytes',
@@ -460,6 +479,15 @@ class UploaderTests(UploaderBase):
 class ConfigTests(unittest.TestCase):
     def cfg(self, **env):
         return agent.load_config(env)
+
+    def test_second_machine(self):
+        c = self.cfg(DASHBOARD_URL='https://rust.example.com', INGEST_TOKEN=TOKEN, RL_AGENT_HOST='NA', RL_AGENT_SERVERS='3,4')
+        self.assertEqual((c['host'], c['servers']), ('na', (3, 4)))
+        d = self.cfg(DASHBOARD_URL='https://rust.example.com', INGEST_TOKEN=TOKEN)
+        self.assertEqual((d['host'], d['servers']), ('', (1, 2)))
+        for bad in ({'RL_AGENT_HOST': 'n a'}, {'RL_AGENT_SERVERS': '3'}, {'RL_AGENT_SERVERS': '0,1'}):
+            with self.assertRaises(agent.ConfigError):
+                self.cfg(DASHBOARD_URL='https://rust.example.com', INGEST_TOKEN=TOKEN, **bad)
 
     def test_ok_and_defaults(self):
         c = self.cfg(DASHBOARD_URL='https://rust.example.com/', INGEST_TOKEN=TOKEN)

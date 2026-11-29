@@ -42,6 +42,9 @@ const SAMPLE_GAP_MS = 240_000;
  * within a minute is refused (nothing written), and so is a new install, or one changing kind, while that kind's cap is reached.
  * Installs silent for 7 days are forgotten. */
 export function recordTelemetry(db: Db, t: TelemetryBody, nowMs: number): 'ok' | 'rate-limited' {
+  // A lobby's host is one of its players: 0 means a game client that is not hosting (menu, loading, just left a server),
+  // which game versions up to 2.9 still report as a lobby named after the last server joined. Dropped, answered ok.
+  if (t.kind === 'lobby' && t.players === 0) return 'ok';
   const prev = db.prepare('SELECT last_seen, kind FROM community_servers WHERE install_id = ?').get(t.install_id) as
     { last_seen: number; kind: string | null } | undefined;
   if (prev && nowMs - prev.last_seen < MIN_GAP_MS) return 'rate-limited';
@@ -97,7 +100,7 @@ export function listCommunity(db: Db, nowMs: number): CommunityServer[] {
     `SELECT c.install_id AS installId, c.name, game_version AS gameVersion, c.players, slots, uptime_s AS uptimeS, next_wipe AS nextWipe,
        first_seen AS firstSeen, c.last_seen AS lastSeen, c.kind, c.stats, s.id AS official
      FROM community_servers c LEFT JOIN servers s ON s.install_id = c.install_id AND s.archived_at IS NULL
-     WHERE c.last_seen >= ? ORDER BY c.players DESC, c.name`,
+     WHERE c.last_seen >= ? AND NOT (c.kind = 'lobby' AND c.players = 0) ORDER BY c.players DESC, c.name`,
   ).all(nowMs - LIST_WINDOW_MS) as (Omit<CommunityServer, 'online' | 'perf' | 'net'> & { stats: string | null })[];
   return rows.map(({ stats, kind, ...r }) => ({
     ...r,

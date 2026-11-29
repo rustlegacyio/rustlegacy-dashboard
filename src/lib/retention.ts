@@ -84,9 +84,9 @@ function parseRec(json: string): Rec | null {
 function downsampleMachine(db: Db, nowMs: number): number {
   const cutoff = Math.floor((nowMs - MACHINE_DETAIL_DAYS * DAY) / BUCKET) * BUCKET;
   const firstFrom = db.prepare('SELECT MIN(ts) AS ts FROM machine_samples WHERE ts >= ? AND ts < ?');
-  const load = db.prepare('SELECT rowid AS id, ts, json FROM machine_samples WHERE ts >= ? AND ts < ? ORDER BY ts, rowid');
+  const load = db.prepare('SELECT rowid AS id, ts, json, host FROM machine_samples WHERE ts >= ? AND ts < ? ORDER BY ts, rowid');
   const del = db.prepare('DELETE FROM machine_samples WHERE rowid = ?');
-  const ins = db.prepare('INSERT INTO machine_samples (ts, json) VALUES (?, ?)');
+  const ins = db.prepare('INSERT INTO machine_samples (ts, json, host) VALUES (?, ?, ?)');
   const isAveraged = (d: Rec | null) => d !== null && fin(d.n) && d.n >= 1;
   let removed = 0;
   let cursor = -Infinity;
@@ -97,18 +97,21 @@ function downsampleMachine(db: Db, nowMs: number): number {
     const to = Math.min(from + DAY, cutoff);
     cursor = to; // strictly > lo: always progresses
     removed += db.transaction(() => {
-      const groups = new Map<number, { id: number; d: Rec | null }[]>();
-      for (const r of load.all(from, to) as { id: number; ts: number; json: string }[]) {
+      // one bucket per machine and 5 minutes
+      const groups = new Map<string, { b: number; host: string; recs: { id: number; d: Rec | null }[] }>();
+      for (const r of load.all(from, to) as { id: number; ts: number; json: string; host: string }[]) {
         const b = Math.floor(r.ts / BUCKET) * BUCKET;
-        (groups.get(b) ?? groups.set(b, []).get(b)!).push({ id: r.id, d: parseRec(r.json) });
+        const k = `${r.host}
+${b}`;
+        (groups.get(k) ?? groups.set(k, { b, host: r.host, recs: [] }).get(k)!).recs.push({ id: r.id, d: parseRec(r.json) });
       }
       let delta = 0;
-      for (const [b, recs] of groups) {
+      for (const { b, host, recs } of groups.values()) {
         if (recs.length === 1 && isAveraged(recs[0].d)) continue;
         for (const r of recs) del.run(r.id);
         const ok = recs.flatMap((r) => (r.d ? [{ d: r.d, w: isAveraged(r.d) ? Math.floor(r.d.n as number) : 1 }] : []));
         delta += recs.length;
-        if (ok.length) { ins.run(b, JSON.stringify(mergeBucket(b, ok))); delta -= 1; }
+        if (ok.length) { ins.run(b, JSON.stringify(mergeBucket(b, ok)), host); delta -= 1; }
       }
       return delta;
     })();

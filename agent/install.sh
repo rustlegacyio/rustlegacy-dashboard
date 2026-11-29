@@ -31,6 +31,11 @@ getent group systemd-journal >/dev/null 2>&1 || die "group systemd-journal not f
 # Values of a previous install are kept when not given again.
 existing() { [ -r "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | head -n 1 || true; }
 DASHBOARD_URL="${DASHBOARD_URL:-$(existing DASHBOARD_URL)}"
+# Second machine only (metrics, no journal), e.g. RL_AGENT_HOST=na RL_AGENT_SERVERS=3,4: see rl_agent.py.
+RL_AGENT_HOST="${RL_AGENT_HOST:-$(existing RL_AGENT_HOST)}"
+RL_AGENT_SERVERS="${RL_AGENT_SERVERS:-$(existing RL_AGENT_SERVERS)}"
+[[ "$RL_AGENT_HOST" =~ ^[a-z0-9-]{0,16}$ ]] || die "RL_AGENT_HOST must be lowercase letters, digits or -"
+[[ -z "$RL_AGENT_SERVERS" || "$RL_AGENT_SERVERS" =~ ^[1-9][0-9]{0,2},[1-9][0-9]{0,2}$ ]] || die "RL_AGENT_SERVERS must look like 3,4"
 INGEST_TOKEN="${INGEST_TOKEN:-$(existing INGEST_TOKEN)}"
 
 [ -n "$DASHBOARD_URL" ] || die "DASHBOARD_URL is required, e.g. DASHBOARD_URL=https://rust.example.com"
@@ -84,6 +89,9 @@ Configuration (environment):
   RL_AGENT_BACKFILL=1   on a first start (no state file) read the last 24 h of the journal
                         instead of starting from the end of the journal
   RL_AGENT_ALLOW_HTTP=1 allow a plain http:// dashboard URL
+  RL_AGENT_HOST         id of a second machine, e.g. na (letters, digits, -): machine samples only, every 15 s,
+                        no journal and no announcements (its game servers send their own logs with their token)
+  RL_AGENT_SERVERS      dashboard server ids of the local units rl@1, rl@2, default 1,2 (e.g. 3,4 on a second machine)
 
 State file: journald cursors are global to the journal, so a single `cursor` (last line
 acknowledged by the dashboard, whatever the server) is kept, plus informational per-server
@@ -106,7 +114,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-AGENT_VERSION = '1.2.0'
+AGENT_VERSION = '1.3.0'
 
 MAX_LINE_CHARS = 250_000          # server limit per line
 MAX_BODY_BYTES = 900_000          # our cap for a POST body (server: 1 MiB = 1_048_576)
@@ -326,23 +334,27 @@ def _service(text):
     return svc
 
 
-def sample_machine(now_ms, read=default_read):
+def sample_machine(now_ms, read=default_read, servers=(1, 2), host=''):
     """MachineSample for the dashboard. Any failing read raises (the caller skips the
-    sample: reporting a false "inactive" service would close player sessions)."""
+    sample: reporting a false "inactive" service would close player sessions).
+    The local units rl@1, rl@2 are keyed by their dashboard server ids (`servers`)."""
     load1 = float(read('loadavg').split()[0])
     if load1 < 0:
         raise ValueError('negative load')
     meminfo = read('meminfo')
     used, total = read('disk')
-    return {
+    sample = {
         'ts': int(now_ms),
         'load1': load1,
         'mem_available_bytes': _meminfo_bytes(meminfo, 'MemAvailable'),
         'mem_total_bytes': _meminfo_bytes(meminfo, 'MemTotal'),
         'disk_used_bytes': int(used),
         'disk_total_bytes': int(total),
-        'services': {'rl@1': _service(read('rl@1')), 'rl@2': _service(read('rl@2'))},
+        'services': {f'rl@{n}': _service(read(f'rl@{i + 1}')) for i, n in enumerate(servers)},
     }
+    if host:
+        sample['host'] = host
+    return sample
 
 
 # ---------------------------------------------------------------- HTTP
@@ -626,6 +638,22 @@ def run(cfg, stop, spawn=default_spawn, post=default_post, sample=None, log=log,
     return 0
 
 
+def metrics_loop(cfg, stop, post=default_post, sample=None, log=log, every=MACHINE_EVERY):
+    """Second machine (RL_AGENT_HOST): one machine sample every `every` s, nothing else."""
+    sample = sample or sample_machine
+    up = Uploader(cfg['ingest_url'], cfg['token'], cfg['state_path'], {}, post=post, log=log, stop=stop)
+    fails = RateLimited(log)
+    while not stop.is_set():
+        try:
+            up.deliver([], sample(int(time.time() * 1000), servers=cfg['servers'], host=cfg['host']))
+        except Exception as e:
+            fails.hit(f'mesure machine ignorée: {e}')
+        if stop.wait(every):
+            break
+    log('arrêt')
+    return 0
+
+
 # ---------------------------------------------------------------- announcements (dashboard -> game console)
 
 def announce_line(text, kind='announce', to=None):
@@ -728,9 +756,16 @@ def load_config(env):
     if u.scheme == 'http' and u.hostname not in ('localhost', '127.0.0.1') \
             and env.get('RL_AGENT_ALLOW_HTTP') != '1':
         raise ConfigError('DASHBOARD_URL doit être en https (RL_AGENT_ALLOW_HTTP=1 pour forcer)')
+    host = (env.get('RL_AGENT_HOST') or '').strip().lower()
+    if host and not re.fullmatch(r'[a-z0-9-]{1,16}', host):
+        raise ConfigError('RL_AGENT_HOST invalide (lettres, chiffres, -, 16 au plus)')
+    servers = (env.get('RL_AGENT_SERVERS') or '1,2').strip()
+    if not re.fullmatch(r'[1-9]\d{0,2},[1-9]\d{0,2}', servers):
+        raise ConfigError('RL_AGENT_SERVERS invalide (attendu: deux numéros, ex. 3,4)')
     return {'ingest_url': u.scheme + base[len(base.split(':', 1)[0]):] + '/api/ingest', 'token': token,
             'state_path': env.get('RL_AGENT_STATE') or '/var/lib/rl-agent/state.json',
-            'backfill': env.get('RL_AGENT_BACKFILL') == '1'}
+            'backfill': env.get('RL_AGENT_BACKFILL') == '1',
+            'host': host, 'servers': tuple(int(n) for n in servers.split(','))}
 
 
 def install_signal_handlers(stop):
@@ -751,8 +786,10 @@ def main(env=None, stdout=None, stderr=None):
     stop = threading.Event()
     install_signal_handlers(stop)
     log(f'rl-agent {AGENT_VERSION} démarré, envoi vers {cfg["ingest_url"]}')
+    if cfg['host']:
+        return metrics_loop(cfg, stop)
     threading.Thread(target=announce_loop, args=(cfg, stop), daemon=True).start()
-    return run(cfg, stop)
+    return run(cfg, stop, sample=lambda now_ms: sample_machine(now_ms, servers=cfg['servers']))
 
 
 if __name__ == '__main__':
@@ -767,6 +804,8 @@ echo "== 3/4 Configuration $ENV_FILE"
 umask 077
 tmp_env="$(mktemp /etc/.rl-agent.env.XXXXXX)"
 printf 'DASHBOARD_URL=%s\nINGEST_TOKEN=%s\n' "$DASHBOARD_URL" "$INGEST_TOKEN" > "$tmp_env"
+[ -z "$RL_AGENT_HOST" ] || printf 'RL_AGENT_HOST=%s\n' "$RL_AGENT_HOST" >> "$tmp_env"
+[ -z "$RL_AGENT_SERVERS" ] || printf 'RL_AGENT_SERVERS=%s\n' "$RL_AGENT_SERVERS" >> "$tmp_env"
 chown root:root "$tmp_env"
 chmod 0600 "$tmp_env"
 mv -f "$tmp_env" "$ENV_FILE"

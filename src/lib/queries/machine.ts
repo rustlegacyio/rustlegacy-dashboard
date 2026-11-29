@@ -26,20 +26,21 @@ function toPoint(ts: number, d: unknown): MachinePoint | null {
  * in SQL (width ceil(span / 299) ms, the LAST sample of each bucket, real ts), so at most 300
  * rows are parsed. Corrupt rows are skipped.
  */
-export function getMachineSeries(db: Db, o: { sinceMs: number }): MachinePoint[] {
+export function getMachineSeries(db: Db, o: { sinceMs: number; host?: string }): MachinePoint[] {
   const since = finiteOrUndef(o.sinceMs) ?? 0;
-  const st = db.prepare('SELECT COUNT(*) AS n, MIN(ts) AS lo, MAX(ts) AS hi FROM machine_samples WHERE ts >= ?').get(since) as
+  const host = o.host ?? '';
+  const st = db.prepare('SELECT COUNT(*) AS n, MIN(ts) AS lo, MAX(ts) AS hi FROM machine_samples WHERE host = ? AND ts >= ?').get(host, since) as
     { n: number; lo: number | null; hi: number | null };
   if (st.n === 0 || st.lo === null || st.hi === null) return [];
   const rows = (
     st.n <= MAX_POINTS
-      ? db.prepare('SELECT ts, json FROM machine_samples WHERE ts >= ? ORDER BY ts ASC, rowid ASC').all(since)
+      ? db.prepare('SELECT ts, json FROM machine_samples WHERE host = ? AND ts >= ? ORDER BY ts ASC, rowid ASC').all(host, since)
       : db
           .prepare(
-            `SELECT MAX(ts) AS ts, json FROM machine_samples WHERE ts >= ?
+            `SELECT MAX(ts) AS ts, json FROM machine_samples WHERE host = ? AND ts >= ?
              GROUP BY CAST(ts / CAST(? AS INTEGER) AS INTEGER) ORDER BY ts ASC`,
           )
-          .all(since, bucketWidth(1, st.lo, st.hi))
+          .all(host, since, bucketWidth(1, st.lo, st.hi))
   ) as { ts: number; json: string }[];
   const pts: MachinePoint[] = [];
   for (const r of rows) {
@@ -47,6 +48,12 @@ export function getMachineSeries(db: Db, o: { sinceMs: number }): MachinePoint[]
     if (p) pts.push(p);
   }
   return pts;
+}
+
+/** Machines with a sample since `sinceMs`: the main one ('') first, then the others by id. */
+export function listMachineHosts(db: Db, sinceMs: number): string[] {
+  return (db.prepare('SELECT DISTINCT host FROM machine_samples WHERE ts >= ? ORDER BY host').all(sinceMs) as { host: string }[])
+    .map((r) => r.host);
 }
 
 export type GamePerfPoint = {

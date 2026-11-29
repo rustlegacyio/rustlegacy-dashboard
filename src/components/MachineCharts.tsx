@@ -23,14 +23,16 @@ function fmt(t: T, unit: Unit, v: number | null | undefined): string {
 
 /** One line chart, an image with a text summary, plus the same numbers as a visually hidden table. */
 function MachineChart({
-  id, title, unit, rows, series, period, caption, domain,
+  id, title, unit, rows, series, period, caption, domain, curve = 'monotone',
 }: {
   id: string; title: string; unit: Unit; rows: ChartRow[]; series: Series[]; period: MachinePeriod; caption: string;
-  domain: [number | 'auto', number | 'auto'];
+  domain: [number | 'auto', number | 'auto']; curve?: 'monotone' | 'stepAfter';
 }) {
   const data = rows.map((r) => Object.fromEntries([['ts', r.ts], ...r.v.map((v, i) => [`s${i}`, v] as const)]));
   const t = useT();
-  const tick = (v: number) => (period === '7d' ? t.shortDateTime(v).slice(0, 5) : t.clock(v));
+  // hours while the data spans a day and a half at most (the Community week often holds one day), dates beyond
+  const long = period === '7d' && rows.length > 1 && rows[rows.length - 1].ts - rows[0].ts > 36 * 3_600_000;
+  const tick = (v: number) => (long ? t.shortDateTime(v).slice(0, 5) : t.clock(v));
   const step = Math.max(1, Math.ceil(rows.length / 12));
   const tableRows = rows.filter((_, i) => i % step === 0 || i === rows.length - 1);
   const summary = series
@@ -40,7 +42,7 @@ function MachineChart({
       return t.charts.range(s.name, fmt(t, unit, Math.min(...vals)), fmt(t, unit, Math.max(...vals)), fmt(t, unit, vals[vals.length - 1]));
     })
     .join(t.charts.joiner);
-  const yWidth = unit === 'bytes' ? 56 : unit === 'kbps' ? 72 : 44;
+  const yWidth = unit === 'bytes' || unit === 'ms' ? 56 : unit === 'kbps' ? 72 : 44;
 
   return (
     <Panel id={id} title={title} icon="chart">
@@ -66,7 +68,7 @@ function MachineChart({
             />
             {series.map((s, i) => (
               <Line
-                key={s.name} type="monotone" dataKey={`s${i}`} name={s.name} stroke={s.stroke} strokeWidth={s.width}
+                key={s.name} type={curve} dataKey={`s${i}`} name={s.name} stroke={s.stroke} strokeWidth={s.width}
                 strokeDasharray={s.dash} dot={false} isAnimationActive={false} connectNulls
               />
             ))}
@@ -160,10 +162,16 @@ export function GameCharts({
 }
 
 export function MachineCharts({
-  memory, load, disk, services, period,
-}: { memory: ChartRow[]; load: ChartRow[]; disk: ChartRow[]; services: { name: string; label: string }[]; period: MachinePeriod }) {
+  memory, load, disk, services, machines, period,
+}: {
+  memory: ChartRow[]; load: ChartRow[]; disk: ChartRow[]; services: { name: string; label: string }[]; machines: string[];
+  period: MachinePeriod;
+}) {
   const t = useT();
   const memSeries = perService(services, t);
+  // one line per machine, styled like the services; a single machine keeps its own legend
+  const perMachine = (name: string, legend: string, one: Partial<Series>): Series[] =>
+    machines.length === 1 ? [{ name, legend, ...THIN, ...one }] : perService(machines.map((m) => ({ name: `${name} · ${m}`, label: m })), t);
   return (
     <>
       <MachineChart
@@ -173,12 +181,12 @@ export function MachineCharts({
       <div className="grid gap-5 lg:grid-cols-2">
         <MachineChart
           id="load-chart-title" title={t.charts.load} unit="load" rows={load} period={period} domain={[0, 'auto']}
-          series={[{ name: t.charts.loadName, legend: t.charts.loadLegend, ...THIN }]}
+          series={perMachine(t.charts.loadName, t.charts.loadLegend, {})}
           caption={t.charts.loadCaption}
         />
         <MachineChart
           id="disk-chart-title" title={t.charts.disk} unit="percent" rows={disk} period={period} domain={[0, 100]}
-          series={[{ name: t.charts.diskName, legend: t.charts.diskLegend, ...THIN, dash: '6 4' }]}
+          series={perMachine(t.charts.diskName, t.charts.diskLegend, { dash: '6 4' })}
           caption={t.charts.diskCaption}
         />
       </div>
@@ -197,7 +205,7 @@ export function CommunityChart({ rows }: { rows: ChartRow[] }) {
   return (
     <MachineChart
       id="community-chart-title" title={t.community.curve} unit="count" rows={rows} series={series} period="7d"
-      caption={t.community.curveCaption} domain={[0, 'auto']}
+      caption={t.community.curveCaption} domain={[0, 'auto']} curve="stepAfter"
     />
   );
 }
