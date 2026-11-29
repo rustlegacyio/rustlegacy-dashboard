@@ -101,6 +101,7 @@ export function MachineStatus({ view, labels, nowMs, t }: { view: MachineView; l
   const latest = view.machines.map((m) => m.latest?.ts ?? 0).reduce((a, b) => Math.max(a, b), 0);
   const silent = isAgentSilent(agent?.lastSeen ?? null, nowMs);
   const many = view.machines.length > 1;
+  const mainLabel = labels[view.machines.findIndex((m) => m.host === '')];
   const ago = (ts: number) => ` · ${t.common.ago(t.duration(Math.max(0, nowMs - ts) / 1000))}`;
   return (
     <>
@@ -126,7 +127,7 @@ export function MachineStatus({ view, labels, nowMs, t }: { view: MachineView; l
         {agent ? (
           <>
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-base">
-            <dt className="text-muted">{many ? `${t.machine.lastSeen} · ${labels[0]}` : t.machine.lastSeen}</dt>
+            <dt className="text-muted">{many && mainLabel ? `${t.machine.lastSeen} · ${mainLabel}` : t.machine.lastSeen}</dt>
             <dd className="num">
               {t.dateTime(agent.lastSeen)}
               <span className={silent ? 'text-warn' : 'text-muted'}>
@@ -134,9 +135,9 @@ export function MachineStatus({ view, labels, nowMs, t }: { view: MachineView; l
                 {silent ? t.machine.silent : ''}
               </span>
             </dd>
-            {view.machines.slice(1).map((m, i) => m.latest ? (
+            {view.machines.map((m, i) => m.host && m.latest ? (
               <div key={m.host} className="contents">
-                <dt className="text-muted">{`${t.machine.lastSeen} · ${labels[i + 1]}`}</dt>
+                <dt className="text-muted">{`${t.machine.lastSeen} · ${labels[i]}`}</dt>
                 <dd className="num">
                   {t.dateTime(m.latest.ts)}
                   <span className={isAgentSilent(m.latest.ts, nowMs) ? 'text-warn' : 'text-muted'}>
