@@ -4,6 +4,7 @@ import { STEAM_ID } from '@/lib/screens/views';
 import { CountryFlag } from './CountryFlag';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
+import { FeedbackList } from './FeedbackList';
 import { FeedRow } from './FeedRow';
 import { Panel } from './Panel';
 
@@ -102,6 +103,30 @@ export function PlayerCard({ view, country = null, t }: { view: PlayerView; coun
             <ol aria-label={t.player.eventsOf(p.name)}>
               {events.map((e) => (
                 <FeedRow key={e.id} event={e} withDate t={t} />
+              ))}
+            </ol>
+          )}
+        </Panel>
+
+        <Panel id="player-reports-title" title={t.player.reports} icon="feedback" aside={t.player.last20m}>
+          {view.reports.length === 0 ? (
+            <EmptyState title={t.player.noReportsTitle} reason={t.player.noReports} />
+          ) : (
+            <FeedbackList items={view.reports} filtered={false} t={t} />
+          )}
+        </Panel>
+
+        <Panel id="player-anticheat-title" title={t.player.antiCheat} icon="logs" aside={t.player.last20f}>
+          {view.antiCheat.length === 0 ? (
+            <EmptyState title={t.player.noAntiCheatTitle} reason={t.player.noAntiCheat} />
+          ) : (
+            <ol aria-label={t.player.antiCheatOf(p.name)}>
+              {view.antiCheat.map((l, i) => (
+                <li key={`${l.ts}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 border-t border-line py-2">
+                  <time dateTime={new Date(l.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(l.ts)}</time>
+                  <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>#{l.server}</span>
+                  <span className="min-w-0 break-words text-sm">{l.line.slice(l.line.indexOf('[AntiCheat]') + '[AntiCheat]'.length).trim()}</span>
+                </li>
               ))}
             </ol>
           )}

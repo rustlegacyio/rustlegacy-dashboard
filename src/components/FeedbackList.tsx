@@ -24,13 +24,19 @@ export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; fi
             className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5 border-t border-line py-2.5 ${f.read ? 'text-muted' : 'border-l-4 border-l-accent-bright pl-3'}`}
           >
             <time dateTime={new Date(f.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(f.ts)}</time>
-            <KindChip chip={f.type === 'bug' ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
+            <KindChip chip={f.type === 'bug' || f.type === 'cheat' ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
             <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>#{f.server}</span>
             <span className="min-w-0 flex-none font-bold text-text">
               {f.actorId && STEAM_ID.test(f.actorId)
                 ? <Link href={`/players/${f.actorId}`} className="underline decoration-line underline-offset-2 hover:decoration-text">{who}</Link>
                 : who}
             </span>
+            {f.target ? (
+              <span className="min-w-0 flex-none">
+                <span aria-hidden="true">→ </span><span className="sr-only">{t.feedback.target} </span>
+                <Link href={`/players/${f.target.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{f.target.name || f.target.steamId}</Link>
+              </span>
+            ) : null}
             {f.version ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.version} </span>v{f.version}</span> : null}
             {hasPos ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.position} </span>{f.x} {f.y} {f.z}</span> : null}
             <span className="flex-none text-xs font-bold">{f.read ? t.feedback.isRead : t.feedback.isUnread}</span>

@@ -2,6 +2,8 @@ import type { Db } from '../db/client';
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
 import { getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
+import { antiCheatLines, type RawLogRow } from '../queries/logs';
+import { type FeedbackItem, getReportsAgainst } from '../feedback';
 import { escapeLike } from '../queries/util';
 import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-params';
 import { PLAYERS_PAGE_SIZE, type PlayersParams } from './players-params';
@@ -32,7 +34,11 @@ export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): Players
   };
 }
 
-export type PlayerView = PlayerProfile & { online: boolean; pingNow: number | null; nowMs: number };
+export type PlayerView = PlayerProfile & {
+  online: boolean; pingNow: number | null; nowMs: number;
+  /** « cheat » reports naming this player, and the game's [AntiCheat] warnings about them. */
+  reports: FeedbackItem[]; antiCheat: RawLogRow[];
+};
 
 /** null for a malformed or unknown SteamID: the page answers with the 404 « Joueur introuvable ». */
 export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): PlayerView | null {
@@ -40,7 +46,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const profile = getPlayer(db, steamId, nowMs);
   if (!profile) return null;
   const me = getOnline(db, nowMs).find((o) => o.steamId === steamId);
-  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs };
+  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, reports: getReportsAgainst(db, steamId), antiCheat: antiCheatLines(db, steamId, nowMs) };
 }
 
 export type ActivityView = { events: EventRow[]; nextBeforeId: number | null; playerNotFound: boolean };
