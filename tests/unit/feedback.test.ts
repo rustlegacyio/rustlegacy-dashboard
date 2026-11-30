@@ -6,18 +6,20 @@ import { describeEvent } from '@/lib/activity-text';
 import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { applyBatch } from '@/lib/ingest/apply';
-import { getFeedbackView, parseFeedbackDetail, parseFeedbackFilter, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
+import { getFeedbackView, getReportsAgainst, parseFeedbackDetail, parseFeedbackFilter, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
+import { antiCheatLines } from '@/lib/queries/logs';
+import { getPlayerView } from '@/lib/screens/views';
 import { LANGS, dict } from '@/lib/i18n';
 import fr from '@/lib/i18n/fr';
 import { parseLine } from '@/lib/parse/line';
 import { POST as readRoute } from '@/app/api/feedback/read/route';
-import { ALICE, BOB, seed, T0 } from '../fixtures/seed';
+import { ALICE, BOB, CAROL, seed, T0 } from '../fixtures/seed';
 
 describe('parseFeedbackDetail', () => {
   it('reads type, version and text', () => {
-    expect(parseFeedbackDetail('type=bug v=2.3.4 :: the door is stuck')).toEqual({ type: 'bug', version: '2.3.4', text: 'the door is stuck' });
-    expect(parseFeedbackDetail('type=idea v=1.0 :: a :: b')).toEqual({ type: 'idea', version: '1.0', text: 'a :: b' });
-    expect(parseFeedbackDetail('type=feedback v= :: hi')).toEqual({ type: 'feedback', version: null, text: 'hi' });
+    expect(parseFeedbackDetail('type=bug v=2.3.4 :: the door is stuck')).toEqual({ type: 'bug', version: '2.3.4', text: 'the door is stuck', target: null });
+    expect(parseFeedbackDetail('type=idea v=1.0 :: a :: b')).toEqual({ type: 'idea', version: '1.0', text: 'a :: b', target: null });
+    expect(parseFeedbackDetail('type=feedback v= :: hi')).toEqual({ type: 'feedback', version: null, text: 'hi', target: null });
   });
   it('keeps a 500-character text whole', () => {
     const text = 'é'.repeat(500);
@@ -25,9 +27,9 @@ describe('parseFeedbackDetail', () => {
   });
   it('a malformed detail is an unknown type with the raw text', () => {
     for (const raw of ['hello', 'type=other v=1 :: x', 'type=bug :: x', 'type=bug v=1 x']) {
-      expect(parseFeedbackDetail(raw)).toEqual({ type: 'unknown', version: null, text: raw });
+      expect(parseFeedbackDetail(raw)).toEqual({ type: 'unknown', version: null, text: raw, target: null });
     }
-    expect(parseFeedbackDetail(null)).toEqual({ type: 'unknown', version: null, text: '' });
+    expect(parseFeedbackDetail(null)).toEqual({ type: 'unknown', version: null, text: '', target: null });
   });
   it('the full line goes through parseLine as a FEEDBACK activity', () => {
     const text = 'x'.repeat(500);
@@ -124,6 +126,39 @@ describe('feedback view and read state', () => {
     expect(setFeedbackRead(db, join, true, T0)).toBe(false);
     expect(setFeedbackRead(db, 999_999, true, T0)).toBe(false);
     expect(unreadFeedbackCount(db)).toBe(3);
+  });
+});
+
+describe('cheat reports and anti-cheat warnings', () => {
+  it('a cheat report names its target, whose name may hold brackets', () => {
+    expect(parseFeedbackDetail(`type=cheat v=2.10.0 target=Bob (le) Bricoleur (${BOB}) :: aimbot :: really`))
+      .toEqual({ type: 'cheat', version: '2.10.0', text: 'aimbot :: really', target: { name: 'Bob (le) Bricoleur', steamId: BOB } });
+    expect(parseFeedbackDetail('type=cheat v=2.10.0 :: no target').target).toBeNull();
+  });
+  it('lists the reports naming a player, not a text quoting their SteamID', () => {
+    applyBatch(db, { agent_version: 't', batch: [
+      line(1, 1, 'Alice', ALICE, `type=cheat v=2.10.0 target=Bob (${BOB}) :: aimbot`),
+      line(2, 2, 'Alice', ALICE, `type=cheat v=2.10.0 target=Carol (${CAROL}) :: she said (${BOB}) :: hi`),
+      line(3, 1, 'Bob', BOB, 'type=bug v=2.10.0 :: crash'),
+    ] }, T0);
+    const reports = getReportsAgainst(db, BOB);
+    expect(reports.map((r) => [r.actorId, r.text])).toEqual([[ALICE, 'aimbot']]);
+    expect(getReportsAgainst(db, CAROL).map((r) => r.text)).toEqual([`she said (${BOB}) :: hi`]);
+    expect(getReportsAgainst(db, '1 OR 1=1')).toEqual([]);
+    expect(getFeedbackView(db, [1, 2], { type: 'cheat', state: 'all' }).items).toHaveLength(2);
+  });
+  it('keeps the [AntiCheat] warnings naming a player, newest first, on their page', () => {
+    applyBatch(db, { agent_version: 't', batch: [
+      { server: 1, ts: T0 + 1000, cursor: 'w1', line: `Warning: [AntiCheat] Bob (${BOB}) jumped 25 m at once` },
+      { server: 1, ts: T0 + 2000, cursor: 'w2', line: `Warning: [AntiCheat] Alice (${ALICE}) flew` },
+      { server: 2, ts: T0 + 3000, cursor: 'w3', line: `Warning: [AntiCheat] Bob (${BOB}) hit refused on Wolf: 90 u from its box now, ping 40 ms` },
+      { server: 2, ts: T0 + 4000, cursor: 'w4', line: `Warning: world save took 3 s (${BOB})` },
+    ] }, T0);
+    expect(antiCheatLines(db, BOB, T0 + 5000).map((l) => l.ts)).toEqual([T0 + 3000, T0 + 1000]);
+    expect(antiCheatLines(db, BOB, T0 + 31 * 86_400_000)).toEqual([]);
+    const view = getPlayerView(db, BOB, T0 + 5000);
+    expect(view?.antiCheat).toHaveLength(2);
+    expect(view?.reports).toEqual([]);
   });
 });
 

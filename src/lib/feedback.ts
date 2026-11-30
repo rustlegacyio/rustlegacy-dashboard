@@ -41,15 +41,32 @@ export function getFeedbackView(db: Db, servers: number[], f: FeedbackFilter = N
       `SELECT ${cols}, r.event_id IS NOT NULL AS is_read FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
        WHERE ${where.join(' AND ')} ORDER BY e.id DESC LIMIT ?`,
     )
-    .all(...args, FEEDBACK_SIZE) as (Parameters<typeof toEventRow>[0] & { is_read: number })[];
-  const items = rows.map((r): FeedbackItem => {
-    const e: EventRow = toEventRow(r);
-    return {
-      id: e.id, server: e.server, ts: e.ts, actorId: e.actorId, actorName: e.actorName, x: e.x, y: e.y, z: e.z,
-      read: r.is_read === 1, ...parseFeedbackDetail(e.detail),
-    };
-  });
-  return { items, unread: unreadFeedbackCount(db, servers) };
+    .all(...args, FEEDBACK_SIZE) as FeedbackRow[];
+  return { items: rows.map(toFeedbackItem), unread: unreadFeedbackCount(db, servers) };
+}
+
+type FeedbackRow = Parameters<typeof toEventRow>[0] & { is_read: number };
+
+function toFeedbackItem(r: FeedbackRow): FeedbackItem {
+  const e: EventRow = toEventRow(r);
+  return {
+    id: e.id, server: e.server, ts: e.ts, actorId: e.actorId, actorName: e.actorName, x: e.x, y: e.y, z: e.z,
+    read: r.is_read === 1, ...parseFeedbackDetail(e.detail),
+  };
+}
+
+/** The latest « cheat » reports naming `steamId` (every server), newest first: the player page. */
+export function getReportsAgainst(db: Db, steamId: string, limit = 20): FeedbackItem[] {
+  if (!/^\d{17}$/.test(steamId)) return [];
+  const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
+  const rows = db
+    .prepare(
+      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
+       WHERE e.kind = 'FEEDBACK' AND e.detail LIKE ? ORDER BY e.id DESC LIMIT ?`,
+    )
+    .all(`type=cheat % target=% (${steamId}) :: %`, limit) as FeedbackRow[];
+  // the LIKE also matches a reporter's text quoting « (SteamID) :: »: keep the reports whose parsed target is this player
+  return rows.map(toFeedbackItem).filter((f) => f.target?.steamId === steamId);
 }
 
 /** FEEDBACK events not marked read yet (`servers` absent: every server). */

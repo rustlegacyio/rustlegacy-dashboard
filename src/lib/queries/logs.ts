@@ -38,6 +38,17 @@ export function searchLogs(
   return rows.map(({ shownLength, ...r }) => ({ ...r, truncated: r.fullLength > shownLength }));
 }
 
+/**
+ * The latest « [AntiCheat] » warnings of the game naming `steamId` (« Name (SteamID) what »), newest first: the player page.
+ * Only the last `days` (the ts index bounds the scan of raw_logs, read on every player page).
+ */
+export function antiCheatLines(db: Db, steamId: string, nowMs: number, limit = 20, days = 30): RawLogRow[] {
+  if (!/^\d{17}$/.test(steamId)) return [];
+  return db
+    .prepare("SELECT server, ts, line FROM raw_logs WHERE ts >= ? AND line LIKE '%[AntiCheat]%' AND line LIKE ? ORDER BY ts DESC, rowid DESC LIMIT ?")
+    .all(nowMs - days * 86_400_000, `%(${steamId})%`, limit) as RawLogRow[];
+}
+
 export type UnreadableLine = { server: ServerId; ts: number; line: string; reason: string };
 export type UnreadableSummary = { count: number; latest: UnreadableLine[] };
 
