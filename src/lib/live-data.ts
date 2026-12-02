@@ -34,8 +34,14 @@ export type LiveView = {
   /** Players online and slots (latest [Stats], null when unknown) per selected server. */
   places: Place[];
 };
-/** `wipedAt` / `nextWipeAt`: last and next wipe (ms) from the latest [Stats], null when unknown or none planned. */
-export type Place = { server: ServerId; players: number; slots: number | null; wipedAt: number | null; nextWipeAt: number | null };
+/**
+ * `wipedAt` / `nextWipeAt`: last and next wipe (ms) from the latest [Stats], null when unknown or none planned.
+ * `memoryBytes`: from the latest machine sample. `startedAt`: latest SERVER_START. Both null when unknown.
+ */
+export type Place = {
+  server: ServerId; players: number; slots: number | null; wipedAt: number | null; nextWipeAt: number | null;
+  memoryBytes: number | null; startedAt: number | null;
+};
 
 /** Sum over servers of the last known value at each timestamp (the series are bucketed per server). */
 function totals(points: { ts: number; server: ServerId; players: number }[]): { ts: number; total: number }[] {
@@ -177,14 +183,12 @@ export function getLiveView(db: Db, nowMs: number, servers: number[], t: T, grou
 
   // --- KPI: online
   const perServer = servers.map((s) => online.filter((p) => p.server === s).length);
-  const places: Place[] = servers.map((s, i) => ({ server: s, players: perServer[i], ...statsOf(db, s) }));
+  const places = servers.map((s, i) => ({ server: s, players: perServer[i], ...statsOf(db, s) }));
   const withSlots = places.filter((p) => p.slots !== null);
   const slots = withSlots.length ? withSlots.reduce((sum, p) => sum + (p.slots ?? 0), 0) : null;
   const known = agent.lastSeenMs !== null || online.length > 0;
-  const onlineSub = [
-    ...(several ? servers.map((s, i) => t.live.onServer(perServer[i], s)) : []),
-    ...(slots !== null ? [t.live.slots(slots)] : []),
-  ].join(' · ');
+  // Per-server counts live in the server cards; the tile keeps totals so it stays one line at any fleet size.
+  const onlineSub = slots !== null ? t.live.slots(slots) : '';
 
   // --- KPI: peak of the local day
   const todayStart = parisDayStart(nowMs);
@@ -205,12 +209,13 @@ export function getLiveView(db: Db, nowMs: number, servers: number[], t: T, grou
       const st = gameServers[i].state;
       return { s, bytes, text: bytes !== null ? t.bytes(bytes) : st === 'active' ? '—' : t.states[st] };
     });
-    const states = parts.map((p) => `#${p.s} ${p.text}`).join(' · ');
+    // Only the servers without a reading are named (per-server memory is on each card).
+    const states = parts.filter((p) => p.bytes === null).map((p) => `#${p.s} ${p.text}`).join(' · ');
     const known = parts.filter((p) => p.bytes !== null);
     memoryEmpty = t.live.memoryUnmeasured(states);
     if (known.length) {
       memory = t.bytes(known.reduce((a, p) => a + (p.bytes ?? 0), 0));
-      memorySub = [states, ...(m.memTotal > 0 ? [t.live.of(t.bytes(m.memTotal))] : [])].join(' · ');
+      memorySub = [...(states ? [states] : []), ...(m.memTotal > 0 ? [t.live.of(t.bytes(m.memTotal))] : [])].join(' · ') || null;
     }
   }
 
@@ -246,13 +251,9 @@ export function getLiveView(db: Db, nowMs: number, servers: number[], t: T, grou
       uptime: {
         label: t.live.uptime,
         value: newest ? t.duration(Math.max(0, nowMs - newest.ts) / 1000) : null,
-        // Headline = the most recent restart across the selected servers. In the "Tous" view the
-        // sub-line names which server that is, then lists each server's own time.
-        sub: newest
-          ? !several
-            ? t.live.restartedAt(t.clock(newest.ts))
-            : t.live.newest(newest.s, starts.map((x) => t.live.serverAgo(x.s, t.duration(Math.max(0, nowMs - x.ts) / 1000))).join(' · '))
-          : null,
+        // Headline = the most recent restart across the selected servers; with several, the sub-line names that server
+        // (each server's own time is on its card).
+        sub: newest ? `${several ? `#${newest.s} · ` : ''}${t.live.restartedAt(t.clock(newest.ts))}` : null,
         empty: t.live.uptimeEmpty,
       },
     },
@@ -263,6 +264,10 @@ export function getLiveView(db: Db, nowMs: number, servers: number[], t: T, grou
       ...announcementEvents(db, servers, FEED_SIZE, nowMs, t),
     ].sort((a, b) => b.ts - a.ts).slice(0, FEED_SIZE),
     gameServers,
-    places,
+    places: places.map((p) => ({
+      ...p,
+      memoryBytes: m?.services[`rl@${p.server}`]?.memoryBytes ?? null,
+      startedAt: starts.find((x) => x.s === p.server)?.ts ?? null,
+    })),
   };
 }

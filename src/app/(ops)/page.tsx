@@ -27,7 +27,8 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <div className="grid items-end gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]">
+      {/* One server sits beside the title; a fleet gets the full width under it. */}
+      <div className={`grid gap-x-8 gap-y-4 ${servers.length === 1 ? 'items-end lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]' : ''}`}>
         <div>
           <h1 className="banner flex items-center gap-3 text-[30px] leading-none">
             <Icon name="live" size={26} className="text-accent-bright" />
@@ -36,7 +37,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
           <p className="mt-2 text-sm text-muted">{scopeLabel(scope, registry, t)}</p>
         </div>
         <section aria-label={t.live.gameServers} className="border border-line bg-panel/75 px-[18px] py-3.5 [clip-path:polygon(10px_0,100%_0,100%_calc(100%-10px),calc(100%-10px)_100%,0_100%,0_10px)]">
-          <ServerStates states={v.gameServers} places={v.places} nowMs={v.nowMs} t={t} />
+          <ServerStates states={v.gameServers} places={v.places} info={registry} nowMs={v.nowMs} t={t} />
         </section>
       </div>
 
