@@ -5,18 +5,18 @@ export type FeedbackType = (typeof FEEDBACK_TYPES)[number];
 export type FeedbackTarget = { name: string; steamId: string };
 
 /** `type` is « unknown » for a detail that does not have the expected shape (then `text` is the raw detail). */
-/** The game mode the server ran (GameSettingsCatalog: Enhanced or Vanilla); null on lines older than the mode. */
-export type FeedbackMode = 'enhanced' | 'vanilla';
+/** The game mode the server ran (GameSettingsCatalog: enhanced, vanilla, later hardcore…); null on lines older than the mode. */
+export type FeedbackMode = string;
 
 /** `type` is « unknown » for a detail that does not have the expected shape (then `text` is the raw detail). */
 export type FeedbackDetail = { type: FeedbackType | 'unknown'; version: string | null; mode: FeedbackMode | null; text: string; target: FeedbackTarget | null };
 
 /**
- * « type=<bug|feedback|idea> v=<GameVersion> mode=<enhanced|vanilla> :: <text> », the detail of a FEEDBACK line (ActivityLog.Write
+ * « type=<bug|feedback|idea> v=<GameVersion> mode=<enhanced|vanilla|…> :: <text> », the detail of a FEEDBACK line (ActivityLog.Write
  * in the game), and « type=cheat v=<GameVersion> mode=<…> target=<Name> (<SteamID>) :: <text> » for a player report
  * (ActivityLog.Report). Lines from before the mode have no « mode= ».
  */
-const DETAIL = /^type=(bug|feedback|idea|cheat) v=(\S*)(?: mode=(enhanced|vanilla))?(?: target=(.*?) \((\d{17})\))? :: ?(.*)$/s;
+const DETAIL = /^type=(bug|feedback|idea|cheat) v=(\S*)(?: mode=(\w+))?(?: target=(.*?) \((\d{17})\))? :: ?(.*)$/s;
 
 /** Pure: a malformed detail is not an error, it becomes type « unknown » with the raw detail as text. */
 export function parseFeedbackDetail(detail: string | null | undefined): FeedbackDetail {
