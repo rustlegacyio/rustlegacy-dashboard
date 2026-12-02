@@ -17,9 +17,15 @@ import { ALICE, BOB, CAROL, seed, T0 } from '../fixtures/seed';
 
 describe('parseFeedbackDetail', () => {
   it('reads type, version and text', () => {
-    expect(parseFeedbackDetail('type=bug v=2.3.4 :: the door is stuck')).toEqual({ type: 'bug', version: '2.3.4', text: 'the door is stuck', target: null });
-    expect(parseFeedbackDetail('type=idea v=1.0 :: a :: b')).toEqual({ type: 'idea', version: '1.0', text: 'a :: b', target: null });
-    expect(parseFeedbackDetail('type=feedback v= :: hi')).toEqual({ type: 'feedback', version: null, text: 'hi', target: null });
+    expect(parseFeedbackDetail('type=bug v=2.3.4 :: the door is stuck')).toEqual({ type: 'bug', version: '2.3.4', mode: null, text: 'the door is stuck', target: null });
+    expect(parseFeedbackDetail('type=idea v=1.0 :: a :: b')).toEqual({ type: 'idea', version: '1.0', mode: null, text: 'a :: b', target: null });
+    expect(parseFeedbackDetail('type=feedback v= :: hi')).toEqual({ type: 'feedback', version: null, mode: null, text: 'hi', target: null });
+  });
+  it('reads the server mode the game adds after the version (old lines have none)', () => {
+    expect(parseFeedbackDetail('type=bug v=2.3.4 mode=vanilla :: stuck')).toEqual({ type: 'bug', version: '2.3.4', mode: 'vanilla', text: 'stuck', target: null });
+    expect(parseFeedbackDetail(`type=cheat v=2.3.4 mode=enhanced target=Bob (${BOB}) :: aimbot`))
+      .toEqual({ type: 'cheat', version: '2.3.4', mode: 'enhanced', text: 'aimbot', target: { name: 'Bob', steamId: BOB } });
+    expect(parseFeedbackDetail('type=bug v=2.3.4 mode=hardcore :: x').type).toBe('unknown');
   });
   it('keeps a 500-character text whole', () => {
     const text = 'é'.repeat(500);
@@ -27,9 +33,9 @@ describe('parseFeedbackDetail', () => {
   });
   it('a malformed detail is an unknown type with the raw text', () => {
     for (const raw of ['hello', 'type=other v=1 :: x', 'type=bug :: x', 'type=bug v=1 x']) {
-      expect(parseFeedbackDetail(raw)).toEqual({ type: 'unknown', version: null, text: raw, target: null });
+      expect(parseFeedbackDetail(raw)).toEqual({ type: 'unknown', version: null, mode: null, text: raw, target: null });
     }
-    expect(parseFeedbackDetail(null)).toEqual({ type: 'unknown', version: null, text: '', target: null });
+    expect(parseFeedbackDetail(null)).toEqual({ type: 'unknown', version: null, mode: null, text: '', target: null });
   });
   it('the full line goes through parseLine as a FEEDBACK activity', () => {
     const text = 'x'.repeat(500);
@@ -132,7 +138,7 @@ describe('feedback view and read state', () => {
 describe('cheat reports and anti-cheat warnings', () => {
   it('a cheat report names its target, whose name may hold brackets', () => {
     expect(parseFeedbackDetail(`type=cheat v=2.10.0 target=Bob (le) Bricoleur (${BOB}) :: aimbot :: really`))
-      .toEqual({ type: 'cheat', version: '2.10.0', text: 'aimbot :: really', target: { name: 'Bob (le) Bricoleur', steamId: BOB } });
+      .toEqual({ type: 'cheat', version: '2.10.0', mode: null, text: 'aimbot :: really', target: { name: 'Bob (le) Bricoleur', steamId: BOB } });
     expect(parseFeedbackDetail('type=cheat v=2.10.0 :: no target').target).toBeNull();
   });
   it('lists the reports naming a player, not a text quoting their SteamID', () => {
