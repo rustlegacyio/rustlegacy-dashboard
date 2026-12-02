@@ -25,7 +25,8 @@ describe('parseFeedbackDetail', () => {
     expect(parseFeedbackDetail('type=bug v=2.3.4 mode=vanilla :: stuck')).toEqual({ type: 'bug', version: '2.3.4', mode: 'vanilla', text: 'stuck', target: null });
     expect(parseFeedbackDetail(`type=cheat v=2.3.4 mode=enhanced target=Bob (${BOB}) :: aimbot`))
       .toEqual({ type: 'cheat', version: '2.3.4', mode: 'enhanced', text: 'aimbot', target: { name: 'Bob', steamId: BOB } });
-    expect(parseFeedbackDetail('type=bug v=2.3.4 mode=hardcore :: x').type).toBe('unknown');
+    // a mode the dashboard does not know yet (hardcore) still reads
+    expect(parseFeedbackDetail('type=bug v=2.3.4 mode=hardcore :: x')).toMatchObject({ type: 'bug', mode: 'hardcore', text: 'x' });
   });
   it('keeps a 500-character text whole', () => {
     const text = 'é'.repeat(500);
