@@ -37,7 +37,7 @@ export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; fi
                 <Link href={`/players/${f.target.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{f.target.name || f.target.steamId}</Link>
               </span>
             ) : null}
-            {f.version ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.version} </span>v{f.version}</span> : null}
+            {f.version ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.version} </span>v{f.version}{f.mode ? ` ${f.mode === 'vanilla' ? 'Vanilla' : 'Enhanced'}` : ''}</span> : null}
             {hasPos ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.position} </span>{f.x} {f.y} {f.z}</span> : null}
             <span className="flex-none text-xs font-bold">{f.read ? t.feedback.isRead : t.feedback.isUnread}</span>
             <span className="ml-auto flex-none"><FeedbackReadButton id={f.id} read={f.read} /></span>
