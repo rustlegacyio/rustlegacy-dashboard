@@ -19,7 +19,7 @@ import { parisDayStart } from '@/lib/time';
 import { getLiveView } from '@/lib/live-data';
 import { describeEvent } from '@/lib/activity-text';
 import { OnlineList } from '@/components/OnlineList';
-import { ServerStates } from '@/components/ServerStates';
+import { ServerStates, sharedNextWipe } from '@/components/ServerStates';
 
 const NOW = Date.UTC(2026, 10, 2, 19, 30, 0); // 2026-11-02 20:30 Paris (winter time)
 let dir: string;
@@ -267,7 +267,8 @@ describe('getLiveView', () => {
     expect(Number(v.kpis.peak.value)).toBeGreaterThanOrEqual(Number(v.kpis.online.value) - 3);
     expect(v.kpis.memory.value).toMatch(/Go/);
     expect(v.kpis.uptime.value).toMatch(/\d/);
-    expect(v.kpis.uptime.sub).toMatch(/^le plus récent : #[12] · #1 .* · #2 /);
+    expect(v.kpis.uptime.sub).toMatch(/^#[12] · redémarré à \d\d:\d\d$/);
+    expect(v.places.every((p) => p.startedAt !== null)).toBe(true);
     expect(v.activity).toHaveLength(15);
     expect(v.chart.rows.length).toBeGreaterThan(100);
     expect(v.chart.summary).toMatch(/pic/i);
@@ -302,7 +303,8 @@ describe('game server state (machine sample)', () => {
       JSON.stringify({ ts: NOW - 5_000, load1: 0.1, mem_available_bytes: 1, mem_total_bytes: 11 * 2 ** 30, disk_used_bytes: 1, disk_total_bytes: 2, services }),
     );
   const GIB = 2 ** 30;
-  const render = (v: ReturnType<typeof getLiveView>) => renderToString(createElement(ServerStates, { t: fr, states: v.gameServers }));
+  const render = (v: ReturnType<typeof getLiveView>) =>
+    renderToString(createElement(ServerStates, { t: fr, states: v.gameServers, places: v.places, nowMs: NOW }));
 
   it('rl@1 stopped with null memory: says arrêté, never the no-sample message', () => {
     put({ 'rl@1': { active: false, memory_bytes: null, restarts: 3 }, 'rl@2': { active: true, memory_bytes: Math.round(2.3 * GIB), restarts: 1 } });
@@ -310,10 +312,11 @@ describe('game server state (machine sample)', () => {
     expect(v.gameServers).toEqual([{ server: 1, state: 'stopped' }, { server: 2, state: 'active' }]);
     expect(v.kpis.memory.value).toMatch(/Go/);
     expect(v.kpis.memory.sub).toContain('#1 arrêté');
-    expect(v.kpis.memory.sub).toMatch(/#2 2,3 Go/);
+    expect(v.kpis.memory.sub).not.toContain('#2'); // measured servers are on their card, not in the tile
+    expect(v.places.map((p) => p.memoryBytes)).toEqual([null, Math.round(2.3 * GIB)]);
     const out = render(v);
-    expect(out).toContain('#1 : arrêté');
-    expect(out).toContain('#2 : actif');
+    expect(out).toContain('arrêté : 1 (#1)');
+    expect(out).toMatch(/#2<\/span>.*2,3 Go/);
     expect(JSON.stringify(v)).not.toContain('Aucune mesure machine');
   });
   it('both stopped: empty message reflects the state, not a missing sample', () => {
@@ -327,7 +330,7 @@ describe('game server state (machine sample)', () => {
     const v = getLiveView(db, NOW, [1, 2], fr);
     expect(v.kpis.memory.empty).toBe("Aucune mesure machine reçue de l'agent.");
     expect(v.gameServers.map((g) => g.state)).toEqual(['unknown', 'unknown']);
-    expect(render(v)).toContain('#1 : état inconnu');
+    expect(render(v)).toContain('état inconnu : 2 (#1, #2)');
   });
   it('service missing from the sample: état inconnu, never arrêté', () => {
     put({ 'rl@2': { active: true, memory_bytes: GIB, restarts: 0 } });
@@ -335,7 +338,7 @@ describe('game server state (machine sample)', () => {
     expect(v.gameServers).toEqual([{ server: 1, state: 'unknown' }, { server: 2, state: 'active' }]);
     expect(v.kpis.memory.sub).toContain('#1 état inconnu');
     expect(v.kpis.memory.sub).not.toContain('arrêté');
-    expect(render(v)).toContain('#1 : état inconnu');
+    expect(render(v)).toContain('actif : 1 · état inconnu : 1 (#1)');
   });
   it('server filter keeps only that server', () => {
     put({ 'rl@1': { active: false, memory_bytes: null, restarts: 0 }, 'rl@2': { active: true, memory_bytes: GIB, restarts: 0 } });
@@ -410,5 +413,56 @@ describe('colour contrast (WCAG AA)', () => {
       expect(ratio(light('accent-bright'), light(s))).toBeGreaterThanOrEqual(3);
     });
     it.each(['good', 'warn'])('%s text on panel >= 4.5', (c) => expect(ratio(light(c), light('panel'))).toBeGreaterThanOrEqual(4.5));
+  });
+});
+
+describe('server cards', () => {
+  const place = (server: number, nextWipeAt: number | null) =>
+    ({ server, players: 0, slots: 64, wipedAt: null, nextWipeAt, memoryBytes: null, startedAt: null });
+
+  it('sharedNextWipe: the wipe most servers announce, when at least two share it', () => {
+    expect(sharedNextWipe([place(1, 5), place(2, 5)])).toBe(5);
+    expect(sharedNextWipe([place(1, 6), place(2, 5), place(3, 5), place(4, null)])).toBe(5);
+    expect(sharedNextWipe([place(1, 5), place(2, 6)])).toBeNull();
+    expect(sharedNextWipe([place(1, 5)])).toBeNull();
+    expect(sharedNextWipe([place(1, null), place(2, null)])).toBeNull();
+  });
+
+  it('names and links each server, the shared wipe said once; groups by region only from 8 servers', () => {
+    const ids = [1, 2, 3, 4, 5, 6, 7, 8];
+    const info = ids.map((id) => ({ id, name: `Srv${id}`, region: id === 2 ? ('NA' as const) : ('EU' as const) }));
+    const render = (n: number) => renderToString(createElement(ServerStates, {
+      t: fr, info, nowMs: NOW,
+      states: ids.slice(0, n).map((server) => ({ server, state: server === 2 ? ('stopped' as const) : ('active' as const) })),
+      places: ids.slice(0, n).map((s) => place(s, NOW + 3_600_000)),
+    }));
+    const few = render(2);
+    expect(few).toContain('Srv1');
+    expect(few).toContain('href="/?server=2"');
+    expect(few.match(/Prochain wipe/g)).toHaveLength(1);
+    expect(few).not.toContain('prochain');
+    expect(few).not.toContain('<details');
+    const many = render(8);
+    expect(many).toContain('Europe · 7');
+    expect(many).toMatch(/Amérique du Nord · 1<\/span><span[^>]*>arrêté : 1 \(#2\)/);
+  });
+
+  it('a server off the shared schedule keeps its own next wipe on its card', () => {
+    const out = renderToString(createElement(ServerStates, {
+      t: fr, nowMs: NOW,
+      states: [1, 2, 3].map((server) => ({ server, state: 'active' as const })),
+      places: [place(1, NOW + 3_600_000), place(2, NOW + 3_600_000), place(3, NOW + 7_200_000)],
+    }));
+    expect(out.match(/Prochain wipe/g)).toHaveLength(1);
+    expect(out.match(/prochain /g)).toHaveLength(1);
+  });
+
+  it('one server: no tally, no link, its wipe on the card', () => {
+    const out = renderToString(createElement(ServerStates, {
+      t: fr, nowMs: NOW, states: [{ server: 1, state: 'active' as const }], places: [place(1, NOW + 3_600_000)],
+    }));
+    expect(out).not.toContain('<a ');
+    expect(out).not.toContain('actif : 1');
+    expect(out).toContain('prochain');
   });
 });
