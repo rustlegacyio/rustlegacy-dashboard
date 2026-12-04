@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { SboxDay, SboxPoint } from '@/lib/sbox-history';
 import type { GameRelease } from '@/lib/queries/activity';
-import { breakGaps } from '@/lib/sbox-chart';
+import { breakGaps, rawMax, soft, softRows } from '@/lib/sbox-chart';
 import { segClass, segGroup } from './tab-class';
 import { useT } from './LangProvider';
 
@@ -110,7 +110,7 @@ export function SboxLive({ initial, points, peak24h, peak7d }: {
       <div aria-hidden="true" className="-mx-5 mt-3 min-h-16 flex-1">
         {series.length > 1 ? (
           <ResponsiveContainer width="100%" height="100%" minHeight={64} initialDimension={{ width: 320, height: 64 }}>
-            <AreaChart data={breakGaps(series, 15 * MIN)} margin={{ top: 4, right: 0, bottom: 0, left: 0 }} accessibilityLayer={false}>
+            <AreaChart data={softRows(breakGaps(series, 15 * MIN), ['now'])} margin={{ top: 4, right: 0, bottom: 0, left: 0 }} accessibilityLayer={false}>
               <defs>
                 <linearGradient id="sbox-live-fill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={tone} stopOpacity={0.35} />
@@ -118,8 +118,8 @@ export function SboxLive({ initial, points, peak24h, peak7d }: {
                 </linearGradient>
               </defs>
               <XAxis dataKey="ts" type="number" domain={['dataMin', 'dataMax']} hide />
-              <YAxis domain={[0, (max: number) => Math.max(1, max)]} hide />
-              <Area type="monotone" dataKey="now" stroke={tone} strokeWidth={2} fill="url(#sbox-live-fill)" animationDuration={900} />
+              <YAxis domain={[0, rawMax(series, ['now'])]} hide />
+              <Area type="monotone" dataKey={soft('now')} stroke={tone} strokeWidth={2} fill="url(#sbox-live-fill)" animationDuration={900} />
             </AreaChart>
           </ResponsiveContainer>
         ) : null}
@@ -137,7 +137,7 @@ export function SboxPlayersChart({ day, week, month, releases, summary }: {
   const t = useT();
   const s = t.sbox;
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>('24h');
-  const data = period === '24h' ? breakGaps(day, 15 * MIN) : breakGaps(period === '7d' ? week : month, 2 * 60 * MIN);
+  const data = softRows(period === '24h' ? breakGaps(day, 15 * MIN) : breakGaps(period === '7d' ? week : month, 2 * 60 * MIN), ['now']);
   const from = data[0]?.ts ?? 0;
   const marks = releases.filter((r) => r.ms >= from);
   const fmt = (v: number) => (period === '24h' ? t.clock(v) : t.shortDateTime(v));
@@ -161,15 +161,15 @@ export function SboxPlayersChart({ day, week, month, releases, summary }: {
             </defs>
             <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 5" />
             <XAxis dataKey="ts" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={fmt} minTickGap={40} {...axis} />
-            <YAxis allowDecimals={false} width={32} domain={[0, (max: number) => Math.max(1, max)]} {...axis} />
-            <Tooltip {...tooltipStyle} labelFormatter={(v) => t.dateTime(Number(v))} formatter={(v) => [v, s.now]} />
+            <YAxis allowDecimals={false} width={32} domain={[0, rawMax(data, ['now'])]} {...axis} />
+            <Tooltip {...tooltipStyle} labelFormatter={(v) => t.dateTime(Number(v))} formatter={(_v, _n, item) => [item.payload.now, s.now]} />
             {marks.map((r) => (
               <ReferenceLine
                 key={r.version} x={r.ms} stroke="var(--muted)" strokeDasharray="4 4"
                 label={{ value: r.version, position: 'top', fill: 'var(--muted)', fontSize: 10 }}
               />
             ))}
-            <Area type="monotone" dataKey="now" stroke="var(--accent-bright)" strokeWidth={2} fill="url(#sbox-players-fill)" animationDuration={700} />
+            <Area type="monotone" dataKey={soft('now')} stroke="var(--accent-bright)" strokeWidth={2} fill="url(#sbox-players-fill)" animationDuration={700} />
           </AreaChart>
         </ResponsiveContainer>
       </div>
