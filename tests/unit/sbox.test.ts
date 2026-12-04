@@ -4,7 +4,7 @@ import { openDb } from '@/lib/db/client';
 import {
   countryShares, parseAchievements, parseBoard, parseStats, parseUsage, PLAYTIME_BUCKETS, playtimeBuckets,
 } from '@/lib/sbox';
-import { breakGaps } from '@/lib/sbox-chart';
+import { breakGaps, rawMax, softRows } from '@/lib/sbox-chart';
 import { dailyGrowth, getSboxHistory, hourlyPeaks, recordSample } from '@/lib/sbox-history';
 
 // Shapes copied from public.facepunch.com/sbox on 2026-11-09 (trimmed).
@@ -129,5 +129,16 @@ describe('breakGaps', () => {
     expect(breakGaps([{ ts: 0, now: 1 }, { ts: 5 * m, now: 2 }, { ts: 40 * m, now: 3 }], 15 * m)).toEqual([
       { ts: 0, now: 1 }, { ts: 5 * m, now: 2 }, { ts: 5 * m + 1, now: null }, { ts: 40 * m, now: 3 },
     ]);
+  });
+});
+
+describe('softRows', () => {
+  it('adds a triangular moving average that keeps the raw value and stops at a gap', () => {
+    const rows = [{ ts: 0, now: 0 }, { ts: 1, now: 9 }, { ts: 2, now: 0 }, { ts: 3, now: null }, { ts: 4, now: 6 }];
+    const out = softRows(rows, ['now'], 1);
+    expect(out.map((r) => r.now)).toEqual([0, 9, 0, null, 6]);
+    expect(out.map((r) => r.now_soft)).toEqual([3, 4.5, 3, null, 6]);
+    expect(rawMax(out, ['now'])).toBe(9);
+    expect(rawMax([], ['now'])).toBe(1);
   });
 });

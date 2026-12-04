@@ -2,6 +2,7 @@
 
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ChartRow, ChartSeries } from '@/lib/live-data';
+import { rawMax, soft, softRows } from '@/lib/sbox-chart';
 import { useT } from './LangProvider';
 
 const HEIGHT = 300;
@@ -33,7 +34,7 @@ export function PlayersChart({ rows, series, summary }: { rows: ChartRow[]; seri
     <div>
       <div role="img" aria-label={summary} className="num h-[300px] w-full text-[11px]">
         <ResponsiveContainer width="100%" height={HEIGHT} initialDimension={{ width: 640, height: HEIGHT }}>
-          <ComposedChart data={rows} margin={{ top: 8, right: 30, bottom: 0, left: 0 }} accessibilityLayer={false}>
+          <ComposedChart data={softRows(rows, series.map((x) => x.key))} margin={{ top: 8, right: 30, bottom: 0, left: 0 }} accessibilityLayer={false}>
             <defs>
               <linearGradient id="players-fill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.4} />
@@ -52,23 +53,25 @@ export function PlayersChart({ rows, series, summary }: { rows: ChartRow[]; seri
               tick={{ fill: 'var(--muted)', fontSize: 11 }}
               minTickGap={32}
             />
-            <YAxis allowDecimals={false} width={30} stroke="var(--line)" tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+            <YAxis allowDecimals={false} width={30} domain={[0, rawMax(rows, series.map((x) => x.key))]} stroke="var(--line)" tick={{ fill: 'var(--muted)', fontSize: 11 }} />
             <Tooltip
               isAnimationActive={false}
               labelFormatter={(v) => t.clock(Number(v))}
               contentStyle={{ background: 'var(--bar)', border: '1px solid var(--line)', borderRadius: 0, color: 'var(--text)' }}
               labelStyle={{ color: 'var(--muted)' }}
               itemStyle={{ color: 'var(--text)' }}
+              // the curves are drawn smoothed; the tooltip says the raw count
+              formatter={(_v, name, item) => [item.payload[String(item.dataKey).replace(/_soft$/, '')] ?? '—', name]}
             />
             {series.map((x, i) =>
               i === 0 ? (
                 <Area
-                  key={x.key} type="monotone" dataKey={x.key} name={x.label} stroke={styleOf(0).stroke} strokeWidth={styleOf(0).width}
+                  key={x.key} type="monotone" dataKey={soft(x.key)} name={x.label} stroke={styleOf(0).stroke} strokeWidth={styleOf(0).width}
                   fill="url(#players-fill)" animationDuration={700} connectNulls activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }}
                 />
               ) : (
                 <Line
-                  key={x.key} type="monotone" dataKey={x.key} name={x.label} stroke={styleOf(i).stroke} strokeWidth={styleOf(i).width}
+                  key={x.key} type="monotone" dataKey={soft(x.key)} name={x.label} stroke={styleOf(i).stroke} strokeWidth={styleOf(i).width}
                   strokeDasharray={styleOf(i).dash} dot={false} animationDuration={700} animationBegin={i * 120} connectNulls
                   activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }}
                 />
