@@ -188,7 +188,7 @@ Every 60 s, the number of players in game (sbox.game counter, all servers):
 - `DISCORD_STATUS_CHANNEL_ID`: one message, edited in place, with the counter, the 24 h peak, the players per server and
   the last 24 h curve (a PNG drawn by the server). The bot needs to view the channel, send messages, attach files, embed
   links and read history. After a restart it finds its message among the channel's last 20: keep the channel read-only
-  for everyone else. On the official dashboard (`TELEMETRY_ENABLED=1`), a second card lists the community servers (the
+  for everyone else. On the official dashboard (`TELEMETRY_ENABLED=1`), a card above it lists the community servers (the
   public rustlegacy.io directory) and the number of lobbies and their players, never their names.
 - `DISCORD_COUNTER_CHANNEL_ID`: a channel (a locked voice channel, say) renamed "🎮 12 in game". Discord allows 2
   renames per 10 min, so the name lags by 5 min at most. The bot needs "Manage Channels" on it.

@@ -101,7 +101,7 @@ async function fetchDirectory(): Promise<DirectoryServer[]> {
   return directorySchema.parse(await r.json()).servers;
 }
 
-/** Second card: community servers by name (left out while `directory` was never read), lobbies as a total only, since private
+/** Card above the counter: community servers by name (left out while `directory` was never read), lobbies as a total only, since private
  * ones send telemetry too and their default name holds the host's Steam name. `inGame` bounds the totals, which can be forged. */
 export function communityEmbed(directory: DirectoryServer[] | null, telemetry: CommunityServer[], inGame: number) {
   const servers = directory?.filter((s) => !s.official).sort((a, b) => b.players - a.players).slice(0, MAX_LISTED)
@@ -181,7 +181,8 @@ export async function runStatusUpdate(cfg: Config, state: State, nowMs: number):
     if (process.env.TELEMETRY_ENABLED === '1') { // official dashboard only
       try { state.directory = await fetchDirectory(); } // site down: the last list stays
       catch (e) { console.error('discord : annuaire illisible', e instanceof Error ? e.message : e); }
-      embeds.push(communityEmbed(state.directory, listCommunity(getDb(), nowMs), usage.now));
+      // first: Discord opens a channel at the bottom, a long list must not push the counter out of view
+      embeds.unshift(communityEmbed(state.directory, listCommunity(getDb(), nowMs), usage.now));
     }
     const form = new FormData();
     form.set('payload_json', JSON.stringify(payload));
