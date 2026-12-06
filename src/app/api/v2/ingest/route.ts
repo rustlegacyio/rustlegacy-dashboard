@@ -3,6 +3,7 @@ import { markDelivered, pendingAnnouncements } from '@/lib/announce';
 import { getDb } from '@/lib/db/instance';
 import { applyBatch } from '@/lib/ingest/apply';
 import { publishBatch, readJsonBody } from '@/lib/ingest/http';
+import { feedbackEventIds, notifyReports } from '@/lib/report-alerts';
 import { serverForToken } from '@/lib/servers';
 
 export const dynamic = 'force-dynamic';
@@ -52,6 +53,7 @@ export async function POST(req: Request): Promise<Response> {
     return err(500, 'write failed');
   }
   publishBatch(body, result);
+  void notifyReports(db, feedbackEventIds(db, body.batch)); // staff channel, not awaited
   const commands = pendingAnnouncements(db, now, [server]).map(({ id, kind, text, to }) => ({ id, kind, text, to }));
   return Response.json({ ...result, commands });
 }

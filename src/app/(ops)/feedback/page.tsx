@@ -4,6 +4,7 @@ import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
 import { segClass, segGroup } from '@/components/tab-class';
 import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, parseFeedbackFilter } from '@/lib/feedback';
+import { WEB_SERVER } from '@/lib/report-alerts';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
 import { liveServers, parseScope, scopeEntries } from '@/lib/scope';
@@ -18,7 +19,8 @@ const STATES: FeedbackFilter['state'][] = ['all', 'unread', 'read'];
 export default async function FeedbackPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
   const scope = parseScope(sp);
-  const servers = liveServers(scope, listServers(getDb()));
+  // reports from the website have no server: they show with « all », not under a region or one server
+  const servers = [...liveServers(scope, listServers(getDb())), ...(scope.kind === 'all' ? [WEB_SERVER] : [])];
   const filter = parseFeedbackFilter(sp);
   const t = await getT();
   const v = getFeedbackView(getDb(), servers, filter);
