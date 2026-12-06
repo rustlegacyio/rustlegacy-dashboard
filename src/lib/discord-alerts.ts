@@ -1,6 +1,6 @@
 import { createPublicKey, randomInt, verify } from 'node:crypto';
 import type { Db } from './db/client';
-import { call } from './discord-status';
+import { call, plain } from './discord-status';
 
 /**
  * Discord raid alerts. A game server (official or community) relays to /api/discord/relay: a /discord code for a player, or a
@@ -62,9 +62,6 @@ export function raidRecipients(db: Db, installId: string, owners: string[], nowM
   for (const r of due) mark.run(nowMs, r.steam_id, installId);
   return [...new Set(due.map((r) => r.discord_id))];
 }
-
-/** Names come from game servers: no markdown tricks. Mentions are already off (allowed_mentions). */
-const plain = (s: string) => s.replace(/[\\*_~`|>#[\]()]/g, '\\$&');
 
 /** No attacker name: the owner learns that a raid is on, not who does it. */
 export const raidText = (server: string) => `🚨 Your base on **${plain(server)}** is being raided!`;

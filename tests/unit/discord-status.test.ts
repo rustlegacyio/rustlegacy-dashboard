@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { axisMax, channelName, chartPaths, chartPng, statusPayload } from '@/lib/discord-status';
+import { axisMax, channelName, chartPaths, chartPng, communityEmbed, statusPayload } from '@/lib/discord-status';
+import type { CommunityServer } from '@/lib/telemetry';
 
 const now = 1_700_000_000_000;
 const MIN = 60_000;
@@ -15,6 +16,26 @@ describe('discord status', () => {
     expect(statusPayload(2, 3, [], now).embeds[0].fields).toHaveLength(1);
     expect(statusPayload(2, 3, [{ name: 'EU #1', players: 2 }, { name: 'US #1', players: 0 }], now).embeds[0].fields[1].value)
       .toBe('**EU #1** · 2\n**US #1** · 0');
+  });
+  it('lists community servers by players, and lobbies as a total without names', () => {
+    const dir = [
+      { name: 'Official EU', players: 9, max_players: 64, official: true },
+      { name: 'Quiet', players: 0, max_players: 64, official: false },
+      { name: 'Busy', players: 5, max_players: 32, official: false },
+    ];
+    const lobby = { name: "Bob's game", players: 2, kind: 'lobby', online: true, official: null } as CommunityServer;
+    const seen = [lobby, lobby, { ...lobby, online: false }, { ...lobby, kind: 'dedicated' as const }, { ...lobby, official: 1 }];
+    expect(communityEmbed(dir, seen, 20).description).toBe('**Busy** · 5/32\n**Quiet** · 0/64\n\n**Lobbies** · 2 online, 4 players');
+    expect(communityEmbed([], [], 20).description).toBe('No community server online\n\n**Lobbies** · 0 online, 0 players');
+    expect(communityEmbed(null, [{ ...lobby, players: 1000 }], 1).description).toBe('**Lobbies** · 1 online, 1 player');
+  });
+  it('neutralises hostile server names and stays under the Discord limit', () => {
+    const server = (name: string) => ({ name, players: 1, max_players: 64, official: false });
+    expect(communityEmbed([server('[free](https://evil.test)\n<@1> **x')], [], 5).description.split('\n')[0])
+      .toBe('**\\[free\\]\\(https\\://evil.test\\) \\<\\@1\\> \\*\\*x** · 1/64');
+    const full = communityEmbed(Array.from({ length: 40 }, () => server('*'.repeat(200))), [], 5).description;
+    expect(full.match(/1\/64/g)).toHaveLength(15);
+    expect(full.length).toBeLessThan(4096);
   });
   it('keeps headroom above the peak and a floor of 4', () => {
     expect(axisMax(0)).toBe(4);

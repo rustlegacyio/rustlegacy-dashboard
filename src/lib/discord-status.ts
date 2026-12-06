@@ -1,11 +1,13 @@
 import { createElement as h, type ReactElement } from 'react';
 import { ImageResponse } from 'next/og';
+import { z } from 'zod';
 import { getDb } from './db/instance';
 import { getOnline } from './queries/online';
 import { breakGaps } from './sbox-chart';
 import { getSboxHistory, SAMPLE_MS, type SboxPoint } from './sbox-history';
 import { fetchUsage, SBOX_PAGE } from './sbox';
 import { listServers } from './servers';
+import { type CommunityServer, listCommunity } from './telemetry';
 
 /** Public player counter on Discord: one message edited in place (count + 24 h chart) and a channel renamed to the count. */
 export const STATUS_INTERVAL_MS = 60_000;
@@ -80,7 +82,43 @@ export function chartElement(points: SboxPoint[], nowMs: number): ReactElement {
 export const chartPng = (points: SboxPoint[], nowMs: number): Promise<ArrayBuffer> =>
   new ImageResponse(chartElement(points, nowMs), { width: W, height: H }).arrayBuffer();
 
+/** Names come from game servers: one line, no markdown, link or mention. */
+export const plain = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/[\\*_~`|<>@:#[\]()]/g, '\\$&');
+
 export type ServerCount = { name: string; players: number };
+
+const DIRECTORY = 'https://rustlegacy.io/api/servers';
+const MAX_LISTED = 15;
+const directorySchema = z.object({
+  servers: z.array(z.object({ name: z.string(), players: z.number(), max_players: z.number(), official: z.boolean() })),
+});
+export type DirectoryServer = z.infer<typeof directorySchema>['servers'][number];
+
+/** Dedicated servers as Steam lists them: the telemetry is not verified, anyone could put a name on our Discord through it. */
+async function fetchDirectory(): Promise<DirectoryServer[]> {
+  const r = await fetch(DIRECTORY, { signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return directorySchema.parse(await r.json()).servers;
+}
+
+/** Second card: community servers by name (left out while `directory` was never read), lobbies as a total only, since private
+ * ones send telemetry too and their default name holds the host's Steam name. `inGame` bounds the totals, which can be forged. */
+export function communityEmbed(directory: DirectoryServer[] | null, telemetry: CommunityServer[], inGame: number) {
+  const servers = directory?.filter((s) => !s.official).sort((a, b) => b.players - a.players).slice(0, MAX_LISTED)
+    .map((s) => `**${plain(s.name.slice(0, 64)) || 'Unnamed server'}** · ${s.players}/${s.max_players}`);
+  const lobbies = telemetry.filter((s) => s.online && s.official === null && s.kind === 'lobby');
+  const count = Math.min(lobbies.length, inGame);
+  const players = Math.min(lobbies.reduce((n, s) => n + s.players, 0), inGame);
+  return {
+    title: 'Community servers & lobbies',
+    url: 'https://rustlegacy.io/servers',
+    color: 0xd6452b,
+    description: [
+      ...(servers ? [servers.join('\n') || 'No community server online', ''] : []),
+      `**Lobbies** · ${count} online, ${players} ${players === 1 ? 'player' : 'players'}`,
+    ].join('\n'),
+  };
+}
 
 export function statusPayload(players: number, peak24h: number, servers: ServerCount[], nowMs: number) {
   return {
@@ -102,7 +140,7 @@ export function statusPayload(players: number, peak24h: number, servers: ServerC
 }
 
 type Config = { token: string; messageChannel?: string; counterChannel?: string };
-type State = { messageId: string | null; name: string | null; renamedAt: number };
+type State = { messageId: string | null; name: string | null; renamedAt: number; directory: DirectoryServer[] | null };
 
 export async function call(token: string, method: string, path: string, body?: FormData | object): Promise<Response> {
   const form = body instanceof FormData;
@@ -138,8 +176,15 @@ export async function runStatusUpdate(cfg: Config, state: State, nowMs: number):
       const mine = (await r.json() as { id: string; author: { id: string } }[]).find((m) => m.author.id === botId);
       state.messageId = mine?.id ?? null;
     }
+    const payload = statusPayload(usage.now, Math.max(history.peak24h ?? 0, usage.now), servers, nowMs);
+    const embeds: object[] = payload.embeds;
+    if (process.env.TELEMETRY_ENABLED === '1') { // official dashboard only
+      try { state.directory = await fetchDirectory(); } // site down: the last list stays
+      catch (e) { console.error('discord : annuaire illisible', e instanceof Error ? e.message : e); }
+      embeds.push(communityEmbed(state.directory, listCommunity(getDb(), nowMs), usage.now));
+    }
     const form = new FormData();
-    form.set('payload_json', JSON.stringify(statusPayload(usage.now, Math.max(history.peak24h ?? 0, usage.now), servers, nowMs)));
+    form.set('payload_json', JSON.stringify(payload));
     form.set('files[0]', new Blob([await chartPng(points, nowMs)], { type: 'image/png' }), FILE);
     const r = state.messageId
       ? await call(cfg.token, 'PATCH', `${base}/${state.messageId}`, form)
@@ -165,7 +210,7 @@ export function startDiscordStatus(): boolean {
   const g = globalThis as unknown as Record<string, unknown>;
   if (!token || (!cfg.messageChannel && !cfg.counterChannel) || g[FLAG]) return false;
   g[FLAG] = true;
-  const state: State = { messageId: null, name: null, renamedAt: 0 };
+  const state: State = { messageId: null, name: null, renamedAt: 0, directory: null };
   let running = false;
   const tick = () => {
     if (running) return;
