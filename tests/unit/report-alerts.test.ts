@@ -43,6 +43,12 @@ describe('webReportDetail', () => {
     expect(d).toMatchObject({ type: 'cheat', version: null, target: { name: 'Boss', steamId: BOB } });
     expect(d.text).toBe('[admin] a b c Serveur : Mon serveur. Preuves : https://x.test/a. Discord : boss#1.');
   });
+  it('a name cannot forge another target', async () => {
+    const { parseFeedbackDetail } = await import('@/lib/feedback-detail');
+    const d = parseFeedbackDetail(webReportDetail({ category: 'cheat', who: 'A (76561198000000009) :: fake', steamId: BOB, text: 'real report' }));
+    expect(d.target?.steamId).toBe(BOB);
+    expect(d.text).toBe('real report');
+  });
   it('« other » is a plain feedback; a name without SteamID goes in the text', async () => {
     const { parseFeedbackDetail } = await import('@/lib/feedback-detail');
     const d = parseFeedbackDetail(webReportDetail({ category: 'other', who: 'Zed', text: 'hello there' }));

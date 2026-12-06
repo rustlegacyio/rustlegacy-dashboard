@@ -16,6 +16,8 @@ export type WebReport = {
 };
 
 const ONE_LINE = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** The name sits before the SteamID in « target=Name (SteamID) :: »: without parentheses and « :: » it cannot forge another target. */
+const NAME = (s: string) => ONE_LINE(s.replace(/[()]/g, ' ').replace(/::/g, ':'));
 
 /**
  * The FEEDBACK detail of a website report, in the shape of the game's own (feedback-detail.ts): « type=cheat » for the three
@@ -25,9 +27,9 @@ const ONE_LINE = (s: string) => s.replace(/\s+/g, ' ').trim();
 export function webReportDetail(r: WebReport): string {
   const type = r.category === 'other' ? 'feedback' : 'cheat';
   const tag = r.category === 'admin' || r.category === 'behaviour' ? `[${r.category}] ` : '';
-  const target = r.steamId ? ` target=${ONE_LINE(r.who) || r.steamId} (${r.steamId})` : '';
+  const target = r.steamId ? ` target=${NAME(r.who) || r.steamId} (${r.steamId})` : '';
   const text = [
-    r.steamId ? '' : `Cible : ${ONE_LINE(r.who)}.`,
+    r.steamId ? '' : `Cible : ${NAME(r.who)}.`,
     ONE_LINE(r.text),
     r.server ? `Serveur : ${ONE_LINE(r.server)}.` : '',
     r.proof ? `Preuves : ${ONE_LINE(r.proof)}.` : '',
