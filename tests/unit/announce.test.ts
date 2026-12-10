@@ -99,6 +99,12 @@ describe('routes', () => {
     expect((await announce(post('/api/announce', 'nope'))).status).toBe(400);
     expect((await announce(post('/api/announce', '{}', { 'content-type': 'text/plain' }))).status).toBe(415);
   });
+  it('POST /api/announce refuses a cross-site request and a simple content type, nothing queued (DASH-06)', async () => {
+    const body = { text: 'x', servers: [1] };
+    expect((await announce(post('/api/announce', body, { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }))).status).toBe(403);
+    expect((await announce(post('/api/announce', body, { 'content-type': 'text/plain;application/json' }))).status).toBe(415);
+    expect(pendingAnnouncements(getDb(), Date.now())).toEqual([]);
+  });
   it('agent endpoints require the ingest token', async () => {
     expect((await poll(new Request('http://localhost/api/agent/announcements'))).status).toBe(401);
     expect((await ack(post('/api/agent/announcements', { ids: [1] }, {}))).status).toBe(401);

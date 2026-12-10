@@ -147,4 +147,11 @@ describe('POST /api/chat', () => {
     expect((await post({ text: 'x', server: 'all' })).status).toBe(400);
     expect(pendingAnnouncements(live, Date.now())).toEqual([]);
   });
+  it('refuses a cross-site request and a simple content type, nothing queued (DASH-06)', async () => {
+    const send = (headers: Record<string, string>) =>
+      chat(new Request('http://localhost/api/chat', { method: 'POST', body: JSON.stringify({ text: 'x', servers: [1] }), headers }));
+    expect((await send({ 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await send({ 'content-type': 'text/plain;application/json' })).status).toBe(415);
+    expect(pendingAnnouncements(getDb(), Date.now())).toEqual([]);
+  });
 });
