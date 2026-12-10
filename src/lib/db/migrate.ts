@@ -16,6 +16,9 @@ export function migrate(db: Database): void {
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_raw_logs_unreadable ON raw_logs (ts) WHERE unreadable_reason IS NOT NULL',
   );
+  // a player's page lists their [AntiCheat] lines (queries/logs antiCheatLines): without it, a LIKE over every line of 14 days,
+  // ~2-4 s on each page opened; the query repeats this exact term, so SQLite reads only these rows
+  db.exec("CREATE INDEX IF NOT EXISTS idx_raw_logs_anticheat ON raw_logs (ts) WHERE line LIKE '%[AntiCheat]%'");
   // « [Bots] X helps Y: item » lines were stored as unreadable JSON before the parser left them as plain lines.
   db.exec("UPDATE raw_logs SET unreadable_reason = NULL WHERE unreadable_reason = 'invalid json' AND line LIKE '%[Bots] % helps %'");
   // Players created before the ping figures.

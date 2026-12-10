@@ -55,6 +55,9 @@ export function PlayersTable({ view, params, t }: { view: PlayersView; params: P
                       {r.name}
                     </Link>
                     {r.online ? <span className="num ml-2 text-xs text-good">{t.common.online}</span> : null}
+                    {(['ban', 'chat', 'voice'] as const).filter((k) => r.sanctions?.[k]).map((k) => (
+                      <span key={k} className={`num ml-2 border px-1.5 text-[11px] ${k === 'ban' ? 'border-accent text-accent' : 'border-warn text-warn'}`}>{t.mod.badges[k]}</span>
+                    ))}
                   </th>
                   <td className="num py-2 pr-3 text-right">{t.duration(r.playtimeS)}</td>
                   <td className="num py-2 pr-3 text-right">{r.kills}</td>

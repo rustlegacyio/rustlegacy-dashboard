@@ -1,5 +1,5 @@
 import type { Db } from '../db/client';
-import { type ModerationOrder, playerModeration, recentModeration, type ServerModeration } from '../moderation';
+import { type ModerationOrder, playerModeration, recentModeration, type Sanctions, sanctionsBySteamId, type ServerModeration } from '../moderation';
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
 import { getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
@@ -14,7 +14,7 @@ import { listServers } from '../servers';
 export const STEAM_ID = /^\d{17}$/;
 
 export type PlayersView = {
-  rows: (PlayerRow & { online: boolean })[]; hasPrev: boolean; hasNext: boolean;
+  rows: (PlayerRow & { online: boolean; sanctions: Sanctions | null })[]; hasPrev: boolean; hasNext: boolean;
 };
 
 export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): PlayersView {
@@ -22,6 +22,7 @@ export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): Players
   const connected = getOnline(db, nowMs);
   const online = new Set(connected.map((o) => o.steamId));
   const ms = PERIODS.find((x) => x.value === p.period)?.ms;
+  const sanctions = sanctionsBySteamId(db, nowMs);
   const found = listPlayers(db, {
     sort: p.sort, limit: PLAYERS_PAGE_SIZE + 1, offset, nowMs, search: p.q, sinceMs: ms === undefined ? undefined : nowMs - ms,
     // With a server selected, « En ligne » means connected to that server; « Hors ligne » is connected nowhere.
@@ -29,7 +30,7 @@ export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): Players
     exceptIds: p.status === 'offline' ? [...online] : undefined,
   });
   return {
-    rows: found.slice(0, PLAYERS_PAGE_SIZE).map((r) => ({ ...r, online: online.has(r.steamId) })),
+    rows: found.slice(0, PLAYERS_PAGE_SIZE).map((r) => ({ ...r, online: online.has(r.steamId), sanctions: sanctions.get(r.steamId) ?? null })),
     hasPrev: p.page > 1,
     hasNext: found.length > PLAYERS_PAGE_SIZE,
   };

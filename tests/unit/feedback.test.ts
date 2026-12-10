@@ -166,6 +166,9 @@ describe('cheat reports and anti-cheat warnings', () => {
     const view = getPlayerView(db, BOB, T0 + 5000);
     expect(view?.antiCheat).toHaveLength(2);
     expect(view?.reports).toEqual([]);
+    // read through the partial index, not by scanning every line (the page took seconds on a full database)
+    const plan = db.prepare("EXPLAIN QUERY PLAN SELECT server, ts, line FROM raw_logs WHERE ts >= ? AND line LIKE '%[AntiCheat]%' AND line LIKE ? ORDER BY ts DESC, rowid DESC LIMIT ?").all(0, '', 1) as { detail: string }[];
+    expect(plan.map((p) => p.detail).join()).toContain('idx_raw_logs_anticheat');
   });
 });
 

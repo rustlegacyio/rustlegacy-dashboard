@@ -257,3 +257,9 @@ body {
   from { color: var(--accent-bright); }
 }
 .value-flash { animation: value-flash 1400ms ease-out; }
+
+/* A page still being read on the server (loading.tsx): its blocks stand in place and breathe, so a click shows at once. */
+@keyframes skeleton {
+  50% { opacity: 0.45; }
+}
+.skeleton { animation: skeleton 1.2s ease-in-out infinite; }

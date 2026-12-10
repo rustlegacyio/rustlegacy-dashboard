@@ -48,6 +48,20 @@ export function playerModeration(db: Db, steamId: string, nowMs: number): Server
   });
 }
 
+/** Running sanctions of every player, on any active server (the players list's badges): SteamID → what is on. */
+export type Sanctions = { ban: boolean; chat: boolean; voice: boolean };
+export function sanctionsBySteamId(db: Db, nowMs: number): Map<string, Sanctions> {
+  const out = new Map<string, Sanctions>();
+  const of = (id: string) => out.get(id) ?? out.set(id, { ban: false, chat: false, voice: false }).get(id)!;
+  for (const s of listServers(db)) {
+    if (s.archivedAt !== null) continue;
+    const access = getAccess(db, s.id, nowMs);
+    for (const b of access?.bans ?? []) of(b.id).ban = true;
+    for (const m of access?.mutes ?? []) of(m.id)[m.voice ? 'voice' : 'chat'] = true;
+  }
+  return out;
+}
+
 const KINDS = MODERATION_ACTIONS.map(() => '?').join(', ');
 
 /** The latest commands sent about this player, newest first. */

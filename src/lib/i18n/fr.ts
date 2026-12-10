@@ -15,6 +15,7 @@ const fr = {
     ago: (d: string) => `il y a ${d}`,
     never: 'jamais',
     online: 'En ligne',
+    loading: 'Chargement…',
     /** French puts a space before a colon. */
     colon: ' : ',
   },
@@ -305,6 +306,7 @@ const fr = {
     chatMuted: (d: string) => `Chat coupé jusqu'au ${d}`,
     voiceMuted: (d: string) => `Voix coupée jusqu'au ${d}`,
     clear: 'Ni ban ni mute',
+    badges: { ban: 'Banni', chat: 'Chat coupé', voice: 'Voix coupée' },
     notReported: 'Pas encore signalé par ce serveur',
     needGame: 'Pas encore : le serveur tourne sur une version plus ancienne du jeu',
     needAgent: "Pas encore : l'agent du VPS doit être mis à jour (1.4.0)",

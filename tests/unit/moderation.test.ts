@@ -12,7 +12,7 @@ import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { parseGameBans } from '@/lib/game-bans';
 import en from '@/lib/i18n/en';
-import { playerModeration, queueModeration, recentModeration } from '@/lib/moderation';
+import { playerModeration, queueModeration, recentModeration, sanctionsBySteamId } from '@/lib/moderation';
 import { cleanReason, moderationText } from '@/lib/moderation-shared';
 import { createServer } from '@/lib/servers';
 
@@ -82,6 +82,15 @@ describe('player moderation state', () => {
     expect(playerModeration(db, P, Date.now()).find((x) => x.server === 1)!.blocker).toBe('agent');
     agentVersion(db, '1.10.0');
     expect(playerModeration(db, P, Date.now()).find((x) => x.server === 1)!.blocker).toBeNull();
+  });
+
+  it('sums the running sanctions of each player over the servers, for the players list', () => {
+    const s = Date.now() / 1000;
+    access(db, 1, { admins: [], bans: [{ id: P, until: s + 60 }, { id: Q, until: s - 60 }], mutes: [{ id: Q, until: s + 60, voice: false }] });
+    access(db, 2, { admins: [], bans: [], mutes: [{ id: Q, until: s + 60, voice: true }] });
+    const all = sanctionsBySteamId(db, Date.now());
+    expect(all.get(P)).toEqual({ ban: true, chat: false, voice: false });
+    expect(all.get(Q)).toEqual({ ban: false, chat: true, voice: true });   // its ban is over
   });
 
   it('queues one command per server, delivered like the messages, kept out of the announcement feed', () => {
