@@ -593,12 +593,12 @@ def announce_line(text, kind='announce', to=None):
     """Console line of one dashboard message: a popup (announce), a chat line (say), a whisper to one SteamID (whisper) or a
     moderation command (MODERATION). None when nothing sendable is left (quotes, semicolons and control chars are dropped,
     unknown kind, bad SteamID)."""
-    text = re.sub(r'[\x00-\x1f\x7f]+', ' ', str(text or '')).replace('"', "'").replace('\\', '/')
+    # « ; » may end a console command even between quotes (engine behaviour unverified): never let one through
+    text = re.sub(r'[\x00-\x1f\x7f]+', ' ', str(text or '')).replace('"', "'").replace('\\', '/').replace(';', ',')
     text = ' '.join(text.split())[:200]
     if kind in MODERATION:
         if not (isinstance(to, str) and re.fullmatch(r'\d{17}', to)):
             return None
-        text = ' '.join(text.replace(';', ',').split())
         return f'{MODERATION[kind]} {to}{" " + text if text else ""}\n'
     if not text:
         return None

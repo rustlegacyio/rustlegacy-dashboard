@@ -1013,6 +1013,7 @@ class AnnouncementTests(unittest.TestCase):
 
     def test_announce_line_chat_kinds(self):
         self.assertEqual(agent.announce_line('salut', 'say'), 'server.say "salut"\n')
+        self.assertEqual(agent.announce_line('x"; rl_wipe_now full'), 'server.announce "x\', rl_wipe_now full"\n')
         self.assertEqual(agent.announce_line('yo', 'whisper', '76561198000000001'), 'server.whisper 76561198000000001 "yo"\n')
         self.assertIsNone(agent.announce_line('yo', 'whisper', '7656; rl_wipe_now full'))
         self.assertIsNone(agent.announce_line('yo', 'whisper'))
