@@ -1,19 +1,18 @@
 import type { Database } from 'better-sqlite3';
 import type { ServerId } from '@/lib/parse/types';
-import { ANNOUNCE_MAX_CHARS } from './announce-shared';
+import { ANNOUNCE_MAX_CHARS, ANNOUNCE_TTL_MS } from './announce-shared';
 import type { T } from './i18n';
+import type { ModerationAction } from './moderation-shared';
 import type { EventRow } from './queries/activity';
 
 /** Name of the dashboard in the game chat (RustPlayer.DashboardName). */
 export const DASHBOARD_NAME = 'Admin';
 
-export { ANNOUNCE_MAX_CHARS };
-/** A message not picked up within this delay (agent down) is dropped: nobody wants a stale « restart in 5 min ». */
-export const ANNOUNCE_TTL_MS = 10 * 60 * 1000;
+export { ANNOUNCE_MAX_CHARS, ANNOUNCE_TTL_MS };
 
 export type AnnounceKind = 'announce' | 'say' | 'whisper';
-/** `to`: the SteamID of a whisper's target, null otherwise. */
-export type Announcement = { id: number; server: ServerId; text: string; kind: AnnounceKind; to: string | null };
+/** `to`: the SteamID of a whisper's or a moderation command's target (lib/moderation), null otherwise. */
+export type Announcement = { id: number; server: ServerId; text: string; kind: AnnounceKind | ModerationAction; to: string | null };
 export type RecentAnnouncement = Announcement & { createdAt: number; deliveredAt: number | null };
 
 /** Single line, no control characters, no double quote (the game console parses the message as one quoted argument). */
@@ -65,13 +64,14 @@ const KIND_EVENT: Record<AnnounceKind, string> = { announce: 'ANNOUNCE', say: 'S
 export function announcementEvents(db: Database, servers: ServerId[], limit: number, nowMs: number, t: T): EventRow[] {
   const nameOf = db.prepare('SELECT name FROM players WHERE steam_id = ?');
   return recentAnnouncements(db, limit * 2)
-    .filter((a) => servers.includes(a.server))
+    // moderation commands: the game's own [Admin] line tells what was done
+    .filter((a): a is RecentAnnouncement & { kind: AnnounceKind } => a.kind in KIND_EVENT && servers.includes(a.server))
     .slice(0, limit)
     .map((a) => {
       const status = a.deliveredAt ? '' : ` (${nowMs - a.createdAt > ANNOUNCE_TTL_MS ? t.events.undelivered : t.events.pending})`;
       const to = a.kind === 'whisper' ? `to=${(nameOf.get(a.to) as { name: string } | undefined)?.name ?? a.to} (${a.to}) :: ` : '';
       return {
-        id: -a.id, server: a.server, ts: a.createdAt, kind: KIND_EVENT[a.kind] ?? 'ANNOUNCE',
+        id: -a.id, server: a.server, ts: a.createdAt, kind: KIND_EVENT[a.kind],
         actorId: null, actorName: a.kind === 'announce' ? null : DASHBOARD_NAME, x: null, y: null, z: null,
         detail: `${to}${a.text}${status}`,
       };

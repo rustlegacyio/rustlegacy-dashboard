@@ -1000,6 +1000,17 @@ class AnnouncementTests(unittest.TestCase):
         self.assertIsNone(agent.announce_line('  \n '))
         self.assertEqual(len(agent.announce_line('x' * 500)), len('server.announce ""\n') + 200)
 
+    def test_announce_line_moderation(self):
+        sid = '76561198000000001'
+        self.assertEqual(agent.announce_line('60 griefing "the" spawn', 'ban', sid), f"rl_ban {sid} 60 griefing 'the' spawn\n")
+        self.assertEqual(agent.announce_line('', 'unban', sid), f'removeid {sid}\n')
+        self.assertEqual(agent.announce_line(None, 'unmute', sid), f'rl_unmute {sid}\n')
+        self.assertEqual(agent.announce_line('spam; rl_wipe_now full', 'kick', sid), f'rl_kick {sid} spam, rl_wipe_now full\n')
+        self.assertEqual(agent.announce_line('5 x\nrl_wipe_now', 'mute', sid), f'rl_mute {sid} 5 x rl_wipe_now\n')
+        self.assertIsNone(agent.announce_line('60 x', 'ban', '7656; rl_wipe_now full'))
+        self.assertIsNone(agent.announce_line('60 x', 'ban', None))
+        self.assertIsNone(agent.announce_line('rl_wipe_now full', 'console', sid))
+
     def test_announce_line_chat_kinds(self):
         self.assertEqual(agent.announce_line('salut', 'say'), 'server.say "salut"\n')
         self.assertEqual(agent.announce_line('yo', 'whisper', '76561198000000001'), 'server.whisper 76561198000000001 "yo"\n')

@@ -6,7 +6,10 @@ import { isRecord, numOrNull, safeParse, strOrNull } from './util';
 export type AccessAdmin = { id: string; name: string | null; owner: boolean };
 /** A running ban; times in ms, `at` null for bans set before the game recorded their start. */
 export type AccessBan = { id: string; name: string | null; reason: string | null; by: string | null; at: number | null; until: number };
-export type Access = { ts: number; admins: AccessAdmin[]; bans: AccessBan[] };
+/** A running chat (`voice` false) or voice mute, same fields as a ban. */
+export type AccessMute = AccessBan & { voice: boolean };
+/** `moderation`: the server's build runs the dashboard's moderation commands (its report lists `mutes`, even empty). */
+export type Access = { ts: number; admins: AccessAdmin[]; bans: AccessBan[]; mutes: AccessMute[]; moderation: boolean };
 
 const STEAM_ID = /^\d{17}$/;
 
@@ -29,12 +32,14 @@ export function getAccess(db: Db, server: ServerId, nowMs: number): Access | nul
     const id = String(e.id);
     return { id, name: nameOf(id, e.name), owner: e.owner === true };
   });
-  const bans = list(d.bans).flatMap((e) => {
+  const running = (e: Record<string, unknown>): AccessBan[] => {
     const id = String(e.id);
     const until = numOrNull(e.until);
     if (until === null || until * 1000 <= nowMs) return [];
     const at = numOrNull(e.at);
     return [{ id, name: nameOf(id, e.name), reason: strOrNull(e.reason), by: strOrNull(e.by), at: at && at > 0 ? at * 1000 : null, until: until * 1000 }];
-  });
-  return { ts: row.ts, admins, bans };
+  };
+  const bans = list(d.bans).flatMap(running);
+  const mutes = list(d.mutes).flatMap((e) => running(e).map((m) => ({ ...m, voice: e.voice === true })));
+  return { ts: row.ts, admins, bans, mutes, moderation: Array.isArray(d.mutes) };
 }

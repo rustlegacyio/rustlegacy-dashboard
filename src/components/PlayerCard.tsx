@@ -1,3 +1,4 @@
+import type { GameBan } from '@/lib/game-bans';
 import type { T } from '@/lib/i18n';
 import type { PlayerView } from '@/lib/screens/views';
 import { STEAM_ID } from '@/lib/screens/views';
@@ -7,8 +8,11 @@ import { Icon } from './Icon';
 import { FeedbackList } from './FeedbackList';
 import { FeedRow } from './FeedRow';
 import { Panel } from './Panel';
+import { PlayerModeration } from './PlayerModeration';
 
-export function PlayerCard({ view, country = null, t }: { view: PlayerView; country?: string | null; t: T }) {
+export function PlayerCard({ view, country = null, gameBan = null, t }: {
+  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; t: T;
+}) {
   const { player: p, sessions, events, lastPosition: pos, online, pingNow, ping, nowMs } = view;
   const ms = (v: number) => `${t.num(v)} ms`;
   let countryName = country;
@@ -64,6 +68,8 @@ export function PlayerCard({ view, country = null, t }: { view: PlayerView; coun
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        <PlayerModeration steamId={p.steamId} name={p.name} servers={view.moderation} orders={view.orders} gameBan={gameBan} nowMs={nowMs} />
+
         <Panel id="sessions-title" title={t.player.sessions} icon="calendar" aside={t.player.last20f}>
           {sessions.length === 0 ? (
             <EmptyState title={t.player.noSessionsTitle} reason={t.player.noSessions} />

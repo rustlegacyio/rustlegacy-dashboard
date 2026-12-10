@@ -114,7 +114,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-AGENT_VERSION = '1.3.0'
+AGENT_VERSION = '1.4.0'
 
 MAX_LINE_CHARS = 250_000          # server limit per line
 MAX_BODY_BYTES = 900_000          # our cap for a POST body (server: 1 MiB = 1_048_576)
@@ -656,11 +656,23 @@ def metrics_loop(cfg, stop, post=default_post, sample=None, log=log, every=MACHI
 
 # ---------------------------------------------------------------- announcements (dashboard -> game console)
 
+# Moderation the dashboard may order (as the game's DashboardFeed.Moderation): the target SteamID, then the text's words
+# (« minutes reason » for a ban or a mute, the reason of a kick, nothing to lift one). Never a free console line.
+MODERATION = {'ban': 'rl_ban', 'unban': 'removeid', 'kick': 'rl_kick', 'mute': 'rl_mute', 'voicemute': 'rl_voicemute',
+              'unmute': 'rl_unmute'}
+
+
 def announce_line(text, kind='announce', to=None):
-    """Console line of one dashboard message: a popup (announce), a chat line (say) or a whisper to one SteamID (whisper).
-    None when nothing sendable is left (quotes and control chars are dropped, unknown kind, bad SteamID)."""
-    text = re.sub(r'[\x00-\x1f\x7f]+', ' ', str(text)).replace('"', "'").replace('\\', '/')
+    """Console line of one dashboard message: a popup (announce), a chat line (say), a whisper to one SteamID (whisper) or a
+    moderation command (MODERATION). None when nothing sendable is left (quotes, semicolons and control chars are dropped,
+    unknown kind, bad SteamID)."""
+    text = re.sub(r'[\x00-\x1f\x7f]+', ' ', str(text or '')).replace('"', "'").replace('\\', '/')
     text = ' '.join(text.split())[:200]
+    if kind in MODERATION:
+        if not (isinstance(to, str) and re.fullmatch(r'\d{17}', to)):
+            return None
+        text = ' '.join(text.replace(';', ',').split())
+        return f'{MODERATION[kind]} {to}{" " + text if text else ""}\n'
     if not text:
         return None
     if kind == 'whisper':

@@ -230,6 +230,11 @@ export function seedDemo(db: Db, nowMs: number): void {
     ],
   })}`);
   add(2, nowMs - 4 * MIN, `[Access] ${JSON.stringify({ admins: [{ id: PLAYERS[3].id, name: null, owner: false }], bans: [] })}`);
+  // NA runs a build with the dashboard's moderation (its report lists the mutes): a chat mute on a player
+  add(na, nowMs - 3 * MIN, `[Access] ${JSON.stringify({
+    admins: [], bans: [],
+    mutes: [{ id: PLAYERS[2].id, name: PLAYERS[2].name, reason: 'Spam in the chat', by: 'the server', at: sec(nowMs - 20 * MIN), until: sec(nowMs + 40 * MIN), voice: false }],
+  })}`);
 
   // Machine samples every minute.
   const machine = (ts: number): MachineSample => {

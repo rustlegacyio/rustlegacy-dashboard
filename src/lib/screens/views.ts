@@ -1,4 +1,5 @@
 import type { Db } from '../db/client';
+import { type ModerationOrder, playerModeration, recentModeration, type ServerModeration } from '../moderation';
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
 import { getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
@@ -38,6 +39,8 @@ export type PlayerView = PlayerProfile & {
   online: boolean; pingNow: number | null; nowMs: number;
   /** « cheat » reports naming this player, and the game's [AntiCheat] warnings about them. */
   reports: FeedbackItem[]; antiCheat: RawLogRow[];
+  /** Ban and mutes on each server, as last reported, and the moderation orders sent from the dashboard. */
+  moderation: ServerModeration[]; orders: ModerationOrder[];
 };
 
 /** null for a malformed or unknown SteamID: the page answers with the 404 « Joueur introuvable ». */
@@ -46,7 +49,9 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const profile = getPlayer(db, steamId, nowMs);
   if (!profile) return null;
   const me = getOnline(db, nowMs).find((o) => o.steamId === steamId);
-  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, reports: getReportsAgainst(db, steamId), antiCheat: antiCheatLines(db, steamId, nowMs) };
+  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, reports: getReportsAgainst(db, steamId), antiCheat: antiCheatLines(db, steamId, nowMs),
+    moderation: playerModeration(db, steamId, nowMs), orders: recentModeration(db, steamId),
+  };
 }
 
 export type ActivityView = { events: EventRow[]; nextBeforeId: number | null; playerNotFound: boolean };

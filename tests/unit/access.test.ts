@@ -49,7 +49,7 @@ describe('[Access] line', () => {
     expect(getAccess(db, 1, NOW)?.bans.map((b) => b.id)).toEqual([B]);
     expect(getAccess(db, 1, NOW)?.admins).toEqual([{ id: A, name: 'Boss', owner: true }]);
     report(1, NOW - 1000, { admins: [], bans: [] });
-    expect(getAccess(db, 1, NOW)).toEqual({ ts: NOW - 1000, admins: [], bans: [] });
+    expect(getAccess(db, 1, NOW)).toEqual({ ts: NOW - 1000, admins: [], bans: [], mutes: [], moderation: false });
     expect(getAccess(db, 2, NOW)).toBeNull();
   });
 
@@ -65,6 +65,15 @@ describe('[Access] line', () => {
       { id: B, name: 'Known Name', reason: 'Cheating', by: 'Boss', at: null, until: NOW + 60_000 },
       { id: A, name: 'Grumpy', reason: 'Cheating', by: 'Boss', at: NOW - 120_000, until: NOW + 3_480_000 },
     ]);
+  });
+
+  it('reads the chat and voice mutes; their list, even empty, tells a build that runs dashboard moderation', () => {
+    report(1, NOW - 1000, { admins: [], bans: [], mutes: [{ ...ban(A, S - 60, S + 600), voice: true }, ban(B, S - 60, S + 600), ban(B, 0, S - 1)] });
+    const access = getAccess(db, 1, NOW)!;
+    expect(access.moderation).toBe(true);
+    expect(access.mutes.map((m) => [m.id, m.voice, m.until])).toEqual([[A, true, NOW + 600_000], [B, false, NOW + 600_000]]);
+    report(2, NOW - 1000, { admins: [], bans: [], mutes: [] });
+    expect(getAccess(db, 2, NOW)?.moderation).toBe(true);
   });
 
   it('shows both lists on the Servers page', () => {
