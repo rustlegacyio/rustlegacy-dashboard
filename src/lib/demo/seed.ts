@@ -220,6 +220,17 @@ export function seedDemo(db: Db, nowMs: number): void {
     baseOf(PLAYERS[4].id, 'wood', foundations(300, 1700, 2, 2)),
   ])}`);
 
+  // Admins and running bans: one [Access] line that replaces the previous one (times in Unix seconds).
+  const sec = (ms: number) => Math.floor(ms / 1000);
+  add(1, nowMs - 4 * MIN, `[Access] ${JSON.stringify({
+    admins: [{ id: PLAYERS[3].id, name: PLAYERS[3].name, owner: true }, { id: PLAYERS[5].id, name: null, owner: false }],
+    bans: [
+      { id: PLAYERS[9].id, name: PLAYERS[9].name, reason: 'Cheating (speed hack)', by: PLAYERS[3].name, at: sec(nowMs - 26 * 60 * MIN), until: sec(nowMs + 6 * 24 * 60 * MIN) },
+      { id: PLAYERS[10].id, name: PLAYERS[10].name, reason: 'Insults in the chat', by: PLAYERS[3].name, at: sec(nowMs - 90 * MIN), until: sec(nowMs + 30 * MIN) },
+    ],
+  })}`);
+  add(2, nowMs - 4 * MIN, `[Access] ${JSON.stringify({ admins: [{ id: PLAYERS[3].id, name: null, owner: false }], bans: [] })}`);
+
   // Machine samples every minute.
   const machine = (ts: number): MachineSample => {
     const svc = (s: ServerId) => {

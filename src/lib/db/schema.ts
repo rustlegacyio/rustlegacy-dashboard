@@ -75,6 +75,13 @@ CREATE TABLE IF NOT EXISTS structure_snapshots (
 );
 CREATE INDEX IF NOT EXISTS idx_structure_snapshots_server_ts ON structure_snapshots (server, ts);
 
+-- Latest [Access] report of each server (admins and running bans), replaced by a newer one.
+CREATE TABLE IF NOT EXISTS access_snapshots (
+  server INTEGER PRIMARY KEY,
+  ts INTEGER NOT NULL,
+  json TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS machine_samples (
   ts INTEGER NOT NULL,
   json TEXT NOT NULL,

@@ -54,6 +54,11 @@ export function applyBatch(
       players: db.prepare('INSERT INTO players_snapshots (server, ts, json) VALUES (?, ?, ?)'),
       bots: db.prepare('INSERT INTO bot_snapshots (server, ts, json) VALUES (?, ?, ?)'),
       structures: db.prepare('INSERT INTO structure_snapshots (server, ts, json) VALUES (?, ?, ?)'),
+      // one row per server: a late report loses
+      access: db.prepare(
+        `INSERT INTO access_snapshots (server, ts, json) VALUES (?, ?, ?)
+         ON CONFLICT (server) DO UPDATE SET ts = excluded.ts, json = excluded.json WHERE excluded.ts >= access_snapshots.ts`,
+      ),
     };
     // A report replaces the previous one: whatever is older than the newest of its server goes (a late report loses).
     const trimStructures = db.prepare(
@@ -165,6 +170,7 @@ export function applyBatch(
         insSnap.structures.run(l.server, l.ts, JSON.stringify(p.data));
         trimStructures.run(l.server, l.server);
       }
+      else if (p.type === 'access') insSnap.access.run(l.server, l.ts, JSON.stringify(p.data));
     }
 
     const m = body.machine;

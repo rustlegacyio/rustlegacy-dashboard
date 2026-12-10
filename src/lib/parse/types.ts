@@ -16,5 +16,6 @@ export type ParsedLine =
   | { type: 'players'; data: unknown[] }
   | { type: 'bots'; data: unknown[] }
   | { type: 'structures'; data: unknown[] }
+  | { type: 'access'; data: Record<string, unknown> }
   | { type: 'other'; text: string }
   | { type: 'unreadable'; text: string; reason: string };

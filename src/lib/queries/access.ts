@@ -1,0 +1,40 @@
+import type { Db } from '../db/client';
+import type { ServerId } from '../parse/types';
+import { isRecord, numOrNull, safeParse, strOrNull } from './util';
+
+/** A Steam account the server made admin. `owner`: host or users.json admin (only listed while connected). */
+export type AccessAdmin = { id: string; name: string | null; owner: boolean };
+/** A running ban; times in ms, `at` null for bans set before the game recorded their start. */
+export type AccessBan = { id: string; name: string | null; reason: string | null; by: string | null; at: number | null; until: number };
+export type Access = { ts: number; admins: AccessAdmin[]; bans: AccessBan[] };
+
+const STEAM_ID = /^\d{17}$/;
+
+/**
+ * Latest [Access] report of a server, null when it never sent one (game older than the line). Bans over by `nowMs` are left
+ * out: a stopped server's last report stays. A missing name falls back to the name the dashboard last saw for that SteamID.
+ */
+export function getAccess(db: Db, server: ServerId, nowMs: number): Access | null {
+  const row = db.prepare('SELECT ts, json FROM access_snapshots WHERE server = ?').get(server) as { ts: number; json: string } | undefined;
+  const d = row ? safeParse(row.json) : undefined;
+  if (!row || !isRecord(d)) return null;
+  const known = db.prepare('SELECT name FROM players WHERE steam_id = ?');
+  // rl_ban of an absent player sends the SteamID as its name
+  const nameOf = (id: string, sent: unknown) => {
+    const s = strOrNull(sent);
+    return s && s !== id ? s : (known.get(id) as { name: string } | undefined)?.name ?? null;
+  };
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []).filter((e) => STEAM_ID.test(strOrNull(e.id) ?? ''));
+  const admins = list(d.admins).map((e) => {
+    const id = String(e.id);
+    return { id, name: nameOf(id, e.name), owner: e.owner === true };
+  });
+  const bans = list(d.bans).flatMap((e) => {
+    const id = String(e.id);
+    const until = numOrNull(e.until);
+    if (until === null || until * 1000 <= nowMs) return [];
+    const at = numOrNull(e.at);
+    return [{ id, name: nameOf(id, e.name), reason: strOrNull(e.reason), by: strOrNull(e.by), at: at && at > 0 ? at * 1000 : null, until: until * 1000 }];
+  });
+  return { ts: row.ts, admins, bans };
+}
