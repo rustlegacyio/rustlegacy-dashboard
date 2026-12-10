@@ -44,11 +44,16 @@ export function searchLogs(
  */
 export function antiCheatLines(db: Db, steamId: string, nowMs: number, limit = 20, days = 30): RawLogRow[] {
   if (!/^\d{17}$/.test(steamId)) return [];
-  // the LIKE '%[AntiCheat]%' term must stay as written: it is what lets SQLite use idx_raw_logs_anticheat (db/migrate)
-  return db
-    .prepare("SELECT server, ts, line FROM raw_logs WHERE ts >= ? AND line LIKE '%[AntiCheat]%' AND line LIKE ? ORDER BY ts DESC, rowid DESC LIMIT ?")
-    .all(nowMs - days * 86_400_000, `%(${steamId})%`, limit) as RawLogRow[];
+  return db.prepare(ANTICHEAT_SQL).all(nowMs - days * 86_400_000, `%(${steamId})%`, limit) as RawLogRow[];
 }
+
+/**
+ * The LIKE '%[AntiCheat]%' term must stay as written: it is what lets SQLite use idx_raw_logs_anticheat (db/migrate).
+ * The tag must open the line (« Warning: » from the game's own feed, nothing left by the agent once it strips the journal
+ * prefix): a chat or report line quoting « [AntiCheat] Bob (SteamID) » starts with [Activity] and is not an alert.
+ */
+export const ANTICHEAT_SQL =
+  "SELECT server, ts, line FROM raw_logs WHERE ts >= ? AND line LIKE '%[AntiCheat]%' AND (line LIKE 'Warning: [AntiCheat] %' OR line LIKE '[AntiCheat] %') AND line LIKE ? ORDER BY ts DESC, rowid DESC LIMIT ?";
 
 export type UnreadableLine = { server: ServerId; ts: number; line: string; reason: string };
 export type UnreadableSummary = { count: number; latest: UnreadableLine[] };

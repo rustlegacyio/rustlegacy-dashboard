@@ -7,7 +7,7 @@ import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { applyBatch } from '@/lib/ingest/apply';
 import { getFeedbackView, getReportsAgainst, parseFeedbackDetail, parseFeedbackFilter, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
-import { antiCheatLines } from '@/lib/queries/logs';
+import { ANTICHEAT_SQL, antiCheatLines } from '@/lib/queries/logs';
 import { getPlayerView } from '@/lib/screens/views';
 import { LANGS, dict } from '@/lib/i18n';
 import fr from '@/lib/i18n/fr';
@@ -160,14 +160,19 @@ describe('cheat reports and anti-cheat warnings', () => {
       { server: 1, ts: T0 + 2000, cursor: 'w2', line: `Warning: [AntiCheat] Alice (${ALICE}) flew` },
       { server: 2, ts: T0 + 3000, cursor: 'w3', line: `Warning: [AntiCheat] Bob (${BOB}) hit refused on Wolf: 90 u from its box now, ping 40 ms` },
       { server: 2, ts: T0 + 4000, cursor: 'w4', line: `Warning: world save took 3 s (${BOB})` },
+      // the agent's journal line, its « 12:00:00 Generic  » prefix stripped
+      { server: 1, ts: T0 + 500, cursor: 'w5', line: `[AntiCheat] Bob (${BOB}) flew` },
+      // a player quoting an alert in chat or whisper is not one
+      { server: 1, ts: T0 + 4500, cursor: 'w6', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 :: [AntiCheat] Bob (${BOB}) flew 40 m at once` },
+      { server: 1, ts: T0 + 4600, cursor: 'w7', line: `12:00:00 Generic  [Activity] WHISPER Alice (${ALICE}) at 1 2 3 :: [AntiCheat] Bob (${BOB}) flew` },
     ] }, T0);
-    expect(antiCheatLines(db, BOB, T0 + 5000).map((l) => l.ts)).toEqual([T0 + 3000, T0 + 1000]);
+    expect(antiCheatLines(db, BOB, T0 + 5000).map((l) => l.ts)).toEqual([T0 + 3000, T0 + 1000, T0 + 500]);
     expect(antiCheatLines(db, BOB, T0 + 31 * 86_400_000)).toEqual([]);
     const view = getPlayerView(db, BOB, T0 + 5000);
-    expect(view?.antiCheat).toHaveLength(2);
+    expect(view?.antiCheat).toHaveLength(3);
     expect(view?.reports).toEqual([]);
     // read through the partial index, not by scanning every line (the page took seconds on a full database)
-    const plan = db.prepare("EXPLAIN QUERY PLAN SELECT server, ts, line FROM raw_logs WHERE ts >= ? AND line LIKE '%[AntiCheat]%' AND line LIKE ? ORDER BY ts DESC, rowid DESC LIMIT ?").all(0, '', 1) as { detail: string }[];
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${ANTICHEAT_SQL}`).all(0, '', 1) as { detail: string }[];
     expect(plan.map((p) => p.detail).join()).toContain('idx_raw_logs_anticheat');
   });
 });
