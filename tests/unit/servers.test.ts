@@ -85,8 +85,10 @@ describe('servers registry', () => {
     expect(listServers(db)[1].archivedAt).toBe(T);
     expect(activeServerIds(db)).toEqual([1]);
     expect(allServerIds(db)).toEqual([1, 2]);
+    expect(v1ServerIds(db)).toEqual([1]); // the agent no longer feeds an archived server
     updateServer(db, 2, { archived: false }, T);
     expect(activeServerIds(db)).toEqual([1, 2]);
+    expect(v1ServerIds(db)).toEqual([1, 2]);
     expect(updateServer(db, 99, { name: 'x' }, T)).toBe(false);
   });
 

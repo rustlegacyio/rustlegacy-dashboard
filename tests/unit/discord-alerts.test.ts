@@ -85,6 +85,9 @@ describe('discord alerts', () => {
     expect((await interactions(signed({ type: 1 }))).status).toBe(200);
     const bad = generateKeyPairSync('ed25519').privateKey;
     expect((await interactions(signed({ type: 1 }, bad))).status).toBe(401);
+    // a body sent without Content-Length is bounded too
+    const big = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(20_000)); c.close(); } });
+    expect((await interactions(new Request('http://localhost/api/discord/interactions', { method: 'POST', body: big, duplex: 'half' } as RequestInit))).status).toBe(413);
 
     const link = await interactions(signed({ type: 2, data: { name: 'link', options: [{ name: 'code', value: code }] }, member: { user: { id: 'd1' } } }));
     expect(((await link.json()) as { data: { content: string } }).data.content).toContain('Linked to EU #1');

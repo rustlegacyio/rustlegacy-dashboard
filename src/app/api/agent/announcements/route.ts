@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { markDelivered, pendingAnnouncements } from '@/lib/announce';
 import { checkIngestToken } from '@/lib/auth/ingest-token';
 import { getDb } from '@/lib/db/instance';
+import { readJsonBody } from '@/lib/ingest/http';
 import { v1ServerIds } from '@/lib/servers';
 
 export const dynamic = 'force-dynamic';
@@ -21,15 +22,9 @@ const ackSchema = z.object({ ids: z.array(z.number().int().positive()).max(100) 
 /** The agent confirms the messages it wrote to the game console. */
 export async function POST(req: Request): Promise<Response> {
   if (!authorized(req)) return err(401, 'unauthorized');
-  const declared = Number(req.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > 8192) return err(413, 'payload too large');
-  let json: unknown;
-  try {
-    json = await req.json();
-  } catch {
-    return err(400, 'invalid body');
-  }
-  const parsed = ackSchema.safeParse(json);
+  const read = await readJsonBody(req, 8192);
+  if (!read.ok) return err(read.status, read.status === 413 ? 'payload too large' : 'invalid body');
+  const parsed = ackSchema.safeParse(read.json);
   if (!parsed.success) return err(400, 'invalid body');
   return Response.json({ delivered: markDelivered(getDb(), parsed.data.ids, Date.now()) });
 }

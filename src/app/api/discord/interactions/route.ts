@@ -1,4 +1,5 @@
 import { getDb } from '@/lib/db/instance';
+import { readLimited } from '@/lib/ingest/http';
 import { alertsToken, linkedText, redeemCode, sendDm, unlinkDiscord, verifyDiscord } from '@/lib/discord-alerts';
 
 export const dynamic = 'force-dynamic';
@@ -20,8 +21,10 @@ export async function POST(req: Request): Promise<Response> {
   const key = process.env.DISCORD_PUBLIC_KEY;
   const token = alertsToken();
   if (!key || !token) return Response.json({ error: 'not found' }, { status: 404 });
-  if (Number(req.headers.get('content-length')) > MAX_BYTES) return new Response('payload too large', { status: 413 });
-  const raw = await req.text();
+  const bytes = await readLimited(req, MAX_BYTES).catch(() => undefined);
+  if (bytes === undefined) return new Response('invalid body', { status: 400 });
+  if (bytes === null) return new Response('payload too large', { status: 413 });
+  const raw = new TextDecoder().decode(bytes);
   if (!verifyDiscord(key, req.headers.get('x-signature-ed25519'), req.headers.get('x-signature-timestamp'), raw)) {
     return new Response('invalid request signature', { status: 401 });
   }

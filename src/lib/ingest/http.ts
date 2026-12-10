@@ -5,7 +5,7 @@ import type { IngestBody } from './apply';
 const SNAPSHOT_TYPES = new Set(['stats', 'players', 'bots']);
 
 /** Reads the body with a running byte count; returns null (and cancels the stream) once it exceeds the limit. */
-async function readLimited(req: Request, maxBytes: number): Promise<Uint8Array | null> {
+export async function readLimited(req: Request, maxBytes: number): Promise<Uint8Array | null> {
   if (!req.body) return new Uint8Array(0);
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];

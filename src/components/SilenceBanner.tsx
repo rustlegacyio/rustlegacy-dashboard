@@ -2,7 +2,7 @@ import { Icon } from './Icon';
 import type { T } from '@/lib/i18n';
 import { isAgentSilent } from '@/lib/silence';
 
-/** Shown when neither the agent nor a game server sent anything for more than 30 s (or never). Renders nothing otherwise. */
+/** Shown when neither the agent nor a game server sent anything for more than 60 s (or never). Renders nothing otherwise. */
 export function SilenceBanner({ lastSeenMs, nowMs, t }: { lastSeenMs: number | null; nowMs: number; t: T }) {
   if (!isAgentSilent(lastSeenMs, nowMs)) return null;
   return (

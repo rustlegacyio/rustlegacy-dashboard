@@ -29,9 +29,9 @@ export function activeServerIds(db: Db): number[] {
   return (db.prepare('SELECT id FROM servers WHERE archived_at IS NULL ORDER BY id').all() as { id: number }[]).map((r) => r.id);
 }
 
-/** Servers fed by the agent (v1): the ones without a token. */
+/** Servers fed by the agent (v1): the active ones without a token (an archived one is refused, like an archived v2 token). */
 export function v1ServerIds(db: Db): number[] {
-  return (db.prepare('SELECT id FROM servers WHERE token_hash IS NULL ORDER BY id').all() as { id: number }[]).map((r) => r.id);
+  return (db.prepare('SELECT id FROM servers WHERE token_hash IS NULL AND archived_at IS NULL ORDER BY id').all() as { id: number }[]).map((r) => r.id);
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');

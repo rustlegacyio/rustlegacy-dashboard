@@ -6,9 +6,9 @@ const t = 1_700_000_000_000;
 
 describe('isAgentSilent', () => {
   it('is silent when nothing was ever received', () => expect(isAgentSilent(null, t)).toBe(true));
-  it('is not silent at 29_999 ms', () => expect(isAgentSilent(t - 29_999, t)).toBe(false));
-  it('is not silent at exactly 30_000 ms', () => expect(isAgentSilent(t - 30_000, t)).toBe(false));
-  it('is silent at 30_001 ms', () => expect(isAgentSilent(t - 30_001, t)).toBe(true));
+  it('is not silent at 59_999 ms', () => expect(isAgentSilent(t - 59_999, t)).toBe(false));
+  it('is not silent at exactly 60_000 ms', () => expect(isAgentSilent(t - 60_000, t)).toBe(false));
+  it('is silent at 60_001 ms', () => expect(isAgentSilent(t - 60_001, t)).toBe(true));
 });
 
 describe('bus', () => {
