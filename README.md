@@ -236,7 +236,8 @@ batches to `POST /api/ingest` with a machine sample every 15 s; it opens no port
   are kept). It creates the `rl-agent` user, `/opt/rl-agent/rl_agent.py`, `/etc/rl-agent.env` (0600) and
   `rl-agent.service`; it does not touch the game services. Logs: `journalctl -u rl-agent -n 20`.
 - **Announcements**: it polls `GET /api/agent/announcements` every 5 s and writes each message as
-  `server.announce "text"` into the server's console pipe `/run/rl/<n>.in`; a message not picked up within 10 min expires.
+  `server.announce "text"` into the server's console pipe `/run/rl/<n>.in`; a message or a kick not picked up within 10 min expires,
+  a ban, unban or mute within 24 h.
 - **Variables**: `DASHBOARD_URL` (https required, except localhost or `RL_AGENT_ALLOW_HTTP=1`), `INGEST_TOKEN`,
   `RL_AGENT_STATE` (default `/var/lib/rl-agent/state.json`), `RL_AGENT_BACKFILL=1` (first start without state: read back
   the last 24 h).
