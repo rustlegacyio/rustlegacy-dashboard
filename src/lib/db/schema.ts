@@ -119,7 +119,8 @@ CREATE TABLE IF NOT EXISTS announcements (
   text TEXT NOT NULL,
   delivered_at INTEGER,
   kind TEXT NOT NULL DEFAULT 'announce',
-  target TEXT
+  target TEXT,
+  actor TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_announcements_pending ON announcements (delivered_at, created_at);
 

@@ -148,6 +148,17 @@ describe('POST /api/moderation', () => {
     expect((await post({ action: 'unban', steamId: P, servers: [99] })).status).toBe(400);
     expect(pendingAnnouncements(live, Date.now()).map((a) => [a.server, a.kind, a.text])).toEqual([[game, 'mute', '60 spam'], [game, 'kick', '']]);
   });
+  it('keeps the admin Cloudflare Access names with each order', async () => {
+    const live = getDb();
+    const game = createServer(live, { name: 'NA', region: 'NA' }).id;
+    access(live, game, { admins: [], bans: [], mutes: [] });
+    const send = (headers: Record<string, string>) => moderate(new Request('http://localhost/api/moderation', {
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ action: 'unban', steamId: P, servers: [game] }),
+    }));
+    expect((await send({ 'cf-access-authenticated-user-email': 'admin@example.test' })).status).toBe(200);
+    expect((await send({})).status).toBe(200);
+    expect(recentModeration(live, P).map((o) => o.actor)).toEqual([null, 'admin@example.test']);
+  });
 });
 
 describe('PlayerModeration panel', () => {
@@ -155,7 +166,7 @@ describe('PlayerModeration panel', () => {
     const game = createServer(db, { name: 'NA', region: 'NA' }).id;
     const s = Date.now() / 1000;
     access(db, game, { admins: [], bans: [{ id: P, reason: 'esp', by: 'the server', at: s - 60, until: s + 3600 }], mutes: [] });
-    queueModeration(db, { action: 'ban', steamId: P, servers: [game], minutes: 60, reason: 'esp' }, Date.now());
+    queueModeration(db, { action: 'ban', steamId: P, servers: [game], minutes: 60, reason: 'esp', actor: 'admin@example.test' }, Date.now());
     const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(PlayerModeration, {
       steamId: P, name: 'Pat', servers: playerModeration(db, P, Date.now()), orders: recentModeration(db, P), gameBan: { until: null, reason: 'Cheating' }, nowMs: Date.now(),
     }) }));
@@ -164,5 +175,6 @@ describe('PlayerModeration panel', () => {
     expect(html).toContain('Banned from the whole game for good: Cheating.');
     expect(html).toContain('1 h · esp');
     expect(html).toContain('waiting for the server');
+    expect(html).toContain('admin@example.test');
   });
 });

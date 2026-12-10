@@ -32,6 +32,8 @@ export async function POST(req: Request): Promise<Response> {
   if (!servers.every((s) => states.has(s))) return err(400, 'unknown or archived server');
   if (servers.some((s) => states.get(s)!.blocker)) return err(409, 'server cannot run it yet');
   if (parsed.data.action === 'kick' && !servers.every((s) => states.get(s)!.online)) return err(409, 'player offline');
-  const ids = queueModeration(db, { ...parsed.data, servers }, now);
+  // the admin, as Cloudflare Access names them to the app (no Access: null); not verified here, only kept to know who did it
+  const actor = req.headers.get('cf-access-authenticated-user-email')?.trim().slice(0, 200) || null;
+  const ids = queueModeration(db, { ...parsed.data, servers, actor }, now);
   return ids ? Response.json({ ok: true, ids }) : err(400, 'duration and reason required');
 }

@@ -201,6 +201,7 @@ export function PlayerModeration({ steamId, name, servers, orders, gameBan, nowM
                 <span className="num text-xs text-muted">#{o.server}</span>
                 <span className="font-bold">{m.actions[o.kind]}</span>
                 {o.text ? <span className="break-words">{orderText(o)}</span> : null}
+                {o.actor ? <span className="break-all text-xs text-muted">{o.actor}</span> : null}
                 <span className="text-muted">
                   {o.deliveredAt ? m.delivered(t.shortDateTime(o.deliveredAt)) : nowMs - o.createdAt > orderTtlMs(o.kind) ? m.expired : m.pending}
                 </span>

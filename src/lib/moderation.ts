@@ -8,8 +8,13 @@ import { listServers, v1ServerIds } from './servers';
 /** First agent that writes the moderation commands into the console (older ones drop them). */
 export const AGENT_MODERATION_VERSION = '1.4.0';
 
-/** A moderation command sent from the dashboard; `deliveredAt` null while the server has not picked it up. */
-export type ModerationOrder = { id: number; server: number; kind: ModerationAction; text: string; createdAt: number; deliveredAt: number | null };
+/**
+ * A moderation command sent from the dashboard; `deliveredAt` null while the server has not picked it up. `actor`: the admin
+ * who sent it, as Cloudflare Access named them (null before it was kept, or without Access).
+ */
+export type ModerationOrder = {
+  id: number; server: number; kind: ModerationAction; text: string; createdAt: number; deliveredAt: number | null; actor: string | null;
+};
 
 /**
  * Where a player stands on one server, as the server itself last reported it ([Access]), never as the dashboard asked.
@@ -67,17 +72,17 @@ const KINDS = MODERATION_ACTIONS.map(() => '?').join(', ');
 /** The latest commands sent about this player, newest first. */
 export function recentModeration(db: Db, steamId: string, limit = 10): ModerationOrder[] {
   return db
-    .prepare(`SELECT id, server, kind, text, created_at AS createdAt, delivered_at AS deliveredAt FROM announcements
+    .prepare(`SELECT id, server, kind, text, created_at AS createdAt, delivered_at AS deliveredAt, actor FROM announcements
       WHERE target = ? AND kind IN (${KINDS}) ORDER BY id DESC LIMIT ?`)
     .all(steamId, ...MODERATION_ACTIONS, limit) as ModerationOrder[];
 }
 
 /** Queues one command per server (picked up like the messages: game reply or agent poll). null when the game would refuse it. */
 export function queueModeration(
-  db: Db, o: { action: ModerationAction; steamId: string; servers: number[]; minutes?: number; reason?: string }, nowMs: number,
+  db: Db, o: { action: ModerationAction; steamId: string; servers: number[]; minutes?: number; reason?: string; actor?: string | null }, nowMs: number,
 ): number[] | null {
   const text = moderationText(o.action, o.minutes, o.reason);
   if (text === null) return null;
-  const ins = db.prepare('INSERT INTO announcements (server, created_at, text, kind, target) VALUES (?, ?, ?, ?, ?)');
-  return db.transaction(() => o.servers.map((s) => Number(ins.run(s, nowMs, text, o.action, o.steamId).lastInsertRowid)))();
+  const ins = db.prepare('INSERT INTO announcements (server, created_at, text, kind, target, actor) VALUES (?, ?, ?, ?, ?, ?)');
+  return db.transaction(() => o.servers.map((s) => Number(ins.run(s, nowMs, text, o.action, o.steamId, o.actor ?? null).lastInsertRowid)))();
 }

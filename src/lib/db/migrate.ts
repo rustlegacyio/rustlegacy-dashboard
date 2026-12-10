@@ -13,6 +13,8 @@ export function migrate(db: Database): void {
   const ann = db.prepare("SELECT name FROM pragma_table_info('announcements')").all() as { name: string }[];
   if (!ann.some((c) => c.name === 'kind')) db.exec("ALTER TABLE announcements ADD COLUMN kind TEXT NOT NULL DEFAULT 'announce'");
   if (!ann.some((c) => c.name === 'target')) db.exec('ALTER TABLE announcements ADD COLUMN target TEXT');
+  // Created before the admin of each moderation order was kept.
+  if (!ann.some((c) => c.name === 'actor')) db.exec('ALTER TABLE announcements ADD COLUMN actor TEXT');
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_raw_logs_unreadable ON raw_logs (ts) WHERE unreadable_reason IS NOT NULL',
   );
