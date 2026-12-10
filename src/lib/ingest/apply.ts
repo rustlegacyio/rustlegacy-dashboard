@@ -141,8 +141,14 @@ export function applyBatch(
         continue;
       }
 
-      // A [Structures] report is already kept whole by structure_snapshots: raw_logs only gets a stub (the report can be 100 KB).
-      const stored = p.type === 'structures' ? `[Structures] ${p.data.length} bases, ${l.line.length} chars` : l.line;
+      // A report already kept whole by its snapshot table only leaves a stub in raw_logs ([Structures] can be 100 KB; the others
+      // come every 30 s from each server). The stub also deduplicates: a re-sent line gives the same one.
+      const stored =
+        p.type === 'structures' ? `[Structures] ${p.data.length} bases, ${l.line.length} chars`
+        : p.type === 'players' ? `[Players] ${p.data.length} players, ${l.line.length} chars`
+        : p.type === 'bots' ? `[Bots] ${p.data.length} bots, ${l.line.length} chars`
+        : p.type === 'stats' ? `[Stats] ${l.line.length} chars`
+        : l.line;
       const reason = p.type === 'unreadable' ? p.reason : null;
       if (insRawOnce.run(l.server, l.ts, stored, reason, l.server, l.ts, stored).changes === 0) {
         ignored++;

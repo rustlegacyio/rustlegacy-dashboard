@@ -162,6 +162,19 @@ describe('applyBatch', () => {
     expect(count(db, 'bot_snapshots')).toBe(1);
   });
 
+  it('keeps only a stub of each snapshot line in raw_logs, and still ignores a redelivery', () => {
+    const lines = [
+      { server: 2, cursor: 's', ts: T0, line: '[Stats] {"fps":60}' },
+      { server: 2, cursor: 'p', ts: T0, line: `[Players] [{"id":"${A}","ping":40}]` },
+      { server: 2, cursor: 'b', ts: T0, line: '12:00:00 Generic  [Bots] [{"id":"2"},{"id":"3"}]' },
+    ];
+    expect(applyBatch(db, body(lines), T0)).toEqual({ accepted: 3, ignored: 0 });
+    const raw = (db.prepare('SELECT line FROM raw_logs ORDER BY rowid').all() as { line: string }[]).map((r) => r.line);
+    expect(raw).toEqual(['[Stats] 18 chars', `[Players] 1 players, ${lines[1].line.length} chars`, `[Bots] 2 bots, ${lines[2].line.length} chars`]);
+    expect(applyBatch(db, body(lines), T0)).toEqual({ accepted: 0, ignored: 3 });
+    expect(count(db, 'players_snapshots')).toBe(1);
+  });
+
   it('keeps each player ping average, min and max over the [Players] snapshots', () => {
     applyBatch(db, body([
       act(1, 'JOIN', A, T0),
