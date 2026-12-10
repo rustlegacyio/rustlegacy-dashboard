@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ANNOUNCE_TTL_MS } from '@/lib/announce-shared';
+import { orderTtlMs } from '@/lib/announce-shared';
 import type { GameBan } from '@/lib/game-bans';
 import type { ModerationOrder, ServerModeration } from '@/lib/moderation';
 import { DURATIONS, MODERATION_ACTIONS, type ModerationAction, REASON_MAX, TIMED_ACTIONS } from '@/lib/moderation-shared';
@@ -202,7 +202,7 @@ export function PlayerModeration({ steamId, name, servers, orders, gameBan, nowM
                 <span className="font-bold">{m.actions[o.kind]}</span>
                 {o.text ? <span className="break-words">{orderText(o)}</span> : null}
                 <span className="text-muted">
-                  {o.deliveredAt ? m.delivered(t.shortDateTime(o.deliveredAt)) : nowMs - o.createdAt > ANNOUNCE_TTL_MS ? m.expired : m.pending}
+                  {o.deliveredAt ? m.delivered(t.shortDateTime(o.deliveredAt)) : nowMs - o.createdAt > orderTtlMs(o.kind) ? m.expired : m.pending}
                 </span>
               </li>
             ))}

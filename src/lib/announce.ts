@@ -1,6 +1,6 @@
 import type { Database } from 'better-sqlite3';
 import type { ServerId } from '@/lib/parse/types';
-import { ANNOUNCE_MAX_CHARS, ANNOUNCE_TTL_MS } from './announce-shared';
+import { ANNOUNCE_MAX_CHARS, ANNOUNCE_TTL_MS, LONG_TTL_KINDS, MODERATION_TTL_MS } from './announce-shared';
 import type { T } from './i18n';
 import type { ModerationAction } from './moderation-shared';
 import type { EventRow } from './queries/activity';
@@ -30,13 +30,18 @@ export function createAnnouncements(
   return db.transaction(() => servers.map((s) => Number(ins.run(s, nowMs, text, kind, to).lastInsertRowid)))();
 }
 
-/** Messages waiting for delivery, oldest first; expired ones are never returned. `servers`: only those servers (none for []). */
+/**
+ * Messages waiting for delivery, oldest first; expired ones are never returned (orderTtlMs: a day for a ban or mute, 10 min
+ * otherwise). `servers`: only those servers (none for []).
+ */
 export function pendingAnnouncements(db: Database, nowMs: number, servers?: number[]): Announcement[] {
   if (servers && servers.length === 0) return [];
   const only = servers ? ` AND server IN (${servers.map(() => '?').join(', ')})` : '';
+  const long = LONG_TTL_KINDS.map(() => '?').join(', ');
   return db
-    .prepare(`SELECT id, server, text, kind, target AS "to" FROM announcements WHERE delivered_at IS NULL AND created_at >= ?${only} ORDER BY id LIMIT 20`)
-    .all(nowMs - ANNOUNCE_TTL_MS, ...(servers ?? [])) as Announcement[];
+    .prepare(`SELECT id, server, text, kind, target AS "to" FROM announcements WHERE delivered_at IS NULL AND created_at >= ?
+      AND (created_at >= ? OR kind IN (${long}))${only} ORDER BY id LIMIT 20`)
+    .all(nowMs - MODERATION_TTL_MS, nowMs - ANNOUNCE_TTL_MS, ...LONG_TTL_KINDS, ...(servers ?? [])) as Announcement[];
 }
 
 /** `server`: only that server's messages are acknowledged (a game server cannot ack another one's). */

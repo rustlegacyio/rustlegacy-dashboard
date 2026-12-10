@@ -104,6 +104,14 @@ describe('player moderation state', () => {
     expect(recentModeration(db, Q)).toEqual([]);
     expect(announcementEvents(db, [1, 2], 10, 3000, en)).toEqual([]);
   });
+  it('a ban waits a day for a stopped server; a kick and a message only 10 minutes', () => {
+    const T = 1_000_000_000;
+    queueModeration(db, { action: 'ban', steamId: P, servers: [1], minutes: 60, reason: 'cheat' }, T);
+    queueModeration(db, { action: 'kick', steamId: P, servers: [1], reason: 'afk' }, T);
+    db.prepare("INSERT INTO announcements (server, created_at, text) VALUES (1, ?, 'restart soon')").run(T);
+    expect(pendingAnnouncements(db, T + 11 * 60_000).map((a) => a.kind)).toEqual(['ban']);
+    expect(pendingAnnouncements(db, T + 25 * 3_600_000)).toEqual([]);
+  });
 });
 
 describe('whole-game bans', () => {
