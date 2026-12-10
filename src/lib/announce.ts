@@ -15,9 +15,12 @@ export type AnnounceKind = 'announce' | 'say' | 'whisper';
 export type Announcement = { id: number; server: ServerId; text: string; kind: AnnounceKind | ModerationAction; to: string | null };
 export type RecentAnnouncement = Announcement & { createdAt: number; deliveredAt: number | null };
 
-/** Single line, no control characters, no double quote (the game console parses the message as one quoted argument). */
+/**
+ * Single line, no control characters, no double quote (the game console parses the message as one quoted argument), no « ; »
+ * (it may end a console command even between quotes; the agent writes the message as a console line).
+ */
 export function cleanAnnouncement(raw: string): string {
-  return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/["\\]/g, "'").replace(/\s+/g, ' ').trim().slice(0, ANNOUNCE_MAX_CHARS);
+  return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/["\\]/g, "'").replace(/;/g, ',').replace(/\s+/g, ' ').trim().slice(0, ANNOUNCE_MAX_CHARS);
 }
 
 /** Queues the message for each target server; returns the ids. Empty text queues nothing. */

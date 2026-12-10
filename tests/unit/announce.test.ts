@@ -30,6 +30,7 @@ describe('cleanAnnouncement', () => {
     expect(cleanAnnouncement('  Restart\n dans "5" min\u0007 ')).toBe("Restart dans '5' min");
     expect(cleanAnnouncement('x'.repeat(500))).toHaveLength(ANNOUNCE_MAX_CHARS);
     expect(cleanAnnouncement(' \n\t ')).toBe('');
+    expect(cleanAnnouncement('x"; rl_wipe_now full')).toBe("x', rl_wipe_now full");
   });
 });
 
