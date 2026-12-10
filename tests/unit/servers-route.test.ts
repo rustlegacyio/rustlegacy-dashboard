@@ -57,3 +57,35 @@ describe('POST /api/servers', () => {
     expect((await post('{}', { 'content-type': 'text/plain' })).status).toBe(415);
   });
 });
+
+// The 5 admin routes (announce, chat, feedback/read, moderation, servers) read their body through readAdminJson.
+describe('admin routes refuse requests sent by another site', () => {
+  const json = { 'content-type': 'application/json' };
+  const create = (headers: Record<string, string>) => post({ action: 'create', name: 'S', region: null }, { ...json, ...headers });
+
+  it('accepts the dashboard page itself, and a request with no browser header', async () => {
+    expect((await create({ 'sec-fetch-site': 'same-origin', origin: 'http://localhost' })).status).toBe(200);
+    expect((await create({ 'sec-fetch-site': 'same-origin', origin: 'https://dash.example.test', host: 'dash.example.test' })).status).toBe(200);
+    expect((await create({ origin: 'https://dash.example.test', host: 'dash.example.test' })).status).toBe(200);
+    expect((await create({})).status).toBe(200);
+  });
+
+  it('refuses a cross-site browser request (403) and changes nothing', async () => {
+    const before = listServers(getDb()).length;
+    expect((await create({ 'sec-fetch-site': 'cross-site', origin: 'https://evil.example.test' })).status).toBe(403);
+    expect((await create({ 'sec-fetch-site': 'same-site', origin: 'https://other.example.test' })).status).toBe(403);
+    // an old browser without Sec-Fetch-Site: its Origin names another host
+    expect((await create({ origin: 'https://evil.example.test', host: 'dash.example.test' })).status).toBe(403);
+    expect((await create({ origin: 'null' })).status).toBe(403);
+    expect(listServers(getDb())).toHaveLength(before);
+  });
+
+  it('wants the exact JSON type, and bounds a body sent without Content-Length', async () => {
+    expect((await post({ action: 'create', name: 'S', region: null }, { 'content-type': 'text/plain;application/json' })).status).toBe(415);
+    expect((await post({ action: 'create', name: 'S', region: null }, { 'content-type': 'application/json; charset=utf-8' })).status).toBe(200);
+    const big = new TextEncoder().encode(JSON.stringify({ action: 'create', name: 'x'.repeat(20_000), region: null }));
+    const body = new ReadableStream({ start(c) { c.enqueue(big); c.close(); } });
+    const res = await POST(new Request('http://localhost/api/servers', { method: 'POST', headers: json, body, duplex: 'half' } as RequestInit));
+    expect(res.status).toBe(413);
+  });
+});

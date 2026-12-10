@@ -41,6 +41,34 @@ export async function readJsonBody(req: Request, maxBytes: number): Promise<{ ok
   }
 }
 
+/**
+ * JSON body of an admin route (the dashboard's own pages, behind Cloudflare Access), or the error response to send.
+ * A browser request sent by another site is refused (403): Sec-Fetch-Site, or Origin when an old browser sends no
+ * Sec-Fetch-Site. A request with neither header (curl, tests) is not a cross-site browser request and goes on.
+ * The exact JSON media type is required: « text/plain;application/json » is a simple type, sent cross-site without a preflight.
+ */
+export async function readAdminJson(req: Request, maxBytes: number): Promise<{ ok: true; json: unknown } | { ok: false; res: Response }> {
+  const fail = (status: number, error: string) => ({ ok: false as const, res: Response.json({ error }, { status }) });
+  const site = req.headers.get('sec-fetch-site');
+  const origin = req.headers.get('origin');
+  if (site !== null ? site !== 'same-origin' && site !== 'none' : origin !== null && !sameHost(origin, req)) {
+    return fail(403, 'cross-site request');
+  }
+  if ((req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() !== 'application/json') return fail(415, 'json expected');
+  const read = await readJsonBody(req, maxBytes);
+  if (!read.ok) return fail(read.status, read.status === 413 ? 'payload too large' : 'invalid body');
+  return read;
+}
+
+function sameHost(origin: string, req: Request): boolean {
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? new URL(req.url).host;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false; // « null » (sandboxed frame, file://) or garbage
+  }
+}
+
 /** Tells the open pages (SSE) what a batch brought: activity pings, and fresh snapshots. */
 export function publishBatch(body: IngestBody, result: { accepted: number; ignored: number }): void {
   // shortcut: lists every activity line of the batch, re-sent duplicates included; fine for the header pings, not for counting.

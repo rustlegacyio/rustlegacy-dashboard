@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readAdminJson } from '@/lib/ingest/http';
 import { ANNOUNCE_MAX_CHARS, cleanAnnouncement, createAnnouncements } from '@/lib/announce';
 import { getDb } from '@/lib/db/instance';
 import { activeServerIds } from '@/lib/servers';
@@ -13,16 +14,9 @@ const err = (status: number, error: string) => Response.json({ error }, { status
 
 /** Protected by Cloudflare Access in front of the site. Queues a message that the VPS agent delivers to the game server(s). */
 export async function POST(req: Request): Promise<Response> {
-  if (!(req.headers.get('content-type') ?? '').includes('application/json')) return err(415, 'json expected');
-  const declared = Number(req.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > 8192) return err(413, 'payload too large');
-  let json: unknown;
-  try {
-    json = await req.json();
-  } catch {
-    return err(400, 'invalid body');
-  }
-  const parsed = schema.safeParse(json);
+  const read = await readAdminJson(req, 8192);
+  if (!read.ok) return read.res;
+  const parsed = schema.safeParse(read.json);
   if (!parsed.success) return err(400, 'invalid body');
   const text = cleanAnnouncement(parsed.data.text);
   if (!text) return err(400, 'empty message');
