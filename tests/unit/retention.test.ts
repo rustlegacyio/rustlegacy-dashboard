@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb, type Db } from '@/lib/db/client';
-import { runRetention } from '@/lib/retention';
+import { runRetention, WEB_REPORT_DAYS } from '@/lib/retention';
+import { setFeedbackRead } from '@/lib/feedback';
+import { storeWebReport } from '@/lib/report-alerts';
 import { backupTo, latestBackupMs } from '@/lib/backup';
 import { msUntilNextRun } from '@/lib/schedule';
 import { startMaintenance, retentionSkipReason } from '@/lib/maintenance';
@@ -100,9 +102,28 @@ describe('runRetention: plain tables', () => {
     expect(after.agent_state).toEqual(before.a);
   });
 
+  it('website reports go after 12 months with their read mark; in-game reports and the rest of events stay', () => {
+    const db = openDb(':memory:');
+    const limit = NOW - WEB_REPORT_DAYS * DAY;
+    const report = { category: 'cheat', who: 'Bob', steamId: '76561198000000002', text: 'speed hack', discord: 'bob#1' } as const;
+    const old = storeWebReport(db, report, limit - 1).id;
+    const kept = storeWebReport(db, report, limit).id;
+    setFeedbackRead(db, old, true, NOW);
+    setFeedbackRead(db, kept, true, NOW);
+    const ins = db.prepare('INSERT INTO events (server, ts, kind, actor_id, detail, cursor) VALUES (1, ?, ?, ?, ?, ?)');
+    ins.run(limit - DAY, 'FEEDBACK', report.steamId, 'type=cheat v=2.0.0 :: in game', 'game-report');
+    ins.run(limit - DAY, 'ADMIN', null, 'ban', 'game-admin');
+    db.prepare("INSERT INTO announcements (server, created_at, text, kind, target) VALUES (1, ?, 'ban', 'ban', ?)").run(limit - DAY, report.steamId);
+    expect(runRetention(db, NOW).deleted.web_reports).toBe(1);
+    expect((db.prepare('SELECT id FROM events WHERE server = 0').all() as { id: number }[]).map((r) => r.id)).toEqual([kept]);
+    expect((db.prepare('SELECT event_id AS id FROM feedback_reads').all() as { id: number }[]).map((r) => r.id)).toEqual([kept]);
+    expect((db.prepare('SELECT cursor FROM events WHERE server = 1 ORDER BY id').all() as { cursor: string }[]).map((r) => r.cursor)).toEqual(['game-report', 'game-admin']);
+    expect(count(db, 'announcements')).toBe(1);
+  });
+
   it('returns a count for every managed table (0 when nothing to do)', () => {
     const r = runRetention(openDb(':memory:'), NOW);
-    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0 });
+    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, web_reports: 0 });
   });
 });
 

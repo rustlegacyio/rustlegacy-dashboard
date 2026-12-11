@@ -1,4 +1,5 @@
 import type { Db } from './db/client';
+import { WEB_SERVER } from './report-alerts';
 
 const DAY = 86_400_000;
 const BUCKET = 300_000; // 5 minutes
@@ -10,6 +11,8 @@ export const SNAPSHOT_DAYS = 30;
 /** The Community page reads 7 days of telemetry samples. */
 export const COMMUNITY_SAMPLE_DAYS = 7;
 export const SBOX_SAMPLE_DAYS = 400;
+/** Reports sent from the website's form: 12 months. Those sent in game are kept. */
+export const WEB_REPORT_DAYS = 365;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -120,7 +123,7 @@ ${b}`;
 }
 
 /**
- * Nightly cleanup. events/players/sessions/agent_state are never touched. A row is deleted when
+ * Nightly cleanup. players/sessions/agent_state are never touched, nor events except the website's reports. A row is deleted when
  * strictly older than its cutoff (ts < now - N days; a row exactly N days old stays).
  * Each table is handled in its own transaction; the work is bounded because a nightly run only
  * sees about one day of new data, and a first run over a backlog goes one day of machine samples
@@ -138,5 +141,12 @@ export function runRetention(db: Db, nowMs: number): { deleted: Record<string, n
   deleted.sbox_samples = byAge('sbox_samples', SBOX_SAMPLE_DAYS);
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
   deleted.community_samples = byAge('community_samples', COMMUNITY_SAMPLE_DAYS);
+  deleted.web_reports = db.transaction(() => {
+    // `events` also holds the game's whole history: only rows under the website's server id are reports from its form
+    const old = `FROM events WHERE server = ${WEB_SERVER} AND kind = 'FEEDBACK' AND ts < ?`;
+    const before = nowMs - WEB_REPORT_DAYS * DAY;
+    db.prepare(`DELETE FROM feedback_reads WHERE event_id IN (SELECT id ${old})`).run(before);
+    return db.prepare(`DELETE ${old}`).run(before).changes;
+  })();
   return { deleted };
 }
