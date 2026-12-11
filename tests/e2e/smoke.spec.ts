@@ -150,12 +150,18 @@ test.describe('écrans', () => {
             ts: now,
             line: `12:00:00 Generic  [Activity] JOIN ${name} (${id}) at 100 200 30`,
           },
+          // A [Players] snapshot younger than 90 s wins over the sessions: run just after a 5-minute mark, the demo's own
+          // last one would hide the new arrival.
+          {
+            server: 1,
+            cursor: `e2e-players-${now}`,
+            ts: now,
+            line: `12:00:00 Generic  [Players] ${JSON.stringify([{ steam_id: id, name }])}`,
+          },
         ],
       },
     });
     expect(res.status()).toBe(200);
-    // Filtered on one server, the list shows up to 20 players, longest session first: the demo
-    // data holds fewer than that, so the new arrival is listed.
     await page.goto('/?server=1');
     const online = page.getByRole('region', { name: 'Joueurs en ligne par serveur' });
     await expect(online.getByText(name)).toBeVisible();
