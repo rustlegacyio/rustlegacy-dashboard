@@ -8,7 +8,7 @@ import { setFeedbackRead } from '@/lib/feedback';
 import { storeWebReport } from '@/lib/report-alerts';
 import { backupTo, latestBackupMs } from '@/lib/backup';
 import { msUntilNextRun } from '@/lib/schedule';
-import { startMaintenance, retentionSkipReason } from '@/lib/maintenance';
+import { nightlyRetention, startMaintenance, retentionSkipReason } from '@/lib/maintenance';
 import { getMachineSeries } from '@/lib/queries/machine';
 
 const MIN = 60_000;
@@ -123,7 +123,7 @@ describe('runRetention: plain tables', () => {
 
   it('returns a count for every managed table (0 when nothing to do)', () => {
     const r = runRetention(openDb(':memory:'), NOW);
-    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, usage_events: 0, web_reports: 0 });
+    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, community_servers: 0, usage_events: 0, web_reports: 0 });
   });
 });
 
@@ -529,6 +529,27 @@ describe('clock guards (fix round 1)', () => {
     expect(retentionSkipReason(db, NOW - 1000 + DAY + 1)).toMatch(/horloge suspecte/);
     expect(retentionSkipReason(db, Date.UTC(2023, 11, 31))).toMatch(/horloge suspecte/);
     expect(retentionSkipReason(openDb(':memory:'), Date.UTC(2023, 11, 31))).toMatch(/horloge suspecte/);
+  });
+
+  it('silent servers: the durations promised to players are kept, the technical tables wait', () => {
+    const db = openDb(':memory:');
+    const tables = { raw_logs: 14, players_snapshots: 30, usage_events: 90, community_samples: 7, community_servers: 7, stats_snapshots: 30 };
+    const count = (t: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
+    for (const [t, days] of Object.entries(tables)) {
+      // one row past its limit and one a day short of it; NOT NULL columns get a placeholder
+      const cols = (db.prepare(`SELECT name, type, "notnull" AS nn, pk FROM pragma_table_info('${t}')`).all() as { name: string; type: string; nn: number; pk: number }[])
+        .filter((c) => c.nn || (c.pk && c.type === 'TEXT') || c.name === 'ts');
+      [days + 1, days - 1].forEach((age, i) => {
+        const at = (c: { name: string; type: string }) =>
+          ['ts', 'last_seen', 'first_seen'].includes(c.name) ? NOW - age * DAY : c.type === 'INTEGER' ? i : `x${i}`;
+        db.prepare(`INSERT INTO ${t} (${cols.map((c) => c.name)}) VALUES (${cols.map(() => '?')})`).run(...cols.map(at));
+      });
+    }
+    const r = nightlyRetention(db, NOW); // the newest raw log is 13 days old
+    expect(r.skip).toMatch(/horloge suspecte/);
+    for (const t of Object.keys(tables)) expect([t, count(t)]).toEqual([t, t === 'stats_snapshots' ? 2 : 1]);
+    addTs(db, 'raw_logs', NOW); // the servers talk again: everything is cleaned
+    expect(nightlyRetention(db, NOW)).toMatchObject({ skip: null, deleted: { stats_snapshots: 1 } });
   });
 
   it('considers the newest ts across raw_logs, machine_samples and events', () => {

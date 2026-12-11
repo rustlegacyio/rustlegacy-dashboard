@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
+import { runRetention } from '@/lib/retention';
 import { listCommunity, MAX_ACTIVE_LOBBIES, MAX_ACTIVE_SERVERS, ONLINE_MS, recordTelemetry, type TelemetryBody } from '@/lib/telemetry';
 import { POST } from '@/app/api/telemetry/route';
 
@@ -127,10 +128,11 @@ describe('recordTelemetry / listCommunity', () => {
     expect(listCommunity(db, T)[0].official).toBeNull();
   });
 
-  it('forgets installs silent for 7 days', () => {
+  it('forgets installs silent for 7 days, without waiting for a new one', () => {
     const db = openDb(':memory:');
     recordTelemetry(db, ping({ install_id: 'b'.repeat(32) }), T);
-    recordTelemetry(db, ping({ install_id: 'c'.repeat(32) }), T + 8 * 86_400_000);
+    recordTelemetry(db, ping({ install_id: 'c'.repeat(32) }), T + 2 * 86_400_000);
+    runRetention(db, T + 8 * 86_400_000);
     const rows = db.prepare('SELECT install_id FROM community_servers').all() as { install_id: string }[];
     expect(rows.map((r) => r.install_id)).toEqual(['c'.repeat(32)]);
   });

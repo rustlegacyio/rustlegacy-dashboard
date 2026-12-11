@@ -8,7 +8,7 @@ export const MACHINE_DETAIL_DAYS = 7;
 export const MACHINE_AVG_DAYS = 365;
 export const BOT_SNAPSHOT_DAYS = 7;
 export const SNAPSHOT_DAYS = 30;
-/** The Community page reads 7 days of telemetry samples. */
+/** The Community page reads 7 days of telemetry samples; a server silent for as long is forgotten. */
 export const COMMUNITY_SAMPLE_DAYS = 7;
 export const SBOX_SAMPLE_DAYS = 400;
 /** Anonymous usage events; the same number is on the website's privacy page. */
@@ -131,18 +131,18 @@ ${b}`;
  * sees about one day of new data, and a first run over a backlog goes one day of machine samples
  * at a time. `deleted.machine_samples` counts rows removed by age plus rows removed by
  * downsampling (raw rows replaced minus averaged rows written).
+ *
+ * The website's privacy page gives players these durations: raw logs, positions, community servers, usage, web reports.
+ * They are deleted every night. `promisedOnly` leaves the rest alone (see retentionSkipReason).
  */
-export function runRetention(db: Db, nowMs: number): { deleted: Record<string, number> } {
+export function runRetention(db: Db, nowMs: number, promisedOnly = false): { deleted: Record<string, number> } {
   const deleted: Record<string, number> = {};
-  const byAge = (table: string, days: number) =>
-    db.transaction(() => db.prepare(`DELETE FROM ${table} WHERE ts < ?`).run(nowMs - days * DAY).changes)();
+  const byAge = (table: string, days: number, column = 'ts') =>
+    db.transaction(() => db.prepare(`DELETE FROM ${table} WHERE ${column} < ?`).run(nowMs - days * DAY).changes)();
   deleted.raw_logs = byAge('raw_logs', RAW_LOGS_DAYS);
-  deleted.machine_samples = byAge('machine_samples', MACHINE_AVG_DAYS) + downsampleMachine(db, nowMs);
-  deleted.bot_snapshots = byAge('bot_snapshots', BOT_SNAPSHOT_DAYS);
-  deleted.stats_snapshots = byAge('stats_snapshots', SNAPSHOT_DAYS);
-  deleted.sbox_samples = byAge('sbox_samples', SBOX_SAMPLE_DAYS);
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
   deleted.community_samples = byAge('community_samples', COMMUNITY_SAMPLE_DAYS);
+  deleted.community_servers = byAge('community_servers', COMMUNITY_SAMPLE_DAYS, 'last_seen');
   deleted.usage_events = byAge('usage_events', USAGE_DAYS);
   deleted.web_reports = db.transaction(() => {
     // `events` also holds the game's whole history: only rows under the website's server id are reports from its form
@@ -151,5 +151,10 @@ export function runRetention(db: Db, nowMs: number): { deleted: Record<string, n
     db.prepare(`DELETE FROM feedback_reads WHERE event_id IN (SELECT id ${old})`).run(before);
     return db.prepare(`DELETE ${old}`).run(before).changes;
   })();
+  if (promisedOnly) return { deleted };
+  deleted.machine_samples = byAge('machine_samples', MACHINE_AVG_DAYS) + downsampleMachine(db, nowMs);
+  deleted.bot_snapshots = byAge('bot_snapshots', BOT_SNAPSHOT_DAYS);
+  deleted.stats_snapshots = byAge('stats_snapshots', SNAPSHOT_DAYS);
+  deleted.sbox_samples = byAge('sbox_samples', SBOX_SAMPLE_DAYS);
   return { deleted };
 }

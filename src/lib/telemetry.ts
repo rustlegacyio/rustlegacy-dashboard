@@ -34,13 +34,12 @@ export const ONLINE_MS = 720_000;
 export const MAX_ACTIVE_SERVERS = 500;
 /** Same for lobbies, counted apart so a wave of lobbies never keeps a dedicated server out. */
 export const MAX_ACTIVE_LOBBIES = 2000;
-const FORGET_AFTER_MS = 7 * 86_400_000;
 /** The game pings every 5 min: a faster sender (forged, no token) still adds at most one history row per install per 4 min. */
 const SAMPLE_GAP_MS = 240_000;
 
 /** Upserts one telemetry ping and keeps it as a sample (at most one per SAMPLE_GAP_MS); a second ping of the same install
  * within a minute is refused (nothing written), and so is a new install, or one changing kind, while that kind's cap is reached.
- * Installs silent for 7 days are forgotten. */
+ * Installs silent for 7 days are forgotten by the nightly cleanup (retention.ts). */
 export function recordTelemetry(db: Db, t: TelemetryBody, nowMs: number): 'ok' | 'rate-limited' {
   // A lobby's host is one of its players: 0 means a game client that is not hosting (menu, loading, just left a server),
   // which game versions up to 2.9 still report as a lobby named after the last server joined. Dropped, answered ok.
@@ -52,7 +51,6 @@ export function recordTelemetry(db: Db, t: TelemetryBody, nowMs: number): 'ok' |
   const lobby = kind === 'lobby';
   // a known install switching between lobby and dedicated is counted against its new kind's cap, like a new one
   if (!prev || (prev.kind === 'lobby') !== lobby) {
-    if (!prev) db.prepare('DELETE FROM community_servers WHERE last_seen < ?').run(nowMs - FORGET_AFTER_MS);
     const active = db.prepare(
       `SELECT COUNT(*) AS n FROM community_servers WHERE last_seen >= ? AND ${lobby ? "kind = 'lobby'" : "(kind IS NULL OR kind <> 'lobby')"}`,
     ).get(nowMs - LIST_WINDOW_MS) as { n: number };

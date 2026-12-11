@@ -19,13 +19,12 @@ const FLAG = '__rlMaintenanceStarted';
 const MIN_SANE_CLOCK = Date.UTC(2024, 0, 1);
 
 /**
- * Why retention must not run now, or null. This job is the only deleter: with a wrong clock it
- * would erase good data. Healthy systems always hold data close to "now" (the agent keeps
+ * Why the full retention must not run now, or null. With a wrong clock it would erase good data. Healthy systems always hold data close to "now" (the agent keeps
  * writing), so a clock more than 1 day ahead of the newest ts in raw_logs/machine_samples/events,
  * or earlier than 2024-01-01, is suspect. All tables empty: nothing to protect, not skipped.
  */
 export function retentionSkipReason(db: Db, nowMs: number): string | null {
-  const bad = 'horloge suspecte, rétention ignorée';
+  const bad = 'horloge suspecte ou serveurs muets : seuls les effacements promis aux joueurs sont faits';
   if (nowMs < MIN_SANE_CLOCK) return bad;
   let newest: number | null = null;
   for (const t of ['raw_logs', 'machine_samples', 'events']) {
@@ -33,6 +32,15 @@ export function retentionSkipReason(db: Db, nowMs: number): string | null {
     if (m !== null && (newest === null || m > newest)) newest = m;
   }
   return newest !== null && nowMs - newest > 86_400_000 ? bad : null;
+}
+
+/**
+ * The night's deletions. Silent servers look like a wrong clock, so the durations promised to players are kept in both cases:
+ * a clock a few days ahead only deletes early what was about to go, and the nightly copies still hold it for a week.
+ */
+export function nightlyRetention(db: Db, nowMs: number): { skip: string | null; deleted: Record<string, number> } {
+  const skip = retentionSkipReason(db, nowMs);
+  return { skip, ...runRetention(db, nowMs, skip !== null) };
 }
 
 export type MaintenanceOpts = {
@@ -164,11 +172,10 @@ export function startNightlyMaintenance(): boolean {
     error: (...a) => console.error(...a),
     state: globalThis as unknown as Record<string, unknown>,
     run: async () => {
-      const now = Date.now();
       try {
-        const skip = retentionSkipReason(getDb(), now);
+        const { skip, deleted } = nightlyRetention(getDb(), Date.now());
         if (skip) console.error(skip);
-        else console.log('rétention :', JSON.stringify(runRetention(getDb(), now).deleted));
+        console.log('rétention :', JSON.stringify(deleted));
       } catch (e) {
         console.error('rétention : échec', e); // the backup must still happen
       }
