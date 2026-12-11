@@ -1,19 +1,17 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { describeEvent } from '@/lib/activity-text';
 import type { T } from '@/lib/i18n';
 import { ACTIVITY_GROUPS, ACTIVITY_KINDS, type ActivityParams, activityHref, type Period, PERIODS } from '@/lib/screens/activity-params';
+import { FilterTags, ResetButton, SearchField, segLabel, TYPING_MS, useDeferredNav } from './FilterBar';
 import { Icon } from './Icon';
 import { KindChip } from './KindChip';
 import { useT } from './LangProvider';
-import { segClass, segGroup } from './tab-class';
+import { segGroup } from './tab-class';
 import { scopeEntries } from '@/lib/scope';
 
 const ALL: string[] = ACTIVITY_KINDS.map((k) => k.kind);
-
-const TYPING_MS = 400;
 
 /**
  * Activity filters, design A: one compact bar (player search, period, a « Types » button, reset), a
@@ -23,17 +21,15 @@ const TYPING_MS = 400;
  * cannot be unchecked. Still a GET form (Enter submits player and period without JavaScript).
  */
 export function ActivityFilters({ params }: { params: ActivityParams }) {
-  const router = useRouter();
+  const nav = useDeferredNav();
   const t = useT();
   const label = (k: string) => t.kinds[k as keyof T['kinds']];
   const [kinds, setKinds] = useState<string[]>(params.kinds.length ? params.kinds : ALL);
   const [player, setPlayer] = useState(params.player);
   const [period, setPeriod] = useState<Period>(params.period);
   const [open, setOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const opener = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   // Panel: focus moves in on open, back to the « Types » button on close; Escape closes.
   useEffect(() => {
@@ -55,8 +51,7 @@ export function ActivityFilters({ params }: { params: ActivityParams }) {
       { ...params, kinds: k.length === ALL.length ? [] : k, player: (next.player ?? player).trim(), period: next.period ?? period },
       {},
     );
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => router.replace(href, { scroll: false }), delay);
+    nav(href, delay);
   };
   const setKindsAndGo = (next: string[]) => {
     if (next.length === 0) return;
@@ -112,25 +107,12 @@ export function ActivityFilters({ params }: { params: ActivityParams }) {
     >
       {scopeEntries(params.scope).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-panel px-3.5 py-3">
-        <label className="relative min-w-0 flex-[1_1_16rem]">
-          <span className="sr-only">{t.filters.playerField}</span>
-          <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            id="f-player" type="text" name="player" value={player} maxLength={64}
-            onChange={(e) => changePlayer(e.target.value)}
-            autoComplete="off" spellCheck={false} placeholder={t.filters.playerPlaceholder}
-            title={t.filters.playerHelp}
-            className="min-h-10 w-full border border-muted bg-bar pl-9 pr-3 text-base text-text focus-visible:border-accent-bright focus-visible:outline-offset-0"
-          />
-        </label>
+        <SearchField id="f-player" name="player" value={player} onChange={changePlayer} title={t.filters.playerHelp} />
         <fieldset className="contents">
           <legend className="sr-only">{t.common.period}</legend>
           <div className={segGroup}>
             {PERIODS.map((pp) => (
-              <label
-                key={pp.value}
-                className={`${segClass(period === pp.value)} min-w-11 cursor-pointer justify-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-bright`}
-              >
+              <label key={pp.value} className={segLabel(period === pp.value)}>
                 <input type="radio" name="period" value={pp.value} checked={period === pp.value} onChange={() => changePeriod(pp.value)} className="sr-only" />
                 {t.periods[pp.value]}
               </label>
@@ -151,30 +133,10 @@ export function ActivityFilters({ params }: { params: ActivityParams }) {
             {kinds.length}/{ALL.length}
           </span>
         </button>
-        <button
-          type="button"
-          onClick={reset}
-          disabled={!dirty}
-          className="ml-auto flex min-h-9 items-center gap-1.5 px-2 text-sm font-bold text-muted hover:bg-bar hover:text-text active:brightness-90 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
-        >
-          <Icon name="respawn" size={14} />
-          {t.filters.reset}<span className="sr-only">{t.filters.resetRest}</span>
-        </button>
+        <ResetButton onClick={reset} disabled={!dirty} />
       </div>
 
-      {tags.length ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-muted">
-          <span>{t.filters.active}</span>
-          {tags.map((tag) => (
-            <span key={tag.label} className="flex min-h-[30px] items-center gap-1.5 border border-line bg-panel pl-2.5 pr-1 text-text">
-              {tag.label}
-              <button type="button" onClick={tag.clear} aria-label={t.filters.remove(tag.label)} className="grid h-6 w-6 place-items-center text-muted hover:bg-bar hover:text-text">
-                <Icon name="close" size={12} />
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <FilterTags tags={tags} />
 
       {/* Kinds panel: right side on wide screens, bottom sheet on phones. Kept in the DOM (the form submits it). */}
       <div

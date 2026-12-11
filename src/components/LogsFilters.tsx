@@ -1,12 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { type LogsParams, LOG_LIMITS, LOG_PERIODS, logsHref, parseLogsParams } from '@/lib/screens/logs-params';
 import { scopeEntries } from '@/lib/scope';
+import { TYPING_MS, useDeferredNav } from './FilterBar';
 import { useT } from './LangProvider';
 
-const TYPING_MS = 400;
 const control =
   'min-h-11 w-full border border-muted bg-bar px-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright';
 
@@ -15,25 +14,20 @@ const control =
  * Still a GET form: Enter in the text field submits without JavaScript.
  */
 export function LogsFilters({ params }: { params: LogsParams }) {
-  const router = useRouter();
+  const nav = useDeferredNav();
   const t = useT();
   const form = useRef<HTMLFormElement>(null);
   const qInput = useRef<HTMLInputElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
   // « Effacer la recherche » changes the URL: mirror it in the field, unless the user is typing in it.
   useEffect(() => {
     if (qInput.current && document.activeElement !== qInput.current) qInput.current.value = params.q;
   }, [params.q]);
 
-  const go = (delay = 0) => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (!form.current) return;
-      const sp = Object.fromEntries(new FormData(form.current)) as Record<string, string>;
-      router.replace(logsHref(parseLogsParams(sp, 0)), { scroll: false });
+  const go = (delay = 0) =>
+    nav(() => {
+      const sp = Object.fromEntries(new FormData(form.current!)) as Record<string, string>;
+      return logsHref(parseLogsParams(sp, 0));
     }, delay);
-  };
 
   return (
     <form
