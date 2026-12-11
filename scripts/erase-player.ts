@@ -83,12 +83,10 @@ export function applyErase(db: Db, steps: Step[]): void {
   db.pragma('secure_delete = ON'); // the freed pages are overwritten, not only marked free
   db.transaction(() => {
     for (const s of steps) {
-      const del = db.prepare(`DELETE FROM ${s.table} WHERE rowid = ?`);
-      for (const id of s.ids ?? []) del.run(id);
-      if (!s.rewrite) continue;
+      // prepared only when there is something to do: report_alerts may not exist
+      for (const id of s.ids ?? []) db.prepare(`DELETE FROM ${s.table} WHERE rowid = ?`).run(id);
       // the server may have sent a newer report since the plan: that one stays as it is
-      const set = db.prepare(`UPDATE ${s.table} SET json = ? WHERE rowid = ? AND json = ?`);
-      for (const r of s.rewrite) set.run(r.to, r.id, r.from);
+      for (const r of s.rewrite ?? []) db.prepare(`UPDATE ${s.table} SET json = ? WHERE rowid = ? AND json = ?`).run(r.to, r.id, r.from);
     }
   }).immediate();
 }

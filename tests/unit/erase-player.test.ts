@@ -103,6 +103,14 @@ describe('erase-player', () => {
     expect(naming(db, BOB)).toEqual({ access_snapshots: 1, announcements: 2, events: 1 });
   });
 
+  it('works on a dashboard that never sent a report alert (no report_alerts table)', () => {
+    const db = openDb(':memory:');
+    applyBatch(db, { agent_version: '1', batch: [{ server: 1, cursor: 'a', ts: NOW, line: `[Activity] JOIN Bob (${BOB})` }] }, NOW);
+    expect(Object.keys(dump(db))).not.toContain('report_alerts');
+    applyErase(db, planErase(db, BOB, NOW));
+    expect(naming(db, BOB)).toEqual({});
+  });
+
   it('does not overwrite a report received since the plan', async () => {
     const db = openDb(':memory:');
     await fill(db, true);
