@@ -36,7 +36,8 @@ export function retentionSkipReason(db: Db, nowMs: number): string | null {
 
 /**
  * The night's deletions. Silent servers look like a wrong clock, so the durations promised to players are kept in both cases:
- * a clock a few days ahead only deletes early what was about to go, and the nightly copies still hold it for a week.
+ * nothing here tells one from the other. The cost: a clock weeks ahead deletes good rows too (raw logs first, from 14 days), and
+ * only the nightly copies still hold them, for about a week.
  */
 export function nightlyRetention(db: Db, nowMs: number): { skip: string | null; deleted: Record<string, number> } {
   const skip = retentionSkipReason(db, nowMs);
