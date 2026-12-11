@@ -58,21 +58,19 @@ describe('getOnline', () => {
     expect(getOnline(db, T0 + 1000).filter((p) => p.server === 3).map((p) => p.name)).toEqual(['Bob']);
   });
 
-  it('falls back to open sessions at 91 s', () => {
-    const r = getOnline(db, T0 + 91_000);
-    expect(r.map((p) => p.steamId)).toEqual([ALICE, BOB]);
-    expect(r[0]).toMatchObject({ server: 1, name: 'Alice', sinceMs: T0 - 600_000, x: 120, y: 220 }); // last event position
-    expect(r[1]).toMatchObject({ server: 2, sinceMs: T0 - 300_000, x: 300, y: 400 });
+  it('nobody is online once the last [Players] line is 91 s old, open sessions or not', () => {
+    expect(getOnline(db, T0 + 91_000)).toEqual([]);
   });
 
   it('boundary: exactly 90 s is no longer fresh', () => {
-    expect(getOnline(db, T0 + 90_000).map((p) => p.steamId)).toEqual([ALICE, BOB]);
+    expect(getOnline(db, T0 + 90_000)).toEqual([]);
     expect(getOnline(db, T0 + 89_999).some((p) => p.name === 'Dave')).toBe(true);
   });
 
-  it('decides per server: server 2 has no snapshot so it uses its open sessions', () => {
+  it('decides per server: server 2 never sent [Players], so it has nobody online despite its open session', () => {
     const r = getOnline(db, T0 + 60_000);
-    expect(r.filter((p) => p.server === 2).map((p) => p.steamId)).toEqual([BOB]);
+    expect(r.filter((p) => p.server === 2)).toEqual([]);
+    expect(r.filter((p) => p.server === 1).length).toBeGreaterThan(0);
   });
 
   it('excludes bot:true entries and bot ids, counted the same way', () => {
@@ -81,16 +79,9 @@ describe('getOnline', () => {
     );
     expect(getOnline(db, T0 + 1000).filter((p) => p.server === 2).map((p) => p.name)).toEqual(['Eve']);
   });
-  it('fallback position is per server', () => {
-    db.prepare('INSERT INTO events (server, ts, kind, actor_id, x, y, cursor) VALUES (2, ?, ?, ?, 999, 888, ?)').run(T0 + 5, 'PLACE', ALICE, 'other');
-    const alice = getOnline(db, T0 + 91_000).find((p) => p.steamId === ALICE)!;
-    expect(alice).toMatchObject({ x: 120, y: 220 }); // server-1 event, not the newer server-2 one
-  });
-  it('corrupt snapshot falls back to sessions, position null without events', () => {
+  it('corrupt snapshot means nobody online on that server, not a guess from sessions', () => {
     db.prepare('INSERT INTO players_snapshots (server, ts, json) VALUES (1, ?, ?)').run(T0 + 1000, '{oops');
-    db.prepare('DELETE FROM events WHERE actor_id = ?').run(ALICE);
-    const alice = getOnline(db, T0 + 2000).find((p) => p.steamId === ALICE)!;
-    expect(alice).toMatchObject({ x: null, y: null });
+    expect(getOnline(db, T0 + 2000).filter((p) => p.server === 1)).toEqual([]);
   });
 });
 

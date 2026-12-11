@@ -290,9 +290,9 @@ describe('getMapView', () => {
     expect(by.deaths).toEqual([110, 210]);
     expect(by.kills).toEqual([100, 200]);
     expect(by.builds.length).toBe(6); // 2 PLACE in the seed + 1 BUILD
-    expect(by.players).toEqual([1, 2, 5, 6, 300, 400]); // server 1 fresh snapshot: Alice, Dave (pos array), bot excluded; server 2 sessions fallback: Bob at his last event position
+    expect(by.players).toEqual([1, 2, 5, 6]); // server 1 fresh snapshot: Alice, Dave (pos array), bot excluded; server 2 sent no [Players]: Bob's open session does not count
     expect(by.bots).toEqual([10, 20]);
-    expect(v.total).toBe(1 + 1 + 3 + 3 + 1); // deaths, kills, builds, players, bots
+    expect(v.total).toBe(1 + 1 + 3 + 2 + 1); // deaths, kills, builds, players, bots
     expect(v.capped).toBe(false);
   });
   it('honours kinds, server and period', () => {

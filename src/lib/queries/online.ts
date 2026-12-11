@@ -9,7 +9,7 @@ export type OnlinePlayer = {
   ping: number | null;
 };
 
-/** A [Players] snapshot younger than this (strictly) is trusted; at 90 s exactly we fall back to sessions. */
+/** A [Players] snapshot younger than this (strictly) is trusted; from 90 s on the server counts as silent and nobody is online on it. */
 export const SNAPSHOT_FRESH_MS = 90_000;
 
 export type SnapshotEntry = { id: string; name: string | null; x: number | null; y: number | null; ping: number | null };
@@ -46,24 +46,9 @@ function fromSnapshot(db: Db, server: ServerId, ts: number, json: string): Onlin
   });
 }
 
-function fromSessions(db: Db, server: ServerId): OnlinePlayer[] {
-  const rows = db
-    .prepare(
-      `SELECT s.steam_id AS steamId, COALESCE(p.name, s.steam_id) AS name, s.joined_at AS sinceMs, e.x AS x, e.y AS y
-       FROM sessions s LEFT JOIN players p ON p.steam_id = s.steam_id
-       LEFT JOIN events e ON e.id = (
-         SELECT e2.id FROM events e2
-         WHERE e2.actor_id = s.steam_id AND e2.server = s.server AND e2.x IS NOT NULL AND e2.y IS NOT NULL
-         ORDER BY e2.ts DESC, e2.id DESC LIMIT 1)
-       WHERE s.server = ? AND s.left_at IS NULL AND s.steam_id NOT LIKE 'bot:%'`,
-    )
-    .all(server) as Omit<OnlinePlayer, 'server' | 'ping'>[];
-  return rows.map((r) => ({ ...r, server, ping: null }));
-}
-
 /**
- * Per server: the latest [Players] snapshot if now - ts < 90 s (and it parses to an array),
- * otherwise the server's open sessions. Sorted by server then name; bots excluded.
+ * Per server: the latest [Players] snapshot if now - ts < 90 s (and it parses to an array), otherwise
+ * nobody (a silent server has no one online; open sessions are not trusted after a crash). Sorted by server then name; bots excluded.
  */
 export function getOnline(db: Db, nowMs: number): OnlinePlayer[] {
   const latest = db.prepare('SELECT ts, json FROM players_snapshots WHERE server = ? ORDER BY ts DESC, rowid DESC LIMIT 1');
@@ -71,7 +56,7 @@ export function getOnline(db: Db, nowMs: number): OnlinePlayer[] {
   for (const server of allServerIds(db)) {
     const snap = latest.get(server) as { ts: number; json: string } | undefined;
     const fresh = snap !== undefined && nowMs - snap.ts < SNAPSHOT_FRESH_MS;
-    const list = (fresh ? fromSnapshot(db, server, snap.ts, snap.json) : null) ?? fromSessions(db, server);
+    const list = (fresh ? fromSnapshot(db, server, snap.ts, snap.json) : null) ?? [];
     all.push(...list);
   }
   return all.sort((a, b) => a.server - b.server || a.name.localeCompare(b.name) || a.steamId.localeCompare(b.steamId));

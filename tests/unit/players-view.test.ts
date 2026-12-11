@@ -79,17 +79,17 @@ describe('players list (sort + pagination)', () => {
     expect(d).toEqual([ALICE, BOB, CAROL]);
     expect(getPlayersView(db, parsePlayersParams({ sort: 'zzz' }), T0).rows.map((r) => r.steamId)).toEqual(d);
   });
-  it('flags online players from getOnline', () => {
+  it('flags online players from the [Players] snapshot only (Bob has an open session but his server sent none)', () => {
     const v = getPlayersView(db, parsePlayersParams({}), T0);
-    expect(Object.fromEntries(v.rows.map((r) => [r.name, r.online]))).toEqual({ Alice: true, 'Bob (le) Bricoleur': true, Carol: false });
+    expect(Object.fromEntries(v.rows.map((r) => [r.name, r.online]))).toEqual({ Alice: true, 'Bob (le) Bricoleur': false, Carol: false });
   });
   it('filters: name or SteamID search (LIKE metacharacters literal), online only, last seen period', () => {
     const ids = (sp: Record<string, string>) => getPlayersView(db, parsePlayersParams(sp), T0).rows.map((r) => r.steamId);
     expect(ids({ q: 'bob (le)' })).toEqual([BOB]);
     expect(ids({ q: CAROL })).toEqual([CAROL]);
     expect(ids({ q: '%' })).toEqual([]);
-    expect(ids({ online: '1' }).sort()).toEqual([ALICE, BOB].sort());
-    expect(ids({ online: '0' })).toEqual([CAROL]);
+    expect(ids({ online: '1' })).toEqual([ALICE]);
+    expect(ids({ online: '0' }).sort()).toEqual([BOB, CAROL].sort());
     db.prepare('UPDATE players SET last_seen = ? WHERE steam_id = ?').run(T0 - 2 * 86_400_000, CAROL);
     expect(ids({ period: '24h' })).not.toContain(CAROL);
     expect(ids({ period: '7d' })).toContain(CAROL);
@@ -261,7 +261,7 @@ describe('player profile', () => {
     }
   });
   it('known player: counters, sessions, events, last position', () => {
-    const v = getPlayerView(db, ALICE)!;
+    const v = getPlayerView(db, ALICE, T0)!;
     expect(v.player.name).toBe('Alice');
     expect(v.sessions).toHaveLength(1);
     expect(v.events.map((e) => e.kind)).toEqual(['PLACE', 'KILL', 'JOIN']);
