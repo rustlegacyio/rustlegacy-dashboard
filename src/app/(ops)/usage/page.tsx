@@ -1,0 +1,191 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { DataTable, td, th } from '@/components/DataTable';
+import { EmptyState } from '@/components/EmptyState';
+import { KpiTile } from '@/components/KpiTile';
+import { PageHead } from '@/components/PageHead';
+import { Panel } from '@/components/Panel';
+import { segClass, segGroup } from '@/components/tab-class';
+import { getDb } from '@/lib/db/instance';
+import type { T } from '@/lib/i18n';
+import { getT } from '@/lib/i18n/server';
+import { USAGE_DAYS } from '@/lib/retention';
+import { parseScope, scopeHref } from '@/lib/scope';
+import type { SearchParams } from '@/lib/screens/players-params';
+import { getUsageView, type Preset, type Split, USAGE_PERIODS, type UsageShare, type UsageView } from '@/lib/screens/usage-view';
+import { PLAYED_MARKS } from '@/lib/usage';
+
+export const dynamic = 'force-dynamic';
+
+const right = `${td} whitespace-nowrap text-right`;
+const rightHead = `${th} text-right`;
+const rowHead = 'py-2 pr-3 text-left font-normal';
+const groupHead = `${rowHead} whitespace-nowrap`;
+
+const pct = (t: T, part: number, whole: number) => (whole > 0 ? t.percent(part / whole) : '—');
+
+function Group({ preset, fresh, t }: { preset: Preset; fresh: boolean; t: T }) {
+  return <>{t.usage.presets[preset]} <span className="text-sm text-muted">{`· ${fresh ? t.usage.fresh : t.usage.others}`}</span></>;
+}
+
+/** What each group of sessions did at least once, as a share of that group. */
+function Shares({ kind, view, t }: { kind: UsageShare; view: UsageView; t: T }) {
+  const u = t.usage;
+  const names: Record<string, string> = u.values[kind];
+  const cell = (r: Split, k: keyof Split) => (
+    <td className={`${td} text-right`}><span className="whitespace-nowrap">{pct(t, r[k], view.sessions[k])}</span> <span className="text-xs text-muted">{`(${t.num(r[k])})`}</span></td>
+  );
+  return (
+    <DataTable
+      label={u.shares[kind]}
+      caption={`${u.shares[kind]}. ${u.sharesNote}`}
+      min="min-w-0"
+      head={<>
+        <th scope="col" className={th}>{u.shares[kind]}</th>
+        <th scope="col" className={rightHead}>{u.fresh}</th>
+        <th scope="col" className={rightHead}>{u.others}</th>
+      </>}
+    >
+      {view.shares[kind].map((r) => (
+        <tr key={r.value} className="border-t border-line">
+          <th scope="row" className={rowHead}>{names[r.value]}</th>
+          {cell(r, 'fresh')}
+          {cell(r, 'others')}
+        </tr>
+      ))}
+    </DataTable>
+  );
+}
+
+/** Usage (official dashboard only): what the players who agreed do in the game, from its anonymous events. */
+export default async function UsagePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  if (process.env.TELEMETRY_ENABLED !== '1') notFound();
+  const sp = await searchParams;
+  const period = USAGE_PERIODS.find((p) => p.value === sp.period) ?? USAGE_PERIODS[1];
+  const nowMs = Date.now();
+  const t = await getT();
+  const u = t.usage;
+  const v = getUsageView(getDb(), nowMs - period.ms, nowMs);
+  const sessions = v.sessions.fresh + v.sessions.others;
+  const joined = v.joined.fresh + v.joined.others;
+  const none = <p className="text-sm text-muted">{u.none}</p>;
+  const share = (label: string, part: number, whole: number) =>
+    ({ label, value: pct(t, part, whole), sub: u.outOf(t.num(part), t.num(whole)), empty: '' });
+  return (
+    <>
+      <PageHead title={t.screens['/usage']} icon="clock" sub={u.help(USAGE_DAYS)}>
+        <nav aria-label={t.common.period} className="flex items-center gap-2">
+          <span className="text-sm font-bold text-muted">{t.common.period}</span>
+          <ul className={segGroup}>
+            {USAGE_PERIODS.map((p) => (
+              <li key={p.value}>
+                <Link href={scopeHref('/usage', `period=${p.value}`, parseScope(sp))} aria-current={p === period ? 'true' : undefined} className={segClass(p === period)} scroll={false}>
+                  {t.periods[p.value]}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </PageHead>
+      {sessions === 0 ? <EmptyState title={u.emptyTitle} reason={u.emptyReason} /> : (
+        <>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiTile kpi={{ label: u.sessions, value: t.num(sessions), sub: u.sessionsSub, empty: '' }} icon="start" />
+            <KpiTile kpi={share(u.firstLaunches, v.sessions.fresh, sessions)} icon="players" />
+            <KpiTile kpi={share(u.joined, joined, sessions)} icon="join" />
+            <KpiTile kpi={share(u.joinedFresh, v.joined.fresh, v.sessions.fresh)} icon="join" />
+          </dl>
+
+          <Panel id="usage-still" title={u.still} icon="clock">
+            <p className="text-sm text-muted">{u.stillNote}</p>
+            {v.still.length ? (
+              <DataTable
+                label={u.still}
+                caption={`${u.still}. ${u.stillNote}`}
+                min="min-w-[900px]"
+                head={<>
+                  <th scope="col" className={th}>{u.preset}</th>
+                  <th scope="col" className={rightHead}>{u.gamesCount}</th>
+                  {PLAYED_MARKS.map((m) => <th key={m} scope="col" className={rightHead}>{t.duration(m * 60)}</th>)}
+                </>}
+              >
+                {v.still.map((r) => (
+                  <tr key={`${r.preset}${r.fresh}`} className="border-t border-line">
+                    <th scope="row" className={groupHead}><Group preset={r.preset} fresh={r.fresh} t={t} /></th>
+                    <td className={`${right} text-muted`}>{t.num(r.games)}</td>
+                    {r.shares.map((x, i) => <td key={PLAYED_MARKS[i]} className={right}>{x === null ? '—' : t.percent(x)}</td>)}
+                  </tr>
+                ))}
+              </DataTable>
+            ) : none}
+          </Panel>
+
+          <div className="grid items-start gap-5 xl:grid-cols-2">
+            <Panel id="usage-card" title={u.card} icon="system">
+              <p className="text-sm text-muted">{u.cardNote}</p>
+              {v.cards.length ? (
+                <DataTable
+                  label={u.card}
+                  caption={`${u.card}. ${u.cardNote}`}
+                  min="min-w-[560px]"
+                  head={<>
+                    <th scope="col" className={th}>{u.preset}</th>
+                    {[u.cardAuto, u.cardBadge, u.cardMedian, u.cardJoined, u.cardClosed].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
+                  </>}
+                >
+                  {v.cards.map((r) => (
+                    <tr key={`${r.preset}${r.fresh}`} className="border-t border-line">
+                      <th scope="row" className={groupHead}><Group preset={r.preset} fresh={r.fresh} t={t} /></th>
+                      <td className={right}>{t.num(r.auto)}</td>
+                      <td className={right}>{t.num(r.badge)}</td>
+                      <td className={right}>{r.medianS === null ? '—' : t.duration(r.medianS)}</td>
+                      <td className={right}>{pct(t, r.joined, r.auto + r.badge)}</td>
+                      <td className={right}>{pct(t, r.closed, r.auto + r.badge)}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              ) : none}
+            </Panel>
+            <Panel id="usage-games" title={u.games} icon="join">
+              {v.games.length ? (
+                <DataTable
+                  label={u.games}
+                  caption={u.games}
+                  min="min-w-[560px]"
+                  head={<>
+                    <th scope="col" className={th}>{u.kind}</th>
+                    <th scope="col" className={th}>{u.preset}</th>
+                    {[u.fresh, u.others, u.changed].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
+                  </>}
+                >
+                  {v.games.map((r) => (
+                    <tr key={`${r.kind}${r.preset}`} className="border-t border-line">
+                      <th scope="row" className={rowHead}>{u.kinds[r.kind]}</th>
+                      <td className="py-2 pr-3">{u.presets[r.preset]}</td>
+                      <td className={right}>{t.num(r.fresh)}</td>
+                      <td className={right}>{t.num(r.others)}</td>
+                      <td className={right}>{pct(t, r.changed, r.fresh + r.others)}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              ) : none}
+            </Panel>
+          </div>
+
+          <Panel id="usage-shares" title={u.sharesTitle} icon="chart">
+            <p className="text-sm text-muted">{u.sharesNote}</p>
+            <div className="grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
+              <Shares kind="use" view={v} t={t} />
+              <Shares kind="panel" view={v} t={t} />
+              <Shares kind="server_tab" view={v} t={t} />
+              <div className="flex flex-col gap-6">
+                <Shares kind="filter" view={v} t={t} />
+                <Shares kind="card_tab" view={v} t={t} />
+              </div>
+            </div>
+          </Panel>
+        </>
+      )}
+    </>
+  );
+}

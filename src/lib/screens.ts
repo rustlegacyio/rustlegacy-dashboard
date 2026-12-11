@@ -16,4 +16,5 @@ export const SCREENS = [
   { href: '/stats', enabled: true },
   // shown only on the official dashboard (TELEMETRY_ENABLED=1): see ScreenTabs
   { href: '/community', enabled: true },
+  { href: '/usage', enabled: true },
 ] as const;

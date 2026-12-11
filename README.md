@@ -115,6 +115,12 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
   p50/p95/max, bandwidth in and out, connection quality). No SteamIDs, no player list, no events; the server or lobby
   name is sent as set (a lobby's default name holds its host's Steam name). The host prints one console line when it
   starts sending.
+- Usage statistics (asked on the game's main menu, off until the player accepts, changed at any time in the options): the
+  player's own game sends the **official** dashboard, through rustlegacy.io, which menus and functions are used, the
+  kind and preset of the games joined and how long they last. A random id drawn at each launch, the game version and
+  whether a server was ever joined on that PC; no SteamID, name, server name, typed text or position. The list of events
+  is closed ([`src/lib/usage.ts`](src/lib/usage.ts)), anything else is refused. Neither the IP address nor the user agent
+  is stored or logged, the date is kept to the hour, and everything is deleted after 90 days.
 
 </details>
 
@@ -142,7 +148,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `DISCORD_BOT_TOKEN`, `DISCORD_STATUS_CHANNEL_ID`, `DISCORD_COUNTER_CHANNEL_ID` | public [player counter](#-discord) on Discord |
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | [raid alerts by DM](#-discord) |
 | `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused; deleted after 12 months); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site); `DASHBOARD_URL` is the public address of this dashboard, for the link in that message |
-| `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies); otherwise `/api/telemetry` answers 404 and the page does not exist |
+| `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies; Usage page: anonymous statistics of the players who agreed); otherwise `/api/telemetry` and `/api/usage` answer 404 and the pages do not exist |
 | `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
 
@@ -160,6 +166,7 @@ These paths must bypass the proxy's login (they check their own token, or none):
 | `/api/ingest`, `/api/agent/announcements` | the VPS agent | `INGEST_TOKEN` |
 | `/api/discord/relay`, `/api/discord/interactions` | game servers, Discord | none / Discord signature (only with raid alerts) |
 | `/api/telemetry` | game servers | none, open only with `TELEMETRY_ENABLED=1` |
+| `/api/usage` | players who agreed to usage statistics, through rustlegacy.io | none, open only with `TELEMETRY_ENABLED=1` |
 | `/api/health` | health checks | none |
 
 ## 🤖 Discord

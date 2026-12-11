@@ -44,7 +44,7 @@ export function sameScope(a: Scope, b: Scope): boolean {
 }
 
 const KEPT_ON_SWITCH: Record<string, string[]> = {
-  '/logs': ['q', 'period', 'limit'], '/machine': ['period'], '/map': ['kinds', 'period'], '/bots': ['period'],
+  '/logs': ['q', 'period', 'limit'], '/machine': ['period'], '/map': ['kinds', 'period'], '/bots': ['period'], '/usage': ['period'],
 };
 
 /** The query entries of a scope (for links and the hidden inputs of filter forms); none for all. */

@@ -3,6 +3,7 @@ import { applyBatch, type IngestLine, type MachineSample } from '../ingest/apply
 import type { ServerId } from '../parse/types';
 import { createServer } from '../servers';
 import { recordTelemetry } from '../telemetry';
+import { PLAYED_MARKS, recordUsage, type UsageBody } from '../usage';
 
 // Fictional example data for developing the screens. It goes through applyBatch, the same code as
 // the real agent, so sessions, player counters and snapshots are produced by the real pipeline.
@@ -286,4 +287,42 @@ export function seedDemo(db: Db, nowMs: number): void {
   // A real lobby, and a game client that is not hosting (0 players, named after the server it left): never listed.
   recordTelemetry(db, { install_id: 'f'.repeat(32), name: "Bob's game", game_version: '2.9.0', players: 2, slots: 8, uptime_s: 3_000, next_wipe: null, kind: 'lobby' }, nowMs - 3 * MIN);
   recordTelemetry(db, { install_id: '9'.repeat(32), name: 'Rust Legacy Official EU #1', game_version: '2.9.0', players: 0, slots: 64, uptime_s: 60, next_wipe: null, kind: 'lobby' }, nowMs - MIN);
+  seedUsage(db, nowMs);
+}
+
+/** Sessions of players who agreed to the usage statistics, over 40 days: what a launch does, in the order the game sends it. */
+function seedUsage(db: Db, nowMs: number): void {
+  const rand = rng(20261211);
+  const pick = <T,>(a: readonly T[]): T => a[Math.floor(rand() * a.length)];
+  const some = <T,>(a: readonly T[], chance: number): T[] => a.filter(() => rand() < chance);
+  db.transaction(() => {
+    for (let i = 0; i < 900; i++) {
+      const first = rand() < 0.35;
+      const events: UsageBody['events'] = [];
+      let s = 5 + Math.floor(rand() * 60);
+      const after = (sec: number) => (s += 1 + Math.floor(rand() * sec));
+      for (const v of some(['browser', 'host', 'options', 'patchnotes', 'achievements', 'hostingguide'] as const, first ? 0.4 : 0.25)) events.push({ s: after(20), e: 'panel', v });
+      for (const v of some(['official', 'community', 'lobbies', 'history'] as const, 0.3)) events.push({ s: after(15), e: 'server_tab', v });
+      for (const v of some(['enhanced', 'vanilla', 'all'] as const, 0.12)) events.push({ s: after(15), e: 'filter', v });
+      const preset = rand() < 0.6 ? 'enhanced' as const : 'vanilla' as const;
+      const enters = rand() < (first ? 0.7 : 0.9);
+      if (first || rand() < 0.2) {
+        events.push({ s: after(20), e: 'card_open', v: `${first ? 'auto' : 'badge'}:${preset}` });
+        for (const v of some(['all', 'compare', 'server'] as const, 0.25)) events.push({ s: after(6), e: 'card_tab', v });
+        const n = 2 + Math.floor(rand() * 25);
+        events.push({ s: (s += n), e: 'card_close', v: enters ? 'join' : 'closed', n });
+      }
+      if (enters) {
+        const game = `${pick(['official', 'official', 'community', 'lobby'])}:${rand() < 0.03 ? 'unknown' : preset}`;
+        events.push({ s: after(30), e: 'join', v: game, n: rand() < 0.2 ? 1 : 0 });
+        const start = s;
+        for (const v of some(['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team'] as const, first ? 0.45 : 0.6)) events.push({ s: after(8), e: 'use', v });
+        for (const n of PLAYED_MARKS) {
+          if (rand() > (first ? 0.78 : 0.88)) break;
+          events.push({ s: start + n * 60, e: 'played', v: game, n });
+        }
+      }
+      if (events.length) recordUsage(db, { v: 1, session: i.toString(16).padStart(32, '0'), game_version: '2.16.0', first, events }, nowMs - Math.floor(rand() * 40 * DAY));
+    }
+  })();
 }

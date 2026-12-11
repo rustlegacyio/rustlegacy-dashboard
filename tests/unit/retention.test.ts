@@ -123,7 +123,7 @@ describe('runRetention: plain tables', () => {
 
   it('returns a count for every managed table (0 when nothing to do)', () => {
     const r = runRetention(openDb(':memory:'), NOW);
-    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, web_reports: 0 });
+    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, usage_events: 0, web_reports: 0 });
   });
 });
 

@@ -9,7 +9,7 @@ import { useT } from './LangProvider';
 import { tabClass } from './tab-class';
 
 export const SCREEN_ICONS: Record<string, IconName> = {
-  '/': 'live', '/players': 'players', '/activity': 'activity', '/chat': 'chat', '/feedback': 'feedback', '/bots': 'bots', '/map': 'map', '/machine': 'machine', '/logs': 'logs', '/servers': 'system', '/stats': 'chart', '/community': 'agent',
+  '/': 'live', '/players': 'players', '/activity': 'activity', '/chat': 'chat', '/feedback': 'feedback', '/bots': 'bots', '/map': 'map', '/machine': 'machine', '/logs': 'logs', '/servers': 'system', '/stats': 'chart', '/community': 'agent', '/usage': 'clock',
 };
 import { useScope } from './use-scope';
 
@@ -21,7 +21,7 @@ export function ScreenTabs({ feedbackUnread = 0, community = false }: { feedback
   return (
     <nav aria-label={t.screens.label} className="order-last w-full min-w-0 lg:order-none lg:w-auto">
       <ul className="flex flex-wrap gap-1">
-        {SCREENS.filter((s) => community || s.href !== '/community').map((s) => {
+        {SCREENS.filter((s) => community || (s.href !== '/community' && s.href !== '/usage')).map((s) => {
           const active = s.href === '/' ? pathname === '/' : pathname.startsWith(s.href);
           return (
             <li key={s.href}>

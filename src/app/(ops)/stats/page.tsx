@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { CountryFlag } from '@/components/CountryFlag';
+import { DataTable, td, th } from '@/components/DataTable';
 import { KpiTile } from '@/components/KpiTile';
 import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
@@ -14,8 +15,6 @@ import { getSboxHistory } from '@/lib/sbox-history';
 
 export const dynamic = 'force-dynamic';
 
-const th = 'py-2 pr-3 font-bold';
-const td = 'num py-2 pr-3';
 const link = 'underline decoration-line underline-offset-2 hover:decoration-text';
 
 /** Labelled horizontal bars that grow in one after the other; the numbers are text, the bar only repeats them. */
@@ -33,20 +32,6 @@ function Bars({ rows }: { rows: { key: string; label: ReactNode; value: number; 
         </li>
       ))}
     </ul>
-  );
-}
-
-function Table({ label, caption, head, children, className = '' }: { label: string; caption: string; head: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <div role="region" aria-label={label} tabIndex={0} className={`overflow-auto ${className}`}>
-      <table className="w-full min-w-[420px] border-collapse text-left text-base">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="sticky top-0 z-[1] bg-panel">
-          <tr className="border-b border-line text-sm text-muted">{head}</tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
   );
 }
 
@@ -140,7 +125,7 @@ export default async function StatsPage() {
         {!board ? down : !board.rows.length ? (
           <EmptyState title={s.emptyTitle} reason={s.emptyReason} />
         ) : (
-          <Table
+          <DataTable
             label={s.table}
             caption={s.caption}
             className="max-h-[520px]"
@@ -161,14 +146,14 @@ export default async function StatsPage() {
                 <td className={`${td} text-right text-sm`}>{r.lastMs ? t.common.ago(t.duration((nowMs - r.lastMs) / 1000)) : '—'}</td>
               </tr>
             ))}
-          </Table>
+          </DataTable>
         )}
       </Panel>
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel id="sbox-stats-title" title={s.statsTitle} icon="chart">
           {!stats ? down : (
-            <Table
+            <DataTable
               label={s.statsTable}
               caption={s.statsCaption}
               head={<>
@@ -190,7 +175,7 @@ export default async function StatsPage() {
                   </td>
                 </tr>
               ))}
-            </Table>
+            </DataTable>
           )}
         </Panel>
 

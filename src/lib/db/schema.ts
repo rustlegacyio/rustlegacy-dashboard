@@ -178,6 +178,21 @@ CREATE TABLE IF NOT EXISTS community_samples (
 CREATE INDEX IF NOT EXISTS idx_community_samples_ts ON community_samples (ts);
 CREATE INDEX IF NOT EXISTS idx_community_samples_install ON community_samples (install_id, ts);
 
+-- Anonymous usage events of the players who agreed (official dashboard only, usage.ts). session: drawn at each game launch, never
+-- kept by the game; ts: received, to the hour; s: seconds since the launch; first: no server ever joined on that PC.
+CREATE TABLE IF NOT EXISTS usage_events (
+  session TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  s INTEGER NOT NULL,
+  e TEXT NOT NULL,
+  v TEXT NOT NULL,
+  n INTEGER,
+  first INTEGER NOT NULL,
+  game_version TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usage_events_ts ON usage_events (ts);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_events_once ON usage_events (session, s, e, v, IFNULL(n, -1));
+
 -- Discord raid alerts (discord-alerts.ts), for every server that relays (official or community, keyed by its install id).
 -- A code from /discord in game, single use, waiting for /link on the bot.
 CREATE TABLE IF NOT EXISTS discord_codes (

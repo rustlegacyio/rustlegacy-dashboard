@@ -11,6 +11,8 @@ export const SNAPSHOT_DAYS = 30;
 /** The Community page reads 7 days of telemetry samples. */
 export const COMMUNITY_SAMPLE_DAYS = 7;
 export const SBOX_SAMPLE_DAYS = 400;
+/** Anonymous usage events; the same number is on the website's privacy page. */
+export const USAGE_DAYS = 90;
 /** Reports sent from the website's form: 12 months. Those sent in game are kept. */
 export const WEB_REPORT_DAYS = 365;
 
@@ -141,6 +143,7 @@ export function runRetention(db: Db, nowMs: number): { deleted: Record<string, n
   deleted.sbox_samples = byAge('sbox_samples', SBOX_SAMPLE_DAYS);
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
   deleted.community_samples = byAge('community_samples', COMMUNITY_SAMPLE_DAYS);
+  deleted.usage_events = byAge('usage_events', USAGE_DAYS);
   deleted.web_reports = db.transaction(() => {
     // `events` also holds the game's whole history: only rows under the website's server id are reports from its form
     const old = `FROM events WHERE server = ${WEB_SERVER} AND kind = 'FEEDBACK' AND ts < ?`;
