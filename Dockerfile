@@ -30,6 +30,8 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 # Standalone tracing keeps only some of the prebuilt binaries of better-sqlite3 (none for arm64):
 # take the whole package so the native module loads on whatever architecture the image is built for.
 COPY --from=build --chown=node:node /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
+# Run by hand with docker exec (README, "Players' data"); Node strips the types itself.
+COPY --from=build --chown=node:node /app/scripts/erase-player.ts ./scripts/erase-player.ts
 USER node
 VOLUME /data
 EXPOSE 3000

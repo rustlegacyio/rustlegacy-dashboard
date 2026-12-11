@@ -169,6 +169,36 @@ These paths must bypass the proxy's login (they check their own token, or none):
 | `/api/usage` | players who agreed to usage statistics, through rustlegacy.io | none, open only with `TELEMETRY_ENABLED=1` |
 | `/api/health` | health checks | none |
 
+## 🧹 Players' data
+
+Every night at 03:30 (Europe/Paris), the dashboard deletes what is older than:
+
+| Data | Kept for |
+| ---- | -------- |
+| raw log lines | 14 days |
+| player positions | 30 days |
+| chat: public lines, team and plugin channels, whispers, chat commands, an admin's message to one player, and the dashboard's own chat messages | 90 days |
+| sessions, with their join and leave events | 12 months after they ended |
+| reports from the website's form | 12 months |
+
+Everything else about a player stays: names, total play time, kills, deaths, building, in-game reports, admin actions. The seven
+nightly copies in `DATA_DIR/backups` still hold deleted data for about a week.
+
+**Erase a player who asks for it**, by SteamID64. The first command only counts, table by table; the second one erases for good:
+
+```sh
+docker exec rl-dashboard node scripts/erase-player.ts 76561198000000001
+docker exec rl-dashboard node scripts/erase-player.ts 76561198000000001 --yes
+```
+
+(In development: `DATA_DIR=./data node scripts/erase-player.ts ...`, Node 22.18 or later.) It also removes the other players' lines
+that name this SteamID (their kills of this player, whispers to them, reports about them). It keeps a ban still running on a
+server, with its admin line and its order, and a moderation order the server has not picked up yet. Their page is then gone: the ban
+still shows on the Servers page, and is lifted in the game's console (`removeid <SteamID64>`).
+
+It cannot reach someone else's chat line that only says the name, the nightly copies, the game servers' own files (world save, Hall
+of Fame) or the messages already posted on Discord. A player who joins again is recorded again.
+
 ## 🤖 Discord
 
 <details>
