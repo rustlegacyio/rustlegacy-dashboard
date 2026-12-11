@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { FeedbackItem } from '@/lib/feedback';
+import { isReport } from '@/lib/feedback-detail';
 import type { T } from '@/lib/i18n';
 import { WEB_SERVER } from '@/lib/report-alerts';
 import { STEAM_ID } from '@/lib/screens/views';
@@ -25,7 +26,7 @@ export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; fi
             className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5 border-t border-line py-2.5 ${f.read ? 'text-muted' : 'border-l-4 border-l-accent-bright pl-3'}`}
           >
             <time dateTime={new Date(f.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(f.ts)}</time>
-            <KindChip chip={f.type === 'bug' || f.type === 'cheat' ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
+            <KindChip chip={f.type === 'bug' || isReport(f.type) ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
             <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>{f.server === WEB_SERVER ? 'Site' : `#${f.server}`}</span>
             <span className="min-w-0 flex-none font-bold text-text">
               {f.actorId && STEAM_ID.test(f.actorId)

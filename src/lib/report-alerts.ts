@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from './db/client';
-import { parseFeedbackDetail } from './feedback-detail';
+import { isReport, parseFeedbackDetail } from './feedback-detail';
 import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
 
@@ -20,13 +20,13 @@ const ONE_LINE = (s: string) => s.replace(/\s+/g, ' ').trim();
 const NAME = (s: string) => ONE_LINE(s.replace(/[()]/g, ' ').replace(/::/g, ':'));
 
 /**
- * The FEEDBACK detail of a website report, in the shape of the game's own (feedback-detail.ts): « type=cheat » for the three
- * kinds of report (the category is a « [admin] » / « [behaviour] » prefix of the text, no new type to translate), « type=feedback »
- * for « other ». A SteamID makes a target, so the report also shows on that player's page.
+ * The FEEDBACK detail of a website report, in the shape of the game's own (feedback-detail.ts): « cheat », « behaviour »,
+ * « report » with an « [admin] » prefix of the text for a server admin, « feedback » for « other ». A SteamID makes a target,
+ * so the report also shows on that player's page.
  */
 export function webReportDetail(r: WebReport): string {
-  const type = r.category === 'other' ? 'feedback' : 'cheat';
-  const tag = r.category === 'admin' || r.category === 'behaviour' ? `[${r.category}] ` : '';
+  const type = r.category === 'other' ? 'feedback' : r.category === 'admin' ? 'report' : r.category;
+  const tag = r.category === 'admin' ? '[admin] ' : '';
   const target = r.steamId ? ` target=${NAME(r.who) || r.steamId} (${r.steamId})` : '';
   const text = [
     r.steamId ? '' : `Cible : ${NAME(r.who)}.`,
@@ -57,7 +57,8 @@ export function reportMessage(f: Found, baseUrl: string | undefined): string {
   const who = f.server === WEB_SERVER ? '' : ` par ${ONE_LINE(f.actorName ?? '?')}`;
   const target = d.target ? ` → ${ONE_LINE(d.target.name)}` : '';
   const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback` : '';
-  return `🚩 Nouveau signalement (${from})${who}${target}\n${ONE_LINE(d.text).slice(0, 350)}${link}`.slice(0, 1900);
+  const why = d.type === 'cheat' ? ', triche' : d.type === 'behaviour' ? ', comportement' : '';
+  return `🚩 Nouveau signalement (${from}${why})${who}${target}\n${ONE_LINE(d.text).slice(0, 350)}${link}`.slice(0, 1900);
 }
 
 export function reportSender(url: string, fetchFn: typeof fetch = fetch): (text: string) => Promise<void> {
@@ -79,7 +80,7 @@ function claim(db: Db, eventId: number, now: number): boolean {
 
 /**
  * Alerts for the reports among `events` (event ids): one message each, once ever (a re-sent batch finds them claimed), and
- * only the recent ones. A game report is a « cheat » FEEDBACK (the bug / idea forms are not reports); a website one always is.
+ * only the recent ones. A game report is a FEEDBACK about a player (the bug / idea forms are not reports); a website one always is.
  * A failed send is logged (never the URL) and the event is released, so a re-send of the batch tries again.
  */
 export async function alertReports(
@@ -91,7 +92,7 @@ export async function alertReports(
       .prepare("SELECT id, ts, server, actor_name AS actorName, detail FROM events WHERE id = ? AND kind = 'FEEDBACK'")
       .get(id) as Found | undefined;
     if (!f || now - f.ts > REPORT_RECENT_MS) continue;
-    if (f.server !== WEB_SERVER && parseFeedbackDetail(f.detail).type !== 'cheat') continue;
+    if (f.server !== WEB_SERVER && !isReport(parseFeedbackDetail(f.detail).type)) continue;
     if (!claim(db, f.id, now)) continue;
     try {
       await send(reportMessage(f, baseUrl));

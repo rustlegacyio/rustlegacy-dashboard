@@ -37,10 +37,13 @@ const post = (b: unknown, auth: string | null = `Bearer ${TOKEN}`) =>
   reports(new Request('http://localhost/api/reports', { method: 'POST', body: JSON.stringify(b), headers: auth ? { authorization: auth } : {} }));
 
 describe('webReportDetail', () => {
-  it('reads back with the Feedback parser: cheat type, target, category prefix, one line', async () => {
+  it('reads back with the Feedback parser: type, target, category prefix, one line', async () => {
     const { parseFeedbackDetail } = await import('@/lib/feedback-detail');
     const d = parseFeedbackDetail(webReportDetail({ ...body, category: 'admin', text: 'a\nb  c' } as never));
-    expect(d).toMatchObject({ type: 'cheat', version: null, target: { name: 'Boss', steamId: BOB } });
+    expect(d).toMatchObject({ type: 'report', version: null, target: { name: 'Boss', steamId: BOB } });
+    const b = parseFeedbackDetail(webReportDetail({ ...body, category: 'behaviour', text: 'insults' } as never));
+    expect(b.type).toBe('behaviour');
+    expect(b.text).toMatch(/^insults /);
     expect(d.text).toBe('[admin] a b c Serveur : Mon serveur. Preuves : https://x.test/a. Discord : boss#1.');
   });
   it('a name cannot forge another target', async () => {
@@ -79,7 +82,7 @@ describe('POST /api/reports', () => {
     expect(listServers(db).some((s) => s.id === WEB_SERVER)).toBe(false);
     const v = getFeedbackView(db, [WEB_SERVER]);
     expect(v.items).toHaveLength(1);
-    expect(v.items[0]).toMatchObject({ server: WEB_SERVER, type: 'cheat', read: false, target: { steamId: BOB } });
+    expect(v.items[0]).toMatchObject({ server: WEB_SERVER, type: 'report', read: false, target: { steamId: BOB } });
     expect(unreadFeedbackCount(db)).toBe(1);
     expect(getReportsAgainst(db, BOB)).toHaveLength(1); // on the player's page too
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -104,16 +107,19 @@ describe('alertReports', () => {
     Number(db.prepare("INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?, ?, 'FEEDBACK', '76561198000000001', 'Alice', ?, ?)")
       .run(server, ts, `type=${type} v=1 :: ${type} text`, cursor).lastInsertRowid);
 
-  it('alerts a recent game cheat report once; bug/idea, old and already-sent ones stay quiet', async () => {
+  it('alerts a recent game report (cheat, behaviour) once; bug/idea, old and already-sent ones stay quiet', async () => {
     const db = getDb();
     const send = vi.fn(async (_t: string) => {});
     const cheat = store(db, 'cheat', T - 1000, 'a');
     const bug = store(db, 'bug', T - 1000, 'b');
     const old = store(db, 'cheat', T - 3_600_000, 'c');
+    const behaviour = store(db, 'behaviour', T - 1000, 'd');
     expect(await alertReports(db, [cheat, bug, old], T, send)).toBe(1);
     expect(send.mock.calls[0][0]).toContain('jeu, serveur #1');
     expect(await alertReports(db, [cheat], T, send)).toBe(0); // the batch is re-sent
     expect(send).toHaveBeenCalledTimes(1);
+    expect(await alertReports(db, [behaviour], T, send)).toBe(1);
+    expect(send.mock.calls[1][0]).toContain('jeu, serveur #1, comportement');
   });
   it('a failed send is released so the next try alerts again', async () => {
     const db = getDb();

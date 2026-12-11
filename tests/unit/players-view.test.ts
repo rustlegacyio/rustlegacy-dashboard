@@ -319,6 +319,20 @@ describe('components', () => {
     for (const b of boxes) expect(b).toContain('checked=""');
     expect(out.split("<button").find((b) => b.includes("Réinitialiser<span class=\"sr-only\"> les filtres"))!.split(">")[0]).toContain('disabled=""');
   });
+  it('past names and Discord accounts: found by the search, shown on the card with what is not proven', () => {
+    db.prepare('INSERT INTO player_names (steam_id, name, first_seen, last_seen) VALUES (?,?,?,?), (?,?,?,?)')
+      .run(BOB, 'OldBob', 1, 2, BOB, 'Bob (le) Bricoleur', 3, 4);
+    db.prepare('INSERT INTO discord_accounts (steam_id, discord_id, discord_name, official, linked_at) VALUES (?,?,?,?,?), (?,?,?,?,?)')
+      .run(BOB, '111', 'bob_disc', 1, 5, BOB, '222', null, 0, 6);
+    for (const q of ['oldbo', 'bob_disc', '222', BOB]) {
+      expect(getPlayersView(db, parsePlayersParams({ q }), T0).rows.map((r) => r.steamId)).toEqual([BOB]);
+    }
+    const out = renderToString(inFrench(PlayerCard, { t: fr, view: getPlayerView(db, BOB)! }));
+    expect(out).toContain('OldBob (');
+    expect(out).not.toContain('Bob (le) Bricoleur (');
+    expect(out).toContain('https://discord.com/users/111');
+    expect(out.split('à vérifier').length - 1).toBe(1); // only the community link
+  });
   it('PlayerCard links to the Steam profile in a new tab', () => {
     const out = renderToString(createElement(PlayerCard, { t: fr, view: getPlayerView(db, ALICE)! }));
     expect(out).toContain(`href="https://steamcommunity.com/profiles/${ALICE}"`);

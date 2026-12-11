@@ -43,6 +43,13 @@ beforeEach(() => {
 });
 
 describe('applyBatch', () => {
+  it('keeps every name of a player who renames', () => {
+    const named = (name: string, ts: number) => ({ ...act(1, 'CHAT', A, ts, ' hi'), line: `12:00:00 Generic  [Activity] CHAT ${name} (${A}) hi` });
+    applyBatch(db, body([named('Old', T0), named('New', T0 + 1000), named('Old', T0 + 500)]), T0 + 2000);
+    expect(db.prepare('SELECT name, first_seen AS f, last_seen AS l FROM player_names ORDER BY name').all()).toEqual([
+      { name: 'New', f: T0 + 1000, l: T0 + 1000 }, { name: 'Old', f: T0, l: T0 + 500 },
+    ]);
+  });
   it('JOIN then LEAVE 90 s later closes a session with 90 s playtime', () => {
     const r = applyBatch(db, body([act(1, 'JOIN', A, T0), act(1, 'LEAVE', A, T0 + 90_000)]), T0 + 100_000);
     expect(r).toEqual({ accepted: 2, ignored: 0 });

@@ -38,7 +38,7 @@ export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): Players
 
 export type PlayerView = PlayerProfile & {
   online: boolean; pingNow: number | null; nowMs: number;
-  /** « cheat » reports naming this player, and the game's [AntiCheat] warnings about them. */
+  /** Reports naming this player, and the game's [AntiCheat] warnings about them. */
   reports: FeedbackItem[]; antiCheat: RawLogRow[];
   /** Ban and mutes on each server, as last reported, and the moderation orders sent from the dashboard. */
   moderation: ServerModeration[]; orders: ModerationOrder[];

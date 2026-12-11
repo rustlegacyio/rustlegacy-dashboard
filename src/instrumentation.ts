@@ -10,7 +10,8 @@ export async function register(): Promise<void> {
   const { startDiscordStatus } = await import('./lib/discord-status');
   startDiscordStatus();
   const { startDiscordAlerts } = await import('./lib/discord-alerts');
-  startDiscordAlerts();
+  const { getDb } = await import('./lib/db/instance');
+  startDiscordAlerts(getDb());
   const { startSiteFeed } = await import('./lib/site-feed');
   startSiteFeed();
 }

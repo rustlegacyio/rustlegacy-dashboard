@@ -32,7 +32,7 @@ export function issueCode(db: Db, installId: string, serverName: string, steamId
 }
 
 /** Links the code's player to this Discord user (and uses the code up); null for an unknown or expired code. */
-export function redeemCode(db: Db, code: string, discordId: string, nowMs: number): { server: string } | null {
+export function redeemCode(db: Db, code: string, discordId: string, nowMs: number, discordName: string | null = null): { server: string } | null {
   return db.transaction(() => {
     const row = db.prepare('SELECT install_id, steam_id, server_name FROM discord_codes WHERE code = ? AND expires_at >= ?')
       .get(code.trim().toUpperCase(), nowMs) as { install_id: string; steam_id: string; server_name: string } | undefined;
@@ -43,11 +43,34 @@ export function redeemCode(db: Db, code: string, discordId: string, nowMs: numbe
        ON CONFLICT (steam_id, install_id) DO UPDATE SET discord_id = excluded.discord_id, server_name = excluded.server_name,
          linked_at = excluded.linked_at, notified_at = 0`,
     ).run(row.steam_id, row.install_id, discordId, row.server_name, nowMs);
+    db.prepare(
+      `INSERT INTO discord_accounts (steam_id, discord_id, discord_name, official, linked_at)
+       VALUES (?, ?, ?, EXISTS (SELECT 1 FROM servers WHERE install_id = ?), ?)
+       ON CONFLICT (steam_id, discord_id) DO UPDATE SET discord_name = COALESCE(excluded.discord_name, discord_name),
+         official = MAX(official, excluded.official), linked_at = excluded.linked_at`,
+    ).run(row.steam_id, discordId, discordName, row.install_id, nowMs);
     return { server: row.server_name };
   })();
 }
 
-/** Removes every link of this Discord user; how many there were. */
+/** Erases the player's Discord accounts and their raid alerts, when they ask for it; how many accounts there were. */
+export const eraseDiscord = (db: Db, steamId: string): number => db.transaction(() => {
+  db.prepare('DELETE FROM discord_links WHERE steam_id = ?').run(steamId);
+  return db.prepare('DELETE FROM discord_accounts WHERE steam_id = ?').run(steamId).changes;
+})();
+
+/** Names of the accounts linked before they were kept (and after a failed lookup). */
+async function fillDiscordNames(db: Db, token: string): Promise<void> {
+  const rows = db.prepare('SELECT DISTINCT discord_id AS id FROM discord_accounts WHERE discord_name IS NULL LIMIT 50').all() as { id: string }[];
+  for (const { id } of rows) {
+    const r = await call(token, 'GET', `/users/${id}`);
+    if (!r.ok) continue;
+    const { username } = await r.json() as { username?: string };
+    if (username) db.prepare('UPDATE discord_accounts SET discord_name = ? WHERE discord_id = ?').run(username, id);
+  }
+}
+
+/** Stops the raid alerts of this Discord user on every server; how many there were. Their account stays known (discord_accounts). */
 export const unlinkDiscord = (db: Db, discordId: string): number =>
   db.prepare('DELETE FROM discord_links WHERE discord_id = ?').run(discordId).changes;
 
@@ -67,7 +90,7 @@ export function raidRecipients(db: Db, installId: string, owners: string[], nowM
 export const raidText = (server: string) => `🚨 Your base on **${plain(server)}** is being raided!`;
 
 export const linkedText = (server: string) =>
-  `✅ Linked. I'll DM you here when your base on **${plain(server)}** is raided. Type /unlink to stop.`;
+  `✅ Linked. I'll DM you here when your base on **${plain(server)}** is raided. Type /unlink to stop the alerts.\nOur moderators can see that this Discord account and your Steam account are yours, even after /unlink. Want it erased? Ask us.`;
 
 /** Opens the DM channel and posts; 'closed' when Discord refuses (DMs off, or no server shared with the bot). */
 export async function sendDm(token: string, userId: string, content: string): Promise<'ok' | 'closed' | 'error'> {
@@ -84,14 +107,14 @@ export async function sendDm(token: string, userId: string, content: string): Pr
 
 const COMMANDS = [
   {
-    name: 'link', description: 'Get raid alerts by DM: paste the code /discord gave you in game',
+    name: 'link', description: 'Raid alerts by DM: paste the code from /discord in game. Moderators see the linked accounts',
     options: [{ type: 3, name: 'code', description: 'The 8-character code from /discord', required: true, min_length: 8, max_length: 8 }],
   },
   { name: 'unlink', description: 'Stop the raid alerts on every server' },
 ].map((c) => ({ ...c, type: 1, integration_types: [0], contexts: [0, 1] })); // guild install; usable in servers and the bot's DMs
 
 /** Production wiring (instrumentation.ts): upserts /link and /unlink at each start (POST by name leaves the app's other commands alone). */
-export function startDiscordAlerts(): void {
+export function startDiscordAlerts(db: Db): void {
   const token = alertsToken();
   if (!token || !process.env.DISCORD_PUBLIC_KEY) return;
   // The first part of a bot token is its user id in base64, which is also the application id.
@@ -101,6 +124,7 @@ export function startDiscordAlerts(): void {
       .then((r) => { if (!r.ok) console.error(`discord : commande /${c.name} refusée, HTTP ${r.status}`); })
       .catch((e) => console.error('discord : commandes', e instanceof Error ? e.message : e)); // token never logged
   }
+  fillDiscordNames(db, token).catch((e) => console.error('discord : noms', e instanceof Error ? e.message : e));
 }
 
 // DER header of an Ed25519 SPKI key: Discord gives the raw 32 bytes in hex.

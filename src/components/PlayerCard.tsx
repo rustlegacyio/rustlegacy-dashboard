@@ -3,6 +3,7 @@ import type { T } from '@/lib/i18n';
 import type { PlayerView } from '@/lib/screens/views';
 import { STEAM_ID } from '@/lib/screens/views';
 import { CountryFlag } from './CountryFlag';
+import { DiscordErase } from './DiscordErase';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
 import { FeedbackList } from './FeedbackList';
@@ -30,6 +31,7 @@ export function PlayerCard({ view, country = null, gameBan = null, t }: {
     [t.player.pingRange, ping ? `${ms(ping.min)} / ${ms(ping.max)}` : '—'],
   ];
   const closedBy = t.player.closedBy as Record<string, string>;
+  const pastNames = view.names.filter((n) => n.name !== p.name);
   return (
     <>
       <section aria-labelledby="player-name" className="flex flex-col gap-4 bg-panel px-5 py-[18px]">
@@ -65,6 +67,29 @@ export function PlayerCard({ view, country = null, gameBan = null, t }: {
         <p className="num text-sm text-muted">
           {pos ? t.player.lastPos(Math.round(pos.x), Math.round(pos.y), pos.server, t.dateTime(pos.ts)) : t.player.noPos}
         </p>
+        {pastNames.length > 0 ? (
+          <p className="break-words text-sm">
+            <span className="text-muted">{t.player.pastNames}{t.common.colon}</span>
+            {pastNames.map((n) => `${n.name} (${t.shortDateTime(n.lastSeen)})`).join(', ')}
+          </p>
+        ) : null}
+        {view.discord.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <span className="text-muted">Discord</span>
+            <ul className="flex min-w-0 flex-col gap-1">
+              {view.discord.map((d) => (
+                <li key={d.id} className="break-words">
+                  <a href={`https://discord.com/users/${d.id}`} target="_blank" rel="noopener noreferrer" className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">
+                    {d.name ?? d.id}<span className="sr-only">{t.player.newTab}</span>
+                  </a>{' '}
+                  <span className="num text-xs text-muted">{d.id} · {t.player.discordLinked(t.dateTime(d.linkedAt))}</span>
+                  {d.official ? null : <span className="block text-xs text-critical">{t.player.discordUnproven}</span>}
+                </li>
+              ))}
+            </ul>
+            <DiscordErase steamId={p.steamId} />
+          </div>
+        ) : null}
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">

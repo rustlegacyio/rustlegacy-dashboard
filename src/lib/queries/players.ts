@@ -15,7 +15,12 @@ export type PlayerProfile = {
   lastPosition: { x: number; y: number; z: number | null; ts: number; server: ServerId } | null;
   /** Over every [Players] snapshot the player was in (one every rl_stats_interval s); null before the first one. */
   ping: { avg: number; min: number; max: number } | null;
+  /** Every name the player was logged under, latest first. */
+  names: { name: string; lastSeen: number }[];
+  /** Discord accounts linked with /link. `official`: the code came from an official server, else the link is only a claim. */
+  discord: DiscordAccount[];
 };
+export type DiscordAccount = { id: string; name: string | null; official: boolean; linkedAt: number };
 
 // Whitelist: the caller's string is only a lookup key, never interpolated.
 const SORT_COLUMNS = {
@@ -39,7 +44,7 @@ const SELECT_PLAYER = `SELECT steam_id, name, first_seen, last_seen, kills, deat
 /**
  * Descending on the chosen key; unknown key falls back to last_seen. Limit clamped 1..500.
  * Playtime counts open sessions up to `nowMs`.
- * Optional filters: `search` (name contains, or exact SteamID), `sinceMs` (last seen at or after), `steamIds` (only these),
+ * Optional filters: `search` (name, past name or Discord name contains, or exact SteamID or Discord id), `sinceMs` (last seen at or after), `steamIds` (only these),
  * `exceptIds` (not these).
  */
 export function listPlayers(
@@ -53,8 +58,11 @@ export function listPlayers(
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (o.search) {
-    where.push(`(name LIKE ? ESCAPE '\\' OR steam_id = ?)`);
-    args.push(`%${escapeLike(o.search)}%`, o.search);
+    const like = `%${escapeLike(o.search)}%`;
+    where.push(`(name LIKE ? ESCAPE '\\' OR steam_id = ?
+      OR steam_id IN (SELECT steam_id FROM player_names WHERE name LIKE ? ESCAPE '\\')
+      OR steam_id IN (SELECT steam_id FROM discord_accounts WHERE discord_name LIKE ? ESCAPE '\\' OR discord_id = ?))`);
+    args.push(like, o.search, like, like, o.search);
   }
   if (o.sinceMs !== undefined) {
     where.push('last_seen >= ?');
@@ -100,5 +108,11 @@ export function getPlayer(db: Db, steamId: string, nowMs: number): PlayerProfile
   const pg = db.prepare('SELECT ping_n n, ping_sum sum, ping_min min, ping_max max FROM players WHERE steam_id = ?')
     .get(steamId) as { n: number; sum: number; min: number | null; max: number | null };
   const ping = pg.n > 0 && pg.min !== null && pg.max !== null ? { avg: Math.round(pg.sum / pg.n), min: pg.min, max: pg.max } : null;
-  return { player: toPlayer(row), sessions, events, lastPosition: pos ?? null, ping };
+  const names = db.prepare('SELECT name, last_seen AS lastSeen FROM player_names WHERE steam_id = ? ORDER BY last_seen DESC, name')
+    .all(steamId) as { name: string; lastSeen: number }[];
+  const discord = (
+    db.prepare('SELECT discord_id, discord_name, official, linked_at FROM discord_accounts WHERE steam_id = ? ORDER BY official DESC, linked_at DESC')
+      .all(steamId) as { discord_id: string; discord_name: string | null; official: number; linked_at: number }[]
+  ).map((d) => ({ id: d.discord_id, name: d.discord_name, official: d.official === 1, linkedAt: d.linked_at }));
+  return { player: toPlayer(row), sessions, events, lastPosition: pos ?? null, ping, names, discord };
 }

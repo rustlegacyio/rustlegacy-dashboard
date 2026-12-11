@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { DM_GAP_MS, CODE_TTL_MS, issueCode, raidRecipients, redeemCode, verifyDiscord } from '@/lib/discord-alerts';
+import { POST as erase } from '@/app/api/discord/erase/route';
 import { POST as relay } from '@/app/api/discord/relay/route';
 import { POST as interactions } from '@/app/api/discord/interactions/route';
 
@@ -100,6 +101,33 @@ describe('discord alerts', () => {
 
     const unlink = await interactions(signed({ type: 2, data: { name: 'unlink' }, user: { id: 'd1' } }));
     expect(((await unlink.json()) as { data: { content: string } }).data.content).toContain('Unlinked');
+  });
+
+  it('keeps who is who after /unlink, proven only from an official server, until erased', async () => {
+    const db = getDb();
+    db.prepare('UPDATE servers SET install_id = ? WHERE id = 1').run(A);
+    const link = async (install: string, user: object) => {
+      const code = issueCode(db, install, 'S', BOB, Date.now())!;
+      await interactions(signed({ type: 2, data: { name: 'link', options: [{ name: 'code', value: code }] }, user }));
+    };
+    const accounts = () => db.prepare('SELECT discord_id AS id, discord_name AS name, official FROM discord_accounts ORDER BY discord_id').all();
+    await link(B, { id: 'd1', username: 'bob_old' });
+    expect(accounts()).toEqual([{ id: 'd1', name: 'bob_old', official: 0 }]);
+    await link(A, { id: 'd1', username: 'bob_new' });
+    await link(B, { id: 'd1', username: 'bob_new' }); // a later community link does not take the proof away
+    await link(B, { id: 'd2' });
+    expect(accounts()).toEqual([{ id: 'd1', name: 'bob_new', official: 1 }, { id: 'd2', name: null, official: 0 }]);
+
+    await interactions(signed({ type: 2, data: { name: 'unlink' }, user: { id: 'd1' } }));
+    expect(raidRecipients(db, A, [BOB], Date.now())).toEqual([]);
+    expect(accounts()).toHaveLength(2);
+
+    const ask = (b: object) => erase(new Request('http://localhost/api/discord/erase', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }));
+    expect((await ask({ steamId: 'x' })).status).toBe(400);
+    expect((await ask({ steamId: BOB })).status).toBe(200);
+    expect(accounts()).toEqual([]);
+    expect(raidRecipients(db, B, [BOB], Date.now())).toEqual([]);
+    expect((await ask({ steamId: BOB })).status).toBe(404);
   });
 
   it('the relay is off without the Discord settings and checks its body', async () => {

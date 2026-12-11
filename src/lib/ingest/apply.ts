@@ -49,6 +49,11 @@ export function applyBatch(
          deaths = players.deaths + excluded.deaths,
          builds = players.builds + excluded.builds`,
     );
+    const upsertName = db.prepare(
+      `INSERT INTO player_names (steam_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)
+       ON CONFLICT (steam_id, name) DO UPDATE SET
+         first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen)`,
+    );
     const insSnap = {
       stats: db.prepare('INSERT INTO stats_snapshots (server, ts, json) VALUES (?, ?, ?)'),
       players: db.prepare('INSERT INTO players_snapshots (server, ts, json) VALUES (?, ?, ?)'),
@@ -122,6 +127,7 @@ export function applyBatch(
           const deaths = p.kind === 'DEATH' ? 1 : 0;
           const builds = p.kind === 'PLACE' || p.kind === 'BUILD' ? 1 : 0;
           upsertPlayer.run(id, p.actorName, l.ts, l.ts, kills, deaths, builds);
+          upsertName.run(id, p.actorName, l.ts, l.ts);
           if (p.kind === 'JOIN') {
             closePlayerSessions(db, l.server, id, l.ts, 'restart');
             openSession(db, l.server, id, l.ts);

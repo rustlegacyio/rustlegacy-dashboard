@@ -141,7 +141,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `ALERT_WEBHOOK_URL` | private Discord webhook for [ops alerts](#-discord) |
 | `DISCORD_BOT_TOKEN`, `DISCORD_STATUS_CHANNEL_ID`, `DISCORD_COUNTER_CHANNEL_ID` | public [player counter](#-discord) on Discord |
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | [raid alerts by DM](#-discord) |
-| `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new cheat report (in game or from the site); `DASHBOARD_URL` is the public address of this dashboard, for the link in that message |
+| `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site); `DASHBOARD_URL` is the public address of this dashboard, for the link in that message |
 | `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies); otherwise `/api/telemetry` answers 404 and the page does not exist |
 | `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
@@ -205,9 +205,13 @@ General Information), the dashboard relays raid alerts from game servers (convar
 
 1. In game, `/discord` gives an 8-character code valid for 10 min.
 2. On Discord, `/link CODE` links the account to the SteamID, for that server only; the bot sends a test DM.
-   `/unlink` removes all of the account's links.
+   `/unlink` stops the alerts on every server.
 3. On each raid (explosive damage or a destroyed piece or door, at most once per 5 min per base), linked owners get a
    DM, at most one per 10 min per server.
+
+The player's page shows the linked Discord account to moderators, even after `/unlink` (the bot says so when linking). Its
+« Erase the Discord account » button removes it and the alerts: use it when the player asks. A link made from a community
+server is marked as not proven: a modified server can ask for a code in any player's name.
 
 The relay has no token: a server can only write to players who typed `/discord` on it. The bot must share a Discord
 server with the player to DM them.

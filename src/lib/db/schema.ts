@@ -35,6 +35,15 @@ CREATE TABLE IF NOT EXISTS players (
   ping_max INTEGER
 );
 
+-- Every name a player was logged under, kept for good: they rename on Steam, a report or a chat line keeps the old one.
+CREATE TABLE IF NOT EXISTS player_names (
+  steam_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, name)
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   steam_id TEXT NOT NULL,
@@ -189,6 +198,17 @@ CREATE TABLE IF NOT EXISTS discord_links (
   PRIMARY KEY (steam_id, install_id)
 );
 CREATE INDEX IF NOT EXISTS idx_discord_links_discord ON discord_links (discord_id);
+-- Who is who, for moderation: kept after /unlink (which only stops the alerts), erased from the player's page on request.
+-- official: at least one code came from an official server. The relay has no token, so a modified community server can ask
+-- for a code in any player's name: official = 0 is a claim, not a proof.
+CREATE TABLE IF NOT EXISTS discord_accounts (
+  steam_id TEXT NOT NULL,
+  discord_id TEXT NOT NULL,
+  discord_name TEXT,
+  official INTEGER NOT NULL DEFAULT 0,
+  linked_at INTEGER NOT NULL,
+  PRIMARY KEY (steam_id, discord_id)
+);
 
 -- sbox.game figures of the whole game (every server, lobby and solo game), read every 5 min (sbox-history.ts).
 CREATE TABLE IF NOT EXISTS sbox_samples (

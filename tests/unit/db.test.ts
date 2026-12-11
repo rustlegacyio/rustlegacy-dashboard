@@ -31,6 +31,29 @@ describe('db', () => {
     expect(tableNames(db)).toContain('events');
   });
 
+  it('fills the names and Discord accounts of a database created before their tables', () => {
+    const db = openDb(':memory:');
+    const P = '76561198000000001';
+    db.exec('DROP TABLE player_names; DROP TABLE discord_accounts');
+    const ev = db.prepare("INSERT INTO events (server, ts, kind, actor_id, actor_name, cursor) VALUES (1, ?, 'CHAT', ?, ?, ?)");
+    ev.run(10, P, 'Old', 'a');
+    ev.run(20, P, 'Old', 'b');
+    ev.run(30, P, 'New', 'c');
+    ev.run(30, 'bot:1', 'Rex', 'd');
+    db.prepare("UPDATE servers SET install_id = 'official' WHERE id = 1").run();
+    const link = db.prepare('INSERT INTO discord_links (steam_id, install_id, discord_id, server_name, linked_at) VALUES (?, ?, ?, ?, ?)');
+    link.run(P, 'official', 'd1', 'EU', 5);
+    link.run(P, 'community', 'd2', 'X', 6);
+    migrate(db);
+    migrate(db);
+    expect(db.prepare('SELECT * FROM player_names ORDER BY name').all()).toEqual([
+      { steam_id: P, name: 'New', first_seen: 30, last_seen: 30 }, { steam_id: P, name: 'Old', first_seen: 10, last_seen: 20 },
+    ]);
+    expect(db.prepare('SELECT discord_id, official FROM discord_accounts ORDER BY discord_id').all()).toEqual([
+      { discord_id: 'd1', official: 1 }, { discord_id: 'd2', official: 0 },
+    ]);
+  });
+
   it('adds unreadable_reason to a raw_logs table created before the column', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rl-mig-'));
     try {

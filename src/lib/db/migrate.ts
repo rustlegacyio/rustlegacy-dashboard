@@ -8,6 +8,9 @@ export function migrate(db: Database): void {
     const cols = db.prepare("SELECT name FROM pragma_table_info('raw_logs')").all() as { name: string }[];
     if (!cols.some((c) => c.name === 'unreadable_reason')) db.exec('ALTER TABLE raw_logs ADD COLUMN unreadable_reason TEXT');
   }
+  const isNew = (table: string) => !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  const newNames = isNew('player_names');
+  const newAccounts = isNew('discord_accounts');
   db.exec(SCHEMA_SQL);
   // Created before chat replies: every old row is a popup announcement.
   const ann = db.prepare("SELECT name FROM pragma_table_info('announcements')").all() as { name: string }[];
@@ -44,6 +47,17 @@ export function migrate(db: Database): void {
   // Samples from before a second machine: all from the main one (host '').
   const ms = db.prepare("SELECT name FROM pragma_table_info('machine_samples')").all() as { name: string }[];
   if (!ms.some((c) => c.name === 'host')) db.exec("ALTER TABLE machine_samples ADD COLUMN host TEXT NOT NULL DEFAULT ''");
+  // First start with these tables: past names from every event, and the accounts already linked for the raid alerts.
+  if (newNames) {
+    db.exec(`INSERT INTO player_names (steam_id, name, first_seen, last_seen)
+      SELECT actor_id, actor_name, MIN(ts), MAX(ts) FROM events
+      WHERE length(actor_id) = 17 AND actor_id NOT LIKE 'bot:%' AND actor_name IS NOT NULL GROUP BY actor_id, actor_name`);
+  }
+  if (newAccounts) {
+    db.exec(`INSERT INTO discord_accounts (steam_id, discord_id, official, linked_at)
+      SELECT steam_id, discord_id, MAX(install_id IN (SELECT install_id FROM servers WHERE install_id IS NOT NULL)), MAX(linked_at)
+      FROM discord_links GROUP BY steam_id, discord_id`);
+  }
   // The two servers that existed before the registry keep their old labels.
   db.exec(`INSERT OR IGNORE INTO servers (id, name, region) VALUES
     (1, 'Rust Legacy Official EU #1', 'EU'), (2, 'Rust Legacy Official EU #2', 'EU')`);

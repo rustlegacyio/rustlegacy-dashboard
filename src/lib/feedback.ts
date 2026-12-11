@@ -55,7 +55,7 @@ function toFeedbackItem(r: FeedbackRow): FeedbackItem {
   };
 }
 
-/** The latest « cheat » reports naming `steamId` (every server), newest first: the player page. */
+/** The latest reports naming `steamId` (every server), newest first: the player page. */
 export function getReportsAgainst(db: Db, steamId: string, limit = 20): FeedbackItem[] {
   if (!/^\d{17}$/.test(steamId)) return [];
   const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
@@ -64,7 +64,7 @@ export function getReportsAgainst(db: Db, steamId: string, limit = 20): Feedback
       `SELECT ${cols}, r.event_id IS NOT NULL AS is_read FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
        WHERE e.kind = 'FEEDBACK' AND e.detail LIKE ? ORDER BY e.id DESC LIMIT ?`,
     )
-    .all(`type=cheat % target=% (${steamId}) :: %`, limit) as FeedbackRow[];
+    .all(`type=% target=% (${steamId}) :: %`, limit) as FeedbackRow[];
   // the LIKE also matches a reporter's text quoting « (SteamID) :: »: keep the reports whose parsed target is this player
   return rows.map(toFeedbackItem).filter((f) => f.target?.steamId === steamId);
 }
