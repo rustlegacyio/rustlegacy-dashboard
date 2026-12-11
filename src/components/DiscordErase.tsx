@@ -16,7 +16,7 @@ export function DiscordErase({ steamId }: { steamId: string }) {
     setBusy(true);
     setFailed(false);
     try {
-      const res = await fetch('/api/discord/erase', {
+      const res = await fetch('/api/players/erase-discord', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ steamId }),

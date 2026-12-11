@@ -1,6 +1,6 @@
 import { getDb } from '@/lib/db/instance';
 import { readLimited } from '@/lib/ingest/http';
-import { alertsToken, linkedText, redeemCode, sendDm, unlinkDiscord, verifyDiscord } from '@/lib/discord-alerts';
+import { alertsToken, KEPT, linkedText, redeemCode, sendDm, unlinkDiscord, verifyDiscord } from '@/lib/discord-alerts';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +41,7 @@ export async function POST(req: Request): Promise<Response> {
 
   if (i.data?.name === 'unlink') {
     const n = unlinkDiscord(getDb(), userId);
-    return reply(n ? `Unlinked: no more raid alerts (${n} server${n > 1 ? 's' : ''}).` : 'Nothing to unlink.');
+    return reply(n ? `Alerts stopped (${n} server${n > 1 ? 's' : ''}). ${KEPT}` : 'No raid alerts to stop.');
   }
   if (i.data?.name === 'link') {
     const code = String(i.data.options?.find((o) => o.name === 'code')?.value ?? '');
@@ -50,7 +50,7 @@ export async function POST(req: Request): Promise<Response> {
     // A test DM now, so a player with closed DMs learns it here rather than during a raid.
     const dm = await sendDm(token, userId, linkedText(linked.server));
     return reply(dm === 'closed'
-      ? `Linked to ${linked.server}, but I can't DM you: stay in this Discord server and allow direct messages from its members.`
+      ? `Linked to ${linked.server}, but I can't DM you: stay in this Discord server and allow direct messages from its members. ${KEPT}`
       : `Linked to ${linked.server}. Raid alerts will come by direct message.`);
   }
   return reply('Unknown command.');

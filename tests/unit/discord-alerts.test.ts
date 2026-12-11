@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { DM_GAP_MS, CODE_TTL_MS, issueCode, raidRecipients, redeemCode, verifyDiscord } from '@/lib/discord-alerts';
-import { POST as erase } from '@/app/api/discord/erase/route';
+import { POST as erase } from '@/app/api/players/erase-discord/route';
 import { POST as relay } from '@/app/api/discord/relay/route';
 import { POST as interactions } from '@/app/api/discord/interactions/route';
 
@@ -100,7 +100,7 @@ describe('discord alerts', () => {
     expect(JSON.parse(message![1].body as string).content).toBe(String.raw`🚨 Your base on **EU \#1** is being raided!`); // markdown escaped
 
     const unlink = await interactions(signed({ type: 2, data: { name: 'unlink' }, user: { id: 'd1' } }));
-    expect(((await unlink.json()) as { data: { content: string } }).data.content).toContain('Unlinked');
+    expect(((await unlink.json()) as { data: { content: string } }).data.content).toMatch(/Alerts stopped.*even after \/unlink/);
   });
 
   it('keeps who is who after /unlink, proven only from an official server, until erased', async () => {
@@ -122,7 +122,7 @@ describe('discord alerts', () => {
     expect(raidRecipients(db, A, [BOB], Date.now())).toEqual([]);
     expect(accounts()).toHaveLength(2);
 
-    const ask = (b: object) => erase(new Request('http://localhost/api/discord/erase', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }));
+    const ask = (b: object) => erase(new Request('http://localhost/api/players/erase-discord', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }));
     expect((await ask({ steamId: 'x' })).status).toBe(400);
     expect((await ask({ steamId: BOB })).status).toBe(200);
     expect(accounts()).toEqual([]);

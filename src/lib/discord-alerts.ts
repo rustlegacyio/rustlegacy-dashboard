@@ -89,8 +89,11 @@ export function raidRecipients(db: Db, installId: string, owners: string[], nowM
 /** No attacker name: the owner learns that a raid is on, not who does it. */
 export const raidText = (server: string) => `🚨 Your base on **${plain(server)}** is being raided!`;
 
+/** What a player must know before and after /unlink: the account stays known (discord_accounts). */
+export const KEPT = 'Our moderators can see that this Discord account and your Steam account are yours, even after /unlink. Want it erased? Ask us.';
+
 export const linkedText = (server: string) =>
-  `✅ Linked. I'll DM you here when your base on **${plain(server)}** is raided. Type /unlink to stop the alerts.\nOur moderators can see that this Discord account and your Steam account are yours, even after /unlink. Want it erased? Ask us.`;
+  `✅ Linked. I'll DM you here when your base on **${plain(server)}** is raided. Type /unlink to stop the alerts.\n${KEPT}`;
 
 /** Opens the DM channel and posts; 'closed' when Discord refuses (DMs off, or no server shared with the bot). */
 export async function sendDm(token: string, userId: string, content: string): Promise<'ok' | 'closed' | 'error'> {
