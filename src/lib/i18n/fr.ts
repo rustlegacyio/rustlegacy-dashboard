@@ -492,7 +492,7 @@ const fr = {
       ` Chaleur des ${kinds} : ${p(n, 'événement', 'événements')}, jusqu'à ${max} par case de 50 m.`,
   },
   community: {
-    help: 'Serveurs et lobbys vus dans les dernières 24 h grâce à leur télémétrie (rl_telemetry_enabled, active par défaut). Déclaré par chaque serveur, non vérifié.',
+    help: 'Serveurs et lobbys vus dans les dernières 24 h grâce à leur télémétrie (serveur dédié : rl_telemetry_enabled, active par défaut ; lobby : seulement si son hôte a accepté). Déclaré par chaque serveur, non vérifié.',
     official: 'Officiels',
     dedicated: 'Serveurs dédiés',
     lobbies: 'Lobbys',

@@ -487,7 +487,7 @@ const de: T = {
     ariaHeat: (kinds, n, max) => ` Hitze von ${kinds}: ${p(n, 'Ereignis', 'Ereignisse')}, bis zu ${max} pro 50-m-Feld.`,
   },
   community: {
-    help: 'Server und Lobbys der letzten 24 h, über ihre Telemetrie (rl_telemetry_enabled, standardmäßig an). Von jedem Server selbst gemeldet, nicht geprüft.',
+    help: 'Server und Lobbys der letzten 24 h, über ihre Telemetrie (dedizierte Server: rl_telemetry_enabled, standardmäßig an; Lobbys: nur mit Zustimmung des Hosts). Von jedem Server selbst gemeldet, nicht geprüft.',
     official: 'Offiziell',
     dedicated: 'Dedizierte Server',
     lobbies: 'Lobbys',

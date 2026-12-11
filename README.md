@@ -109,10 +109,10 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
 - Lines sent: game events (`[Activity]`, `[Bot]`, `[Stats]`...) and the game's server-side warnings and errors (world
   save, Hall of Fame, console commands), shown with a `Warning:` / `Error:` prefix on the Logs page. s&box engine errors
   and uncaught exceptions stay in the server console: the game's code cannot read the engine's log stream.
-- Telemetry (on by default, `rl_telemetry_enabled 0` to turn it off): every 5 min, every host (dedicated server or
-  lobby) sends the **official** dashboard its name, version, players and slots, uptime, next wipe, whether it is a
-  dedicated server or a lobby, its frame time (average, worst, hitches) and aggregated network figures (players' ping
-  p50/p95/max, bandwidth in and out, connection quality). No SteamIDs, no player list, no events; the server or lobby
+- Telemetry: every 5 min, a dedicated server (by default, `rl_telemetry_enabled 0` to turn it off) or a lobby (only if its
+  host accepted the usage statistics below) sends the **official** dashboard its name, version, players and slots, uptime,
+  next wipe, whether it is a dedicated server or a lobby, its frame time (average, worst, hitches) and aggregated network
+  figures (players' ping p50/p95/max, bandwidth in and out, connection quality). No SteamIDs, no player list, no events; the server or lobby
   name is sent as set (a lobby's default name holds its host's Steam name). The host prints one console line when it
   starts sending.
 - Usage statistics (asked on the game's main menu, off until the player accepts, changed at any time in the options): the

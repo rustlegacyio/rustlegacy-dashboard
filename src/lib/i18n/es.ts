@@ -487,7 +487,7 @@ const es: T = {
     ariaHeat: (kinds, n, max) => ` Calor de ${kinds}: ${p(n, 'evento', 'eventos')}, hasta ${max} por casilla de 50 m.`,
   },
   community: {
-    help: 'Servidores y lobbies vistos en las últimas 24 h gracias a su telemetría (rl_telemetry_enabled, activa por defecto). Declarado por cada servidor, sin verificar.',
+    help: 'Servidores y lobbies vistos en las últimas 24 h gracias a su telemetría (servidor dedicado: rl_telemetry_enabled, activa por defecto; lobby: solo si su anfitrión aceptó). Declarado por cada servidor, sin verificar.',
     official: 'Oficiales',
     dedicated: 'Servidores dedicados',
     lobbies: 'Lobbies',

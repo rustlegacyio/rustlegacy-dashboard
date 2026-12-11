@@ -30,8 +30,8 @@ const schema = z.object({
 const err = (status: number, error: string) => Response.json({ error }, { status });
 
 /**
- * Pings of community servers (rl_telemetry_enabled, on by default, every 5 min). No token: the data is declared by each server and shown
- * as such. Only the official dashboard turns it on (TELEMETRY_ENABLED=1); anywhere else the endpoint does not exist.
+ * Pings of community servers (a dedicated server by default, a lobby if its host agreed, every 5 min). No token: the data is
+ * declared by each server and shown as such. Only the official dashboard turns it on (TELEMETRY_ENABLED=1); anywhere else the endpoint does not exist.
  */
 export async function POST(req: Request): Promise<Response> {
   if (process.env.TELEMETRY_ENABLED !== '1') return err(404, 'not found');
