@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import type { T } from '@/lib/i18n';
-import { MACHINE_PERIODS, type MachineParams, machineHref } from '@/lib/screens/machine-params';
 import type { MachinePoint } from '@/lib/queries/machine';
 import { type MachineView, ratioPercent, type ServiceView } from '@/lib/screens/machine-view';
 import { isAgentSilent } from '@/lib/silence';
@@ -8,7 +7,6 @@ import { logsHref } from '@/lib/screens/logs-params';
 import { sanitizeLogLine } from '@/lib/screens/log-text';
 
 import { EmptyState } from './EmptyState';
-import { segClass, segGroup } from './tab-class';
 import { Panel } from './Panel';
 
 const fmtLoad = (n: number, t: T) => (Number.isFinite(n) ? t.fixed(n, 2) : '—');
@@ -46,31 +44,6 @@ function ServiceBlock({ s, t }: { s: ServiceView; t: T }) {
         </dd>
       </dl>
     </div>
-  );
-}
-
-export function MachinePeriodNav({ params, t }: { params: MachineParams; t: T }) {
-  return (
-    <nav aria-label={t.common.period} className="flex items-center gap-2">
-      <span className="text-sm font-bold text-muted">{t.common.period}</span>
-      <ul className={segGroup}>
-        {MACHINE_PERIODS.map((p) => {
-          const active = p.value === params.period;
-          return (
-            <li key={p.value}>
-              <Link
-                href={machineHref({ period: p.value, scope: params.scope })}
-                aria-current={active ? 'true' : undefined}
-                className={segClass(active)}
-                scroll={false}
-              >
-                {t.periods[p.value]}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
   );
 }
 

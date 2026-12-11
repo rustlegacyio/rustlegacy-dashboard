@@ -1,13 +1,10 @@
-import Link from 'next/link';
 import type { BotsView } from '@/lib/screens/bots-view';
-import { BOTS_PERIODS, botsHref, type BotsParams } from '@/lib/screens/bots-params';
 import type { BotRow } from '@/lib/queries/bots';
 import type { T } from '@/lib/i18n';
 import { ChatLog } from './ChatLog';
 import { EmptyState } from './EmptyState';
 import { FeedRow } from './FeedRow';
 import { Panel } from './Panel';
-import { segClass, segGroup } from './tab-class';
 
 type Tone = { dot: string; key: keyof T['bots']['tone'] };
 
@@ -23,26 +20,6 @@ export function botTone(b: BotRow): Tone {
 const th = 'font-bold px-3 py-2 text-left text-xs text-muted';
 const td = 'px-3 py-2 align-top';
 const metres = (n: number | null) => (n === null ? '—' : `${Math.round(n)}`);
-
-export function BotsPeriodNav({ params, t }: { params: BotsParams; t: T }) {
-  return (
-    <nav aria-label={t.common.period} className="flex items-center gap-2">
-      <span className="text-sm font-bold text-muted">{t.common.period}</span>
-      <ul className={segGroup}>
-        {BOTS_PERIODS.map((p) => {
-          const active = p.value === params.period;
-          return (
-            <li key={p.value}>
-              <Link href={botsHref({ period: p.value, scope: params.scope })} aria-current={active ? 'true' : undefined} className={segClass(active)} scroll={false}>
-                {t.periods[p.value]}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
 
 /** Current bots (latest [Bots] line of each server) with their kills and deaths over the chosen period. */
 export function BotsTable({ view, t, periodLabel = t.bots.overPeriod }: { view: BotsView; t: T; periodLabel?: string }) {

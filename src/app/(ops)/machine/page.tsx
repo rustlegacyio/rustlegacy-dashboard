@@ -1,9 +1,10 @@
 import { PageHead } from '@/components/PageHead';
 import { GameCharts, MachineCharts } from '@/components/MachineCharts';
-import { MachinePeriodNav, MachineStatus } from '@/components/MachineStatus';
+import { MachineStatus } from '@/components/MachineStatus';
+import { PeriodNav } from '@/components/PeriodNav';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
-import { parseMachineParams } from '@/lib/screens/machine-params';
+import { MACHINE_PERIODS, machineHref, parseMachineParams } from '@/lib/screens/machine-params';
 import { getGamePerfSeries } from '@/lib/queries/machine';
 import { chartRows, getMachineView, perfRows } from '@/lib/screens/machine-view';
 import type { SearchParams } from '@/lib/screens/players-params';
@@ -29,7 +30,7 @@ export default async function MachinePage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHead title={t.screens['/machine']} icon="machine">
-        <MachinePeriodNav params={params} t={t} />
+        <PeriodNav periods={MACHINE_PERIODS} current={params.period} href={(period) => machineHref({ period, scope: params.scope })} t={t} />
       </PageHead>
       <MachineStatus view={view} labels={machineLabels} nowMs={nowMs} t={t} />
       {perf.frame.length ? <GameCharts {...perf} services={services} period={params.period} /> : null}

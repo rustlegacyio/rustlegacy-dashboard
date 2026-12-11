@@ -1,8 +1,9 @@
 import { PageHead } from '@/components/PageHead';
-import { BotsChat, BotsHistory, BotsPeriodNav, BotsTable } from '@/components/BotsTable';
+import { BotsChat, BotsHistory, BotsTable } from '@/components/BotsTable';
+import { PeriodNav } from '@/components/PeriodNav';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
-import { parseBotsParams } from '@/lib/screens/bots-params';
+import { BOTS_PERIODS, botsHref, parseBotsParams } from '@/lib/screens/bots-params';
 import { getBotsView } from '@/lib/screens/bots-view';
 import type { SearchParams } from '@/lib/screens/players-params';
 
@@ -17,7 +18,7 @@ export default async function BotsPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHead title={t.screens['/bots']} icon="bots">
-        <BotsPeriodNav params={params} t={t} />
+        <PeriodNav periods={BOTS_PERIODS} current={params.period} href={(period) => botsHref({ period, scope: params.scope })} t={t} />
       </PageHead>
       <BotsTable view={view} periodLabel={periodLabel} t={t} />
       <div className="grid gap-4 xl:grid-cols-2">
