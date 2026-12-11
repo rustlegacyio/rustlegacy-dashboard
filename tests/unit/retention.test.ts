@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb, type Db } from '@/lib/db/client';
-import { runRetention, WEB_REPORT_DAYS } from '@/lib/retention';
+import { CHAT_DAYS, runRetention, SESSION_DAYS, WEB_REPORT_DAYS } from '@/lib/retention';
+import { applyBatch } from '@/lib/ingest/apply';
+import { getPlayer, listPlayers } from '@/lib/queries/players';
 import { setFeedbackRead } from '@/lib/feedback';
 import { storeWebReport } from '@/lib/report-alerts';
 import { backupTo, latestBackupMs } from '@/lib/backup';
@@ -81,25 +83,92 @@ describe('runRetention: plain tables', () => {
     expect(count(db, table)).toBe(2);
   });
 
-  it('never touches events/players/sessions/agent_state, even with a huge old dataset', () => {
+  it('never touches kills, players and agent_state, even with a huge old dataset', () => {
     const db = openDb(':memory:');
     const ins = db.transaction(() => {
       for (let i = 0; i < 3000; i++) {
         const ts = NOW - (400 + (i % 500)) * DAY;
         db.prepare('INSERT INTO events (server, ts, kind, cursor) VALUES (1, ?, ?, ?)').run(ts, 'KILL', `c${i}`);
         db.prepare('INSERT INTO players (steam_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)').run(`s${i}`, 'n', ts, ts);
-        db.prepare('INSERT INTO sessions (steam_id, server, joined_at, left_at, closed_by) VALUES (?, 1, ?, ?, ?)').run(`s${i}`, ts, ts + 1, 'leave');
       }
       db.prepare('INSERT INTO agent_state (id, last_seen) VALUES (1, ?)').run(NOW - 900 * DAY);
     });
     ins();
-    const before = { e: dump(db).events, p: dump(db).players, s: dump(db).sessions, a: dump(db).agent_state };
+    const before = { e: dump(db).events, p: dump(db).players, a: dump(db).agent_state };
     runRetention(db, NOW);
     const after = dump(db);
     expect(after.events).toEqual(before.e);
     expect(after.players).toEqual(before.p);
-    expect(after.sessions).toEqual(before.s);
     expect(after.agent_state).toEqual(before.a);
+  });
+
+  it('chat goes after 90 days wherever it is kept; reports, other admin lines and moderation orders stay', () => {
+    expect(CHAT_DAYS).toBe(90); // the number on the website's privacy page
+    const db = openDb(':memory:');
+    const bob = '76561198000000002';
+    const typed = [
+      `[Activity] CHAT Bob (${bob}) at 1 2 3 hello`,
+      `[Activity] CHAT Bob (${bob}) at 1 2 3 [Team] behind the rock`,
+      `[Activity] CHAT Gizmo (bot:4) nice base`,
+      `[Activity] WHISPER Bob (${bob}) at 1 2 3 to=Carol (76561198000000003) :: code 1234`,
+      `[Activity] REPLY Bob (${bob}) at 1 2 3 to=Admin (dashboard) :: thanks`,
+      `[Activity] COMMAND Bob (${bob}) at 1 2 3 /c raid tonight`,
+      `[Admin] Zoe: Message sent to Bob: stop that (on the player of Bob, ${bob})`,
+    ];
+    const kept = [
+      `[Activity] FEEDBACK Bob (${bob}) at 1 2 3 type=behaviour v=2.0.0 mode=vanilla target=Carol (76561198000000003) :: she wrote insults`,
+      `[Activity] KILL Bob (${bob}) at 1 2 3 victim=Carol (76561198000000003) type=Bullet`,
+      `[Admin] Zoe: Banned Carol (76561198000000003) for 1 d 0 h: cheat.`,
+    ];
+    const limit = NOW - 90 * DAY;
+    [limit - 1, limit].forEach((ts, i) => {
+      const batch = [...typed, ...kept].map((line, j) => ({ server: 1, cursor: `${i}-${j}`, ts, line }));
+      expect(applyBatch(db, { agent_version: '1', batch }, ts).accepted).toBe(batch.length);
+      const order = db.prepare("INSERT INTO announcements (server, created_at, text, kind, target) VALUES (1, ?, 'x', ?, ?)");
+      for (const kind of ['say', 'whisper', 'ban', 'announce']) order.run(ts, kind, bob);
+    });
+    expect(runRetention(db, NOW).deleted.chat).toBe(typed.length + 2);
+    const left = (ts: number) => (db.prepare('SELECT kind FROM events WHERE ts = ? ORDER BY id').all(ts) as { kind: string }[]).map((e) => e.kind);
+    expect(left(limit - 1)).toEqual(['FEEDBACK', 'KILL', 'ADMIN']);
+    expect(left(limit)).toHaveLength(typed.length + kept.length);
+    expect((db.prepare('SELECT kind FROM announcements WHERE created_at < ? ORDER BY id').all(limit) as { kind: string }[]).map((a) => a.kind)).toEqual(['ban', 'announce']);
+    expect(count(db, 'announcements')).toBe(6);
+    expect(count(db, 'raw_logs')).toBe(0); // the raw copy of every line was gone at 14 days
+  });
+
+  it('sessions go 12 months after their end, with their JOIN and LEAVE; play time, counters and names do not move', () => {
+    expect(SESSION_DAYS).toBe(365);
+    const db = openDb(':memory:');
+    const bob = '76561198000000002';
+    const HOUR = 3_600_000;
+    const limit = NOW - 365 * DAY;
+    let n = 0;
+    const line = (ts: number, line: string, server = 1) => applyBatch(db, { agent_version: '1', batch: [{ server, cursor: `s${++n}`, ts, line }] }, ts);
+    const session = (from: number, to: number, server = 1) => {
+      line(from, `[Activity] JOIN Bob (${bob})`, server);
+      line(from + 1, `[Activity] KILL Bob (${bob}) at 1 2 3 victim=Carol (76561198000000003) type=Bullet`, server);
+      line(to, `[Activity] LEAVE Bob (${bob}) at 1 2 3`, server);
+    };
+    session(limit - 10 * HOUR, limit - 1); // over: goes
+    session(limit - 2 * HOUR, limit, 2); // ended exactly 12 months ago: stays, its JOIN is older
+    session(NOW - 5 * HOUR, NOW - 4 * HOUR);
+    line(NOW - HOUR, `[Activity] JOIN Bob (${bob})`); // playing now
+    const totals = () => ({ list: listPlayers(db, { sort: 'playtime', limit: 10, offset: 0, nowMs: NOW }), page: getPlayer(db, bob, NOW)?.player, names: getPlayer(db, bob, NOW)?.names });
+    const before = totals();
+    expect(before.page).toMatchObject({ kills: 3, playtimeS: (10 + 2 + 1 + 1) * 3600 });
+    expect(runRetention(db, NOW).deleted).toMatchObject({ sessions: 1, joins_leaves: 3 });
+    expect((db.prepare('SELECT left_at AS t FROM sessions ORDER BY id').all() as { t: number | null }[]).map((s) => s.t)).toEqual([limit, NOW - 4 * HOUR, null]);
+    expect(count(db, "events WHERE kind IN ('JOIN', 'LEAVE')")).toBe(4);
+    expect(totals()).toEqual(before);
+  });
+
+  it('a session left open for a year by a dead server goes too, without its phantom play time', () => {
+    const db = openDb(':memory:');
+    const bob = '76561198000000002';
+    applyBatch(db, { agent_version: '1', batch: [{ server: 1, cursor: 'a', ts: NOW - 366 * DAY, line: `[Activity] JOIN Bob (${bob})` }] }, NOW);
+    expect(getPlayer(db, bob, NOW)?.player.playtimeS).toBe(366 * 86_400);
+    expect(runRetention(db, NOW).deleted.sessions).toBe(1);
+    expect(getPlayer(db, bob, NOW)?.player.playtimeS).toBe(0);
   });
 
   it('website reports go after 12 months with their read mark; in-game reports and the rest of events stay', () => {
@@ -123,7 +192,7 @@ describe('runRetention: plain tables', () => {
 
   it('returns a count for every managed table (0 when nothing to do)', () => {
     const r = runRetention(openDb(':memory:'), NOW);
-    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, community_servers: 0, usage_events: 0, web_reports: 0 });
+    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, community_servers: 0, usage_events: 0, web_reports: 0, chat: 0, joins_leaves: 0, sessions: 0 });
   });
 });
 
@@ -545,8 +614,11 @@ describe('clock guards (fix round 1)', () => {
         db.prepare(`INSERT INTO ${t} (${cols.map((c) => c.name)}) VALUES (${cols.map(() => '?')})`).run(...cols.map(at));
       });
     }
+    db.prepare("INSERT INTO events (server, ts, kind, cursor) VALUES (1, ?, 'CHAT', 'old')").run(NOW - 91 * DAY);
+    db.prepare("INSERT INTO sessions (steam_id, server, joined_at, left_at) VALUES ('x', 1, ?, ?)").run(NOW - 367 * DAY, NOW - 366 * DAY);
     const r = nightlyRetention(db, NOW); // the newest raw log is 13 days old
     expect(r.skip).toMatch(/horloge suspecte/);
+    expect(r.deleted).toMatchObject({ chat: 1, sessions: 1 });
     for (const t of Object.keys(tables)) expect([t, count(t)]).toEqual([t, t === 'stats_snapshots' ? 2 : 1]);
     addTs(db, 'raw_logs', NOW); // the servers talk again: everything is cleaned
     expect(nightlyRetention(db, NOW)).toMatchObject({ skip: null, deleted: { stats_snapshots: 1 } });

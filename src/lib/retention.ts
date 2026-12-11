@@ -15,6 +15,17 @@ export const SBOX_SAMPLE_DAYS = 400;
 export const USAGE_DAYS = 90;
 /** Reports sent from the website's form: 12 months. Those sent in game are kept. */
 export const WEB_REPORT_DAYS = 365;
+/** What players type; also a number of the privacy page. */
+export const CHAT_DAYS = 90;
+/** Sessions, 12 months after they ended; also on the privacy page. The total play time is in `players`, it stays. */
+export const SESSION_DAYS = 365;
+
+/**
+ * Every event that holds typed chat: CHAT (public, and the team, room and plugin channels), whispers, chat commands (a plugin's
+ * clan chat is « /c text »), and an admin's message to one player, which the game only writes as an [Admin] line. Not FEEDBACK: a
+ * report holds what its author wrote in the form, the game attaches no chat line to it.
+ */
+const TYPED_SQL = "(kind IN ('CHAT', 'WHISPER', 'REPLY', 'COMMAND') OR (kind = 'ADMIN' AND detail LIKE 'Message sent to %'))";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -125,14 +136,14 @@ ${b}`;
 }
 
 /**
- * Nightly cleanup. players/sessions/agent_state are never touched, nor events except the website's reports. A row is deleted when
- * strictly older than its cutoff (ts < now - N days; a row exactly N days old stays).
+ * Nightly cleanup. players, player_names and agent_state are never touched; of the events, only the chat, the joins and leaves,
+ * and the website's reports go. A row is deleted when strictly older than its cutoff (ts < now - N days; a row exactly N days old stays).
  * Each table is handled in its own transaction; the work is bounded because a nightly run only
  * sees about one day of new data, and a first run over a backlog goes one day of machine samples
  * at a time. `deleted.machine_samples` counts rows removed by age plus rows removed by
  * downsampling (raw rows replaced minus averaged rows written).
  *
- * The website's privacy page gives players these durations: raw logs, positions, community servers, usage, web reports.
+ * The website's privacy page gives players these durations: raw logs, positions, chat, sessions, community servers, usage, web reports.
  * They are deleted every night. `promisedOnly` leaves the rest alone (see retentionSkipReason).
  */
 export function runRetention(db: Db, nowMs: number, promisedOnly = false): { deleted: Record<string, number> } {
@@ -151,6 +162,18 @@ export function runRetention(db: Db, nowMs: number, promisedOnly = false): { del
     db.prepare(`DELETE FROM feedback_reads WHERE event_id IN (SELECT id ${old})`).run(before);
     return db.prepare(`DELETE ${old}`).run(before).changes;
   })();
+  deleted.chat = db.transaction(() => {
+    const before = nowMs - CHAT_DAYS * DAY;
+    // the dashboard's own chat lines and whispers; the moderation orders of the same table stay
+    const sent = db.prepare("DELETE FROM announcements WHERE kind IN ('say', 'whisper') AND created_at < ?").run(before).changes;
+    return sent + db.prepare(`DELETE FROM events WHERE ${TYPED_SQL} AND ts < ?`).run(before).changes;
+  })();
+  // the JOIN and LEAVE events are the same sessions under another form
+  const sessionsBefore = nowMs - SESSION_DAYS * DAY;
+  deleted.joins_leaves = db.prepare("DELETE FROM events WHERE kind IN ('JOIN', 'LEAVE') AND ts < ?").run(sessionsBefore).changes;
+  // players.playtime_s got the session when it closed. One still open after a year never really closed (dead server): its time,
+  // which the player pages add while it is open, was never played
+  deleted.sessions = db.prepare('DELETE FROM sessions WHERE COALESCE(left_at, joined_at) < ?').run(sessionsBefore).changes;
   if (promisedOnly) return { deleted };
   deleted.machine_samples = byAge('machine_samples', MACHINE_AVG_DAYS) + downsampleMachine(db, nowMs);
   deleted.bot_snapshots = byAge('bot_snapshots', BOT_SNAPSHOT_DAYS);
