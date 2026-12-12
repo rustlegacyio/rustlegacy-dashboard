@@ -511,7 +511,7 @@ const ru: T = {
     fresh: 'Новые',
     others: 'Остальные',
     preset: 'Режим',
-    presets: { vanilla: 'Vanilla 2015', enhanced: 'Legacy+', unknown: 'Неизвестно' },
+    presets: { vanilla: 'Vanilla 2015', enhanced: 'Legacy+', modded: 'Modded', unknown: 'Неизвестно' },
     sessions: 'Сессии',
     sessionsSub: 'запуски игры, приславшие данные',
     firstLaunches: 'Первые запуски',
@@ -538,7 +538,7 @@ const ru: T = {
     values: {
       panel: { browser: 'Браузер серверов', host: 'Создать игру', options: 'Настройки', achievements: 'Достижения', patchnotes: 'Список изменений', hostingguide: 'Руководство по хостингу', server: 'О сервере' },
       server_tab: { official: 'Официальные', community: 'Сообщество', lobbies: 'Лобби', history: 'История' },
-      filter: { all: 'Все', enhanced: 'Legacy+', vanilla: 'Vanilla 2015' },
+      filter: { all: 'Все', enhanced: 'Legacy+', vanilla: 'Vanilla 2015', modded: 'Modded' },
       card_tab: { server: 'Этот сервер', all: 'Все правила', compare: 'Сравнить оба' },
       use: { inventory: 'Инвентарь', craft: 'Крафт', map: 'Карта', build: 'Строительство', chat: 'Чат', vehicle: 'Транспорт', team: 'Команда' },
     },

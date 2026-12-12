@@ -26,9 +26,9 @@ describe('the closed list of events', () => {
 
   it('accepts every event of the contract with each of its values', () => {
     for (const [e, values] of Object.entries(USAGE_VALUES)) for (const v of values) expect(ok({ s: 0, e, v }), `${e} ${v}`).toBe(true);
-    for (const v of ['auto:vanilla', 'auto:enhanced', 'badge:vanilla', 'badge:enhanced']) expect(ok({ s: 1, e: 'card_open', v }), v).toBe(true);
+    for (const v of ['auto:vanilla', 'auto:enhanced', 'badge:vanilla', 'badge:enhanced', 'auto:modded']) expect(ok({ s: 1, e: 'card_open', v }), v).toBe(true);
     for (const v of ['join', 'closed']) for (const n of [0, 13, 3600]) expect(ok({ s: 1, e: 'card_close', v, n }), v).toBe(true);
-    for (const kind of ['official', 'community', 'lobby']) for (const preset of ['vanilla', 'enhanced', 'unknown']) {
+    for (const kind of ['official', 'community', 'lobby']) for (const preset of ['vanilla', 'enhanced', 'modded', 'unknown']) {
       for (const n of [0, 1]) expect(ok({ s: 1, e: 'join', v: `${kind}:${preset}`, n })).toBe(true);
       for (const n of [1, 2, 5, 10, 20, 30, 60, 120]) expect(ok({ s: 604_800, e: 'played', v: `${kind}:${preset}`, n })).toBe(true);
     }

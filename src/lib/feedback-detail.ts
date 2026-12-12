@@ -8,14 +8,14 @@ export const isReport = (type: string): boolean => type === 'cheat' || type === 
 export type FeedbackTarget = { name: string; steamId: string };
 
 /** `type` is « unknown » for a detail that does not have the expected shape (then `text` is the raw detail). */
-/** The game mode the server ran (GameSettingsCatalog: enhanced, vanilla, later hardcore…); null on lines older than the mode. */
+/** The game mode the server ran (GameSettingsCatalog: enhanced, vanilla, modded); null on lines older than the mode. */
 export type FeedbackMode = string;
 
 /** `type` is « unknown » for a detail that does not have the expected shape (then `text` is the raw detail). */
 export type FeedbackDetail = { type: FeedbackType | 'unknown'; version: string | null; mode: FeedbackMode | null; text: string; target: FeedbackTarget | null };
 
 /**
- * « type=<bug|feedback|idea> v=<GameVersion> mode=<enhanced|vanilla|…> :: <text> », the detail of a FEEDBACK line (ActivityLog.Write
+ * « type=<bug|feedback|idea> v=<GameVersion> mode=<enhanced|vanilla|modded> :: <text> », the detail of a FEEDBACK line (ActivityLog.Write
  * in the game), and « type=<cheat|behaviour|report> v=<GameVersion> mode=<…> target=<Name> (<SteamID>) :: <text> » for a player report
  * (ActivityLog.Report). Lines from before the mode have no « mode= ».
  */

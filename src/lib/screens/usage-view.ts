@@ -11,7 +11,7 @@ export const USAGE_PERIODS = [
 
 /** New players (no server ever joined on that PC when the game was launched) apart from the others. */
 export type Split = { fresh: number; others: number };
-export type Preset = 'vanilla' | 'enhanced' | 'unknown';
+export type Preset = 'vanilla' | 'enhanced' | 'modded' | 'unknown';
 export type GameKind = 'official' | 'community' | 'lobby';
 export type UsageShare = keyof typeof USAGE_VALUES;
 export type UsageView = {
@@ -66,7 +66,7 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
   const sessions = db.prepare(`${PICKED} SELECT first FROM picked`).all({ since }) as { first: number }[];
   const opened = spans(db, since, 'card_open', 'card_close').map((r) => ({ ...r, how: r.v.split(':')[0], preset: r.v.split(':')[1] as Preset }));
   const played = spans(db, since, 'join', 'played').map((r) => ({ ...r, kind: r.v.split(':')[0] as GameKind, preset: r.v.split(':')[1] as Preset }));
-  const groups = (['vanilla', 'enhanced', 'unknown'] as const).flatMap((preset) => [true, false].map((fresh) => ({ preset, fresh })));
+  const groups = (['vanilla', 'enhanced', 'modded', 'unknown'] as const).flatMap((preset) => [true, false].map((fresh) => ({ preset, fresh })));
   const of = <R extends { first: number; preset: Preset }>(rows: R[], g: { preset: Preset; fresh: boolean }) =>
     rows.filter((r) => r.preset === g.preset && Boolean(r.first) === g.fresh);
 
@@ -91,7 +91,7 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
         joined: rows.filter((r) => r.endV === 'join').length, closed: rows.filter((r) => r.endV === 'closed').length,
       }];
     }),
-    games: (['official', 'community', 'lobby'] as const).flatMap((kind) => (['vanilla', 'enhanced', 'unknown'] as const).flatMap((preset) => {
+    games: (['official', 'community', 'lobby'] as const).flatMap((kind) => (['vanilla', 'enhanced', 'modded', 'unknown'] as const).flatMap((preset) => {
       const rows = played.filter((r) => r.kind === kind && r.preset === preset);
       return rows.length ? [{ kind, preset, ...split(rows), changed: rows.filter((r) => r.startN === 1).length }] : [];
     })),

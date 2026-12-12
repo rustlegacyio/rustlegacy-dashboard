@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Db } from './db/client';
 
-const PRESETS = ['vanilla', 'enhanced'] as const;
+const PRESETS = ['vanilla', 'enhanced', 'modded'] as const;
 const GAMES = ['official', 'community', 'lobby'].flatMap((kind) => [...PRESETS, 'unknown'].map((preset) => `${kind}:${preset}`));
 /** Minutes in one game that the client reports, once each. */
 export const PLAYED_MARKS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
@@ -10,7 +10,7 @@ export const PLAYED_MARKS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
 export const USAGE_VALUES = {
   panel: ['browser', 'host', 'options', 'achievements', 'patchnotes', 'hostingguide', 'server'],
   server_tab: ['official', 'community', 'lobbies', 'history'],
-  filter: ['all', 'enhanced', 'vanilla'],
+  filter: ['all', 'enhanced', 'vanilla', 'modded'],
   card_tab: ['server', 'all', 'compare'],
   use: ['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team'],
 } as const;
