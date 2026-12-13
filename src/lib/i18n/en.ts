@@ -511,7 +511,7 @@ const en: T = {
     notes: {
       error: 'Exceptions and errors, ours and the engine’s. A place links to the logs when a server had it: its first message is there.',
       warning: 'Only the warnings written by the game’s own code. The engine’s are left out.',
-      borealis: 'Errors only: a broken shader shows here. Its warnings are left out.',
+      borealis: 'Only what fails: a shader that does not compile or load. Its other warnings are left out.',
     },
     place: 'Place', type: 'Type', times: 'Times', players: 'Player launches', servers: 'Servers', version: 'Last version', last: 'Last seen',
   },

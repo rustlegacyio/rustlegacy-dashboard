@@ -510,7 +510,7 @@ const de: T = {
     notes: {
       error: 'Ausnahmen und Fehler, unsere und die der Engine. Eine Stelle führt zu den Logs, wenn ein Server betroffen war: Dort steht die erste Meldung.',
       warning: 'Nur Warnungen aus dem Code des Spiels. Die der Engine bleiben außen vor.',
-      borealis: 'Nur Fehler: Ein defekter Shader zeigt sich hier. Warnungen bleiben außen vor.',
+      borealis: 'Nur was scheitert: ein Shader, der nicht kompiliert oder lädt. Die übrigen Warnungen bleiben außen vor.',
     },
     place: 'Stelle', type: 'Art', times: 'Anzahl', players: 'Spielerstarts', servers: 'Server', version: 'Letzte Version', last: 'Zuletzt',
   },

@@ -510,7 +510,7 @@ const es: T = {
     notes: {
       error: 'Excepciones y errores, nuestros y del motor. Un lugar lleva a los logs cuando lo tuvo un servidor: allí está su primer mensaje.',
       warning: 'Solo los avisos escritos por el código del juego. Los del motor quedan fuera.',
-      borealis: 'Solo errores: un shader roto se ve aquí. Sus avisos quedan fuera.',
+      borealis: 'Solo lo que falla: un shader que no compila o no carga. Sus demás avisos quedan fuera.',
     },
     place: 'Lugar', type: 'Tipo', times: 'Veces', players: 'Inicios de jugadores', servers: 'Servidores', version: 'Última versión', last: 'Visto',
   },

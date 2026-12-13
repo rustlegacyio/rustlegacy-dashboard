@@ -515,7 +515,7 @@ const fr = {
     notes: {
       error: 'Exceptions et erreurs, les nôtres et celles du moteur. Un endroit mène aux logs quand un serveur l’a eue : son premier message y est.',
       warning: 'Seulement les avertissements écrits par le code du jeu. Ceux du moteur sont laissés de côté.',
-      borealis: 'Les erreurs seulement : un shader cassé se voit ici. Ses avertissements sont laissés de côté.',
+      borealis: 'Seulement ce qui échoue : un shader qui ne compile pas ou ne charge pas. Ses autres avertissements sont laissés de côté.',
     },
     place: 'Endroit', type: 'Type', times: 'Fois', players: 'Lancements de joueurs', servers: 'Serveurs', version: 'Dernière version', last: 'Vue',
   },
