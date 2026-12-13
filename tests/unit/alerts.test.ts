@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '@/lib/db/client';
-import { evaluateAlerts, runAlertCheck, webhookSender, ALERT_SILENCE_MS, type AlertState } from '@/lib/alerts';
+import { evaluateAlerts, getServerLoads, runAlertCheck, webhookSender, ALERT_QUIET_MS, ALERT_SILENCE_MS, type AlertState, type ServerLoad } from '@/lib/alerts';
 import type { MachinePoint } from '@/lib/queries/machine';
 
 const now = 1_700_000_000_000;
@@ -8,9 +8,10 @@ const point = (o: Partial<MachinePoint> = {}, restarts = 0, active = true): Mach
   ts: now - 10_000, load1: 0, memAvailable: 1, memTotal: 2, diskUsed: 50, diskTotal: 100,
   services: { 'rl@1': { memoryBytes: 1, active, restarts } }, ...o,
 });
-const base = (o: Partial<AlertState> = {}): AlertState => ({
-  lastSeen: now - 1000, latest: point(), active: new Set(), restarts: { 'rl@1': 0 }, ...o,
+const base = ({ latest = point(), ...o }: Partial<AlertState> & { latest?: MachinePoint | null } = {}): AlertState => ({
+  lastSeen: now - 1000, machines: latest ? { '': latest } : {}, servers: [], active: new Set(), restarts: { 'rl@1': 0 }, ...o,
 });
+const server = (o: Partial<ServerLoad> = {}): ServerLoad => ({ id: 5, name: 'EU #5', lastSeen: now - 1000, players: 3, slots: 64, frameMs: 16.7, ...o });
 
 describe('evaluateAlerts', () => {
   it('is quiet when everything is fine', () => {
@@ -49,6 +50,60 @@ describe('evaluateAlerts', () => {
     expect(a.messages[0]).toContain('rl@1 a redémarré');
     expect(a.restarts['rl@1']).toBe(2);
     expect(evaluateAlerts(base({ latest: point({}, 2), restarts: a.restarts }), now).messages).toEqual([]);
+  });
+});
+
+describe('evaluateAlerts, game servers', () => {
+  const check = (o: Partial<ServerLoad>, active: ReadonlySet<string> = new Set()) => evaluateAlerts(base({ servers: [server(o)], active }), now);
+  it('is quiet for a healthy server, or one that never sent anything', () => {
+    expect(check({}).messages).toEqual([]);
+    expect(check({ lastSeen: null, players: null, slots: null, frameMs: null }).messages).toEqual([]);
+  });
+  it('alerts on a quiet server only beyond the time of an update, then resolves', () => {
+    expect(check({ lastSeen: now - ALERT_QUIET_MS }).messages).toEqual([]);
+    const a = check({ lastSeen: now - ALERT_QUIET_MS - 1 });
+    expect(a.messages).toEqual(['🚨 EU #5 ne répond plus depuis 10 min']);
+    expect(check({}, a.active).messages).toEqual(['✅ rétabli : EU #5 répond de nouveau']);
+  });
+  it('alerts once at 90 % of the slots and clears under 75 %', () => {
+    expect(check({ players: 57 }).messages).toEqual([]);
+    const a = check({ players: 58 });
+    expect(a.messages).toEqual(['🚨 EU #5 presque plein : 58/64 joueurs']);
+    expect(check({ players: 48 }, a.active).messages).toEqual([]);
+    expect(check({ players: 47 }, a.active).messages).toEqual(['✅ rétabli : EU #5 a de nouveau de la place']);
+  });
+  it('alerts once on slow frames and clears at 18 ms', () => {
+    expect(check({ frameMs: 22 }).messages).toEqual([]);
+    const a = check({ frameMs: 24.5, players: 30 });
+    expect(a.messages).toEqual(['🚨 EU #5 rame : 24,5 ms par image depuis 10 min (normal : 16,7), 30 joueurs']);
+    expect(check({ frameMs: 20 }, a.active).messages).toEqual([]);
+    expect(check({ frameMs: 18 }, a.active).messages).toEqual(['✅ rétabli : EU #5 ne rame plus']);
+  });
+  it('keeps an incident open while the server sends no figure', () => {
+    const r = check({ players: null, slots: null, frameMs: null }, new Set(['full:5', 'slow:5']));
+    expect(r.messages).toEqual([]);
+    expect([...r.active].sort()).toEqual(['full:5', 'slow:5']);
+  });
+  it('watches the memory and the disk of every machine', () => {
+    const r = evaluateAlerts(base({ machines: { '': point({ memAvailable: 9, memTotal: 100 }), na: point({ diskUsed: 95 }) } }), now);
+    expect(r.messages).toEqual(['🚨 plus que 9 % de mémoire libre', '🚨 disque à 95 % (machine na)']);
+    expect(evaluateAlerts(base({ active: r.active }), now).messages)
+      .toEqual(['✅ rétabli : mémoire libre au-dessus de 10 %', '✅ rétabli : disque sous 90 % (machine na)']);
+  });
+});
+
+describe('getServerLoads', () => {
+  it('takes the latest players and the median frame of the last 10 min', () => {
+    const db = openDb(':memory:');
+    const add = db.prepare('INSERT INTO stats_snapshots (server, ts, json) VALUES (1, ?, ?)');
+    const stat = (minAgo: number, ms: number, players = 2) => add.run(now - minAgo * 60_000, JSON.stringify({ players, slots: 64, perf: { avg_ms: ms } }));
+    for (const m of [11, 12, 13, 14, 15]) stat(m, 90);
+    for (const m of [2, 3, 4]) stat(m, 17);
+    const one = () => getServerLoads(db, now).find((v) => v.id === 1);
+    expect(one()).toMatchObject({ players: 2, slots: 64, frameMs: null });
+    stat(1, 900, 7);
+    stat(5, 16);
+    expect(one()).toMatchObject({ players: 7, slots: 64, frameMs: 17 });
   });
 });
 

@@ -40,7 +40,7 @@ owner can host their own, with one Docker container and two lines in the server 
 | 📈 **Stats** | Game-wide numbers from sbox.game: players, play time, sessions, votes |
 | 💬 **Chat** | Read the in-game chat and whispers, answer as Admin, announce to every server |
 | 🖥️ **Machine** | Memory, CPU, disk and game services of your Linux box (with the optional agent) |
-| 🔔 **Alerts** | Discord webhook when a server goes down, a disk fills up or a service restarts |
+| 🔔 **Alerts** | Discord webhook when a server goes down, fills up or slows down, a disk or the memory runs out, or a service restarts |
 | 🤖 **Discord** | Live player counter, and raid alerts sent to players by DM (`/link` in Discord) |
 | 🌍 **6 languages** | English, French, German, Spanish, Portuguese, Russian; dark and light themes |
 
@@ -206,9 +206,15 @@ of Fame) or the messages already posted on Discord. A player who joins again is 
 
 <br>
 
-The server checks the state every 60 s and posts in a private Discord channel: agent silent for more than 5 min, game
-service down, disk above 90 %, service restart. Each incident is posted once, then "✅ recovered" when it clears; a failed
-post is retried the next minute.
+The server checks the state every 60 s and posts in a private Discord channel (messages in French):
+
+- every game server, with or without the agent: nothing received for 10 min, 90 % of its slots taken (clears under 75 %), or
+  a median frame above 22 ms over 10 min (a healthy server holds 16.7 ms; clears at 18);
+- every machine with the agent: disk above 90 %, less than 10 % of memory free, game service down or restarted;
+- the main agent silent for more than 5 min.
+
+Each incident is posted once, then "✅ rétabli" when it clears; a failed post is retried the next minute. Nothing watches the
+dashboard itself: if it is down, no alert is sent.
 
 To create the webhook: private channel → Edit channel → Integrations → Webhooks → New webhook → Copy webhook URL. The URL
 is a secret: never commit or log it.
