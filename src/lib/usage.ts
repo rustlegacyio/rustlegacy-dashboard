@@ -28,6 +28,8 @@ export const usageSchema = z.object({
     plain('panel'), plain('server_tab'), plain('filter'), plain('card_tab'), plain('use'),
     z.object({ s, e: z.literal('card_open'), v: z.enum(['auto', 'badge'].flatMap((how) => PRESETS.map((p) => `${how}:${p}`))) }).strict(),
     z.object({ s, e: z.literal('card_close'), v: z.enum(['join', 'closed']), n: z.number().int().min(0).max(3600) }).strict(),
+    // the menu left for a server: the game then starts again, under another session
+    z.object({ s, e: z.literal('connect'), v: z.literal('server') }).strict(),
     z.object({ s, e: z.literal('join'), v: z.enum(GAMES), n: z.union([z.literal(0), z.literal(1)]) }).strict(),
     z.object({ s, e: z.literal('played'), v: z.enum(GAMES), n: z.literal(PLAYED_MARKS) }).strict(),
   ])).min(1).max(50),

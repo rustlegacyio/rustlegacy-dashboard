@@ -28,12 +28,13 @@ function Group({ preset, fresh, t }: { preset: Preset; fresh: boolean; t: T }) {
   return <>{t.usage.presets[preset]} <span className="text-sm text-muted">{`· ${fresh ? t.usage.fresh : t.usage.others}`}</span></>;
 }
 
-/** What each group of sessions did at least once, as a share of that group. */
+/** What each group did at least once, as a share of that group: the launches for the menus, the sessions in a game for its features. */
 function Shares({ kind, view, t }: { kind: UsageShare; view: UsageView; t: T }) {
   const u = t.usage;
   const names: Record<string, string> = u.values[kind];
+  const whole = kind === 'use' ? view.inGame : view.sessions;
   const cell = (r: Split, k: keyof Split) => (
-    <td className={`${td} text-right`}><span className="whitespace-nowrap">{pct(t, r[k], view.sessions[k])}</span> <span className="text-xs text-muted">{`(${t.num(r[k])})`}</span></td>
+    <td className={`${td} text-right`}><span className="whitespace-nowrap">{pct(t, r[k], whole[k])}</span> <span className="text-xs text-muted">{`(${t.num(r[k])})`}</span></td>
   );
   return (
     <DataTable
@@ -68,6 +69,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const v = getUsageView(getDb(), nowMs - period.ms, nowMs);
   const sessions = v.sessions.fresh + v.sessions.others;
   const joined = v.joined.fresh + v.joined.others;
+  const empty = sessions + v.inGame.fresh + v.inGame.others === 0;
   const none = <p className="text-sm text-muted">{u.none}</p>;
   const share = (label: string, part: number, whole: number) =>
     ({ label, value: pct(t, part, whole), sub: u.outOf(t.num(part), t.num(whole)), empty: '' });
@@ -87,7 +89,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           </ul>
         </nav>
       </PageHead>
-      {sessions === 0 ? <EmptyState title={u.emptyTitle} reason={u.emptyReason} /> : (
+      {empty ? <EmptyState title={u.emptyTitle} reason={u.emptyReason} /> : (
         <>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiTile kpi={{ label: u.sessions, value: t.num(sessions), sub: u.sessionsSub, empty: '' }} icon="start" />

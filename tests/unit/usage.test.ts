@@ -27,6 +27,7 @@ describe('the closed list of events', () => {
   it('accepts every event of the contract with each of its values', () => {
     for (const [e, values] of Object.entries(USAGE_VALUES)) for (const v of values) expect(ok({ s: 0, e, v }), `${e} ${v}`).toBe(true);
     for (const v of ['auto:vanilla', 'auto:enhanced', 'badge:vanilla', 'badge:enhanced', 'auto:modded']) expect(ok({ s: 1, e: 'card_open', v }), v).toBe(true);
+    expect(ok({ s: 1, e: 'connect', v: 'server' })).toBe(true);
     for (const v of ['join', 'closed']) for (const n of [0, 13, 3600]) expect(ok({ s: 1, e: 'card_close', v, n }), v).toBe(true);
     for (const kind of ['official', 'community', 'lobby']) for (const preset of ['vanilla', 'enhanced', 'modded', 'unknown']) {
       for (const n of [0, 1]) expect(ok({ s: 1, e: 'join', v: `${kind}:${preset}`, n })).toBe(true);
@@ -131,7 +132,7 @@ describe('getUsageView', () => {
     recordUsage(db, body(panels(1, 50)), NOW - HOUR);
     recordUsage(db, body(panels(1), { session: id(2), first: false }), NOW - DAY);
     // started before the period: its later events are left out with it
-    recordUsage(db, body([{ s: 1, e: 'join', v: 'lobby:vanilla', n: 0 }], { session: id(3) }), NOW - 7 * DAY - HOUR);
+    recordUsage(db, body([{ s: 60, e: 'join', v: 'lobby:vanilla', n: 0 }], { session: id(3) }), NOW - 7 * DAY - HOUR);
     recordUsage(db, body([{ s: 9000, e: 'played', v: 'lobby:vanilla', n: 120 }], { session: id(3) }), NOW - 7 * DAY + HOUR);
     const v = view(db);
     expect(v.sessions).toEqual({ fresh: 1, others: 1 });
@@ -178,6 +179,23 @@ describe('getUsageView', () => {
       { preset: 'enhanced', fresh: true, games: 1, shares: [1, 0, 0, 0, 0, 0, 0, 0] },
       { preset: 'unknown', fresh: false, games: 1, shares: [0, 0, 0, 0, 0, 0, 0, 0] },
     ]);
+  });
+
+  it('joining a server reloads the game under another session: one launch, and it entered a game', () => {
+    const db = openDb(':memory:');
+    recordUsage(db, body([{ s: 5, e: 'panel', v: 'browser' }, { s: 20, e: 'connect', v: 'server' }]), NOW - DAY);
+    recordUsage(db, body([{ s: 1, e: 'join', v: 'official:vanilla', n: 0 }, { s: 30, e: 'use', v: 'map' }, { s: 90, e: 'panel', v: 'options' }], { session: id(2) }), NOW - DAY);
+    // a lobby hosted from the menu stays in the same session; another player only looked at the menu
+    recordUsage(db, body([{ s: 3, e: 'panel', v: 'host' }, { s: 8, e: 'join', v: 'lobby:enhanced', n: 0 }], { session: id(3), first: false }), NOW - DAY);
+    recordUsage(db, body([{ s: 5, e: 'panel', v: 'options' }], { session: id(4), first: false }), NOW - DAY);
+    const v = view(db);
+    expect(v.sessions).toEqual({ fresh: 1, others: 2 });
+    expect(v.joined).toEqual({ fresh: 1, others: 1 });
+    expect(v.inGame).toEqual({ fresh: 1, others: 1 });
+    expect(v.games.map((g) => [g.kind, g.fresh, g.others])).toEqual([['official', 1, 0], ['lobby', 0, 1]]);
+    expect(v.shares.use.find((r) => r.value === 'map')).toEqual({ value: 'map', fresh: 1, others: 0 });
+    // the options opened in game do not count among the menu launches
+    expect(v.shares.panel.find((r) => r.value === 'options')).toEqual({ value: 'options', fresh: 0, others: 1 });
   });
 
   it('a game too recent for a mark is left out of it, not counted as left', () => {
