@@ -1,5 +1,6 @@
 import type { Db } from './db/client';
 import { getDb } from './db/instance';
+import { call } from './discord-status';
 import { getAgentHealth, getMachineSeries, listMachineHosts, type MachinePoint } from './queries/machine';
 import { listServers } from './servers';
 
@@ -184,19 +185,27 @@ export function webhookSender(url: string, fetchFn: typeof fetch = fetch): (text
   };
 }
 
-/** Production wiring, called from instrumentation.ts. Does nothing without ALERT_WEBHOOK_URL. */
+/** Same messages through the status bot, in a channel it can write to: no webhook secret to create. */
+export function botSender(token: string, channel: string, callFn: typeof call = call): (text: string) => Promise<void> {
+  return async (text) => {
+    const r = await callFn(token, 'POST', `/channels/${channel}/messages`, { content: text.slice(0, 1900), allowed_mentions: { parse: [] } });
+    if (!r.ok) throw new Error(`bot : HTTP ${r.status}`);
+  };
+}
+
+/** Production wiring, called from instrumentation.ts. Does nothing without ALERT_WEBHOOK_URL, or ALERT_CHANNEL_ID and DISCORD_BOT_TOKEN. */
 export function startAlerts(): boolean {
-  const url = process.env.ALERT_WEBHOOK_URL;
+  const { ALERT_WEBHOOK_URL: url, ALERT_CHANNEL_ID: channel, DISCORD_BOT_TOKEN: token } = process.env;
+  const send = url ? webhookSender(url) : channel && token ? botSender(token, channel) : null;
   const g = globalThis as unknown as Record<string, unknown>;
-  if (!url || g[FLAG]) return false;
+  if (!send || g[FLAG]) return false;
   g[FLAG] = true;
-  const send = webhookSender(url);
   let running = false;
   const t = setInterval(() => {
     if (running) return;
     running = true;
     runAlertCheck(getDb(), Date.now(), send)
-      .catch((e) => console.error('alertes : échec', e instanceof Error ? e.message : e)) // url never logged
+      .catch((e) => console.error('alertes : échec', e instanceof Error ? e.message : e)) // url and token never logged
       .finally(() => { running = false; });
   }, ALERT_INTERVAL_MS);
   t.unref();

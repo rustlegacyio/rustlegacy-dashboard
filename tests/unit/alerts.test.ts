@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '@/lib/db/client';
-import { evaluateAlerts, getServerLoads, runAlertCheck, webhookSender, ALERT_QUIET_MS, ALERT_SILENCE_MS, type AlertState, type ServerLoad } from '@/lib/alerts';
+import { botSender, evaluateAlerts, getServerLoads, runAlertCheck, webhookSender, ALERT_QUIET_MS, ALERT_SILENCE_MS, type AlertState, type ServerLoad } from '@/lib/alerts';
 import type { MachinePoint } from '@/lib/queries/machine';
 
 const now = 1_700_000_000_000;
@@ -136,6 +136,15 @@ describe('runAlertCheck', () => {
     const ok = vi.fn(async () => {});
     await runAlertCheck(db, now + 1000, ok);
     expect(ok).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('botSender', () => {
+  it('posts in the channel without pinging anyone and throws on a non-2xx answer', async () => {
+    const f = vi.fn(async () => new Response('{}', { status: 200 }));
+    await botSender('tok', '42', f)('salut @everyone');
+    expect(f).toHaveBeenCalledWith('tok', 'POST', '/channels/42/messages', { content: 'salut @everyone', allowed_mentions: { parse: [] } });
+    await expect(botSender('tok', '42', async () => new Response(null, { status: 403 }))('x')).rejects.toThrow('HTTP 403');
   });
 });
 

@@ -145,6 +145,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `DATA_DIR` | folder of the SQLite database and its backups (`./data` in development, `/data` in the image) |
 | `INGEST_TOKEN` | Bearer token of the [VPS agent](#-vps-agent-optional); not needed without it (each game server gets its own token on the Servers page) |
 | `ALERT_WEBHOOK_URL` | private Discord webhook for [ops alerts](#-discord) |
+| `ALERT_CHANNEL_ID` | instead of the webhook: a private channel where the bot of `DISCORD_BOT_TOKEN` posts the ops alerts |
 | `DISCORD_BOT_TOKEN`, `DISCORD_STATUS_CHANNEL_ID`, `DISCORD_COUNTER_CHANNEL_ID` | public [player counter](#-discord) on Discord |
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | [raid alerts by DM](#-discord) |
 | `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused; deleted after 12 months); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site); `DASHBOARD_URL` is the public address of this dashboard, for the link in that message |
@@ -202,7 +203,7 @@ of Fame) or the messages already posted on Discord. A player who joins again is 
 ## 🤖 Discord
 
 <details>
-<summary><b>🔔 Ops alerts</b> (<code>ALERT_WEBHOOK_URL</code>)</summary>
+<summary><b>🔔 Ops alerts</b> (<code>ALERT_WEBHOOK_URL</code> or <code>ALERT_CHANNEL_ID</code>)</summary>
 
 <br>
 
@@ -213,8 +214,9 @@ The server checks the state every 60 s and posts in a private Discord channel (m
 - every machine with the agent: disk above 90 %, less than 10 % of memory free, game service down or restarted;
 - the main agent silent for more than 5 min.
 
-Each incident is posted once, then "✅ rétabli" when it clears; a failed post is retried the next minute. Nothing watches the
-dashboard itself: if it is down, no alert is sent.
+Each incident is posted once, then "✅ rétabli" when it clears; a failed post is retried the next minute. A dashboard
+that is down sends nothing: [`watchdog.yml`](.github/workflows/watchdog.yml) checks `/api/health` from GitHub every 15 min (repository
+secret `HEALTH_URL`, the full address; skipped without it) and a failed run e-mails the workflow's author.
 
 To create the webhook: private channel → Edit channel → Integrations → Webhooks → New webhook → Copy webhook URL. The URL
 is a secret: never commit or log it.
@@ -290,7 +292,7 @@ batches to `POST /api/ingest` with a machine sample every 15 s; it opens no port
   the last 24 h).
 - **Second machine** (servers on another VPS, which send their own logs with their token): install with
   `sudo DASHBOARD_URL=https://... RL_AGENT_HOST=na RL_AGENT_SERVERS=3,4 bash install.sh`. The agent then only sends a
-  machine sample every 15 s, its local units `rl@1`, `rl@2` reported as servers 3 and 4; the Machine page shows one block
+  machine sample every 15 s, its local units `rl@1`, `rl@2` reported as servers 3 and 4 (a machine with `rl@1` alone: one id, `6`); the Machine page shows one block
   per machine, named after its servers' regions.
 - **Failures**: network errors, HTTP 5xx, 429 and 401 are retried (1 s, 2 s, ... 60 s) without moving the cursor;
   400/413 split the batch in two to isolate a rejected line, which is then logged and dropped.

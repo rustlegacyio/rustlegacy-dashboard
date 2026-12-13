@@ -194,6 +194,9 @@ FAKE_PROC = {
 
 class SampleMachineTests(unittest.TestCase):
     def test_second_machine_keys_local_units_by_dashboard_server(self):
+        # a machine with one server never reports the missing rl@2 as stopped
+        alone = agent.sample_machine(1, read=lambda k: FAKE_PROC[k], servers=(6,), host='br')
+        self.assertEqual(list(alone['services']), ['rl@6'])
         s = agent.sample_machine(1, read=lambda k: FAKE_PROC[k], servers=(3, 4), host='na')
         self.assertEqual(s['host'], 'na')
         self.assertEqual(set(s['services']), {'rl@3', 'rl@4'})
@@ -483,9 +486,10 @@ class ConfigTests(unittest.TestCase):
     def test_second_machine(self):
         c = self.cfg(DASHBOARD_URL='https://rust.example.com', INGEST_TOKEN=TOKEN, RL_AGENT_HOST='NA', RL_AGENT_SERVERS='3,4')
         self.assertEqual((c['host'], c['servers']), ('na', (3, 4)))
+        self.assertEqual(self.cfg(DASHBOARD_URL='https://rust.example.com', INGEST_TOKEN=TOKEN, RL_AGENT_SERVERS='6')['servers'], (6,))
         d = self.cfg(DASHBOARD_URL='https://rust.example.com', INGEST_TOKEN=TOKEN)
         self.assertEqual((d['host'], d['servers']), ('', (1, 2)))
-        for bad in ({'RL_AGENT_HOST': 'n a'}, {'RL_AGENT_SERVERS': '3'}, {'RL_AGENT_SERVERS': '0,1'}):
+        for bad in ({'RL_AGENT_HOST': 'n a'}, {'RL_AGENT_SERVERS': '3,'}, {'RL_AGENT_SERVERS': '3,4,5'}, {'RL_AGENT_SERVERS': '0,1'}):
             with self.assertRaises(agent.ConfigError):
                 self.cfg(DASHBOARD_URL='https://rust.example.com', INGEST_TOKEN=TOKEN, **bad)
 

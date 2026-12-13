@@ -18,7 +18,8 @@ Configuration (environment):
   RL_AGENT_ALLOW_HTTP=1 allow a plain http:// dashboard URL
   RL_AGENT_HOST         id of a second machine, e.g. na (letters, digits, -): machine samples only, every 15 s,
                         no journal and no announcements (its game servers send their own logs with their token)
-  RL_AGENT_SERVERS      dashboard server ids of the local units rl@1, rl@2, default 1,2 (e.g. 3,4 on a second machine)
+  RL_AGENT_SERVERS      dashboard server ids of the local units rl@1, rl@2, default 1,2 (e.g. 3,4 on a second machine,
+                        6 when it only runs rl@1)
 
 State file: journald cursors are global to the journal, so a single `cursor` (last line
 acknowledged by the dashboard, whatever the server) is kept, plus informational per-server
@@ -41,7 +42,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-AGENT_VERSION = '1.4.0'
+AGENT_VERSION = '1.5.0'
 
 MAX_LINE_CHARS = 250_000          # server limit per line
 MAX_BODY_BYTES = 900_000          # our cap for a POST body (server: 1 MiB = 1_048_576)
@@ -699,8 +700,8 @@ def load_config(env):
     if host and not re.fullmatch(r'[a-z0-9-]{1,16}', host):
         raise ConfigError('RL_AGENT_HOST invalide (lettres, chiffres, -, 16 au plus)')
     servers = (env.get('RL_AGENT_SERVERS') or '1,2').strip()
-    if not re.fullmatch(r'[1-9]\d{0,2},[1-9]\d{0,2}', servers):
-        raise ConfigError('RL_AGENT_SERVERS invalide (attendu: deux numéros, ex. 3,4)')
+    if not re.fullmatch(r'[1-9]\d{0,2}(,[1-9]\d{0,2})?', servers):
+        raise ConfigError('RL_AGENT_SERVERS invalide (attendu: un ou deux numéros, ex. 3,4)')
     return {'ingest_url': u.scheme + base[len(base.split(':', 1)[0]):] + '/api/ingest', 'token': token,
             'state_path': env.get('RL_AGENT_STATE') or '/var/lib/rl-agent/state.json',
             'backfill': env.get('RL_AGENT_BACKFILL') == '1',

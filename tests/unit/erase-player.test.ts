@@ -130,6 +130,8 @@ describe('erase-player', () => {
     dirs.push(dir);
     const db = openDb(join(dir, 'dashboard.db')); // stays open, like the running dashboard
     await fill(db, false);
+    // the script runs on the real clock: the order still to be carried out must not have expired
+    db.prepare('UPDATE announcements SET created_at = ? WHERE delivered_at IS NULL').run(Date.now());
     const run = (...args: string[]) =>
       execFileSync(process.execPath, ['scripts/erase-player.ts', ...args], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const before = dump(db);

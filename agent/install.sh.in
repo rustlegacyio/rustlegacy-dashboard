@@ -35,7 +35,7 @@ DASHBOARD_URL="${DASHBOARD_URL:-$(existing DASHBOARD_URL)}"
 RL_AGENT_HOST="${RL_AGENT_HOST:-$(existing RL_AGENT_HOST)}"
 RL_AGENT_SERVERS="${RL_AGENT_SERVERS:-$(existing RL_AGENT_SERVERS)}"
 [[ "$RL_AGENT_HOST" =~ ^[a-z0-9-]{0,16}$ ]] || die "RL_AGENT_HOST must be lowercase letters, digits or -"
-[[ -z "$RL_AGENT_SERVERS" || "$RL_AGENT_SERVERS" =~ ^[1-9][0-9]{0,2},[1-9][0-9]{0,2}$ ]] || die "RL_AGENT_SERVERS must look like 3,4"
+[[ -z "$RL_AGENT_SERVERS" || "$RL_AGENT_SERVERS" =~ ^[1-9][0-9]{0,2}(,[1-9][0-9]{0,2})?$ ]] || die "RL_AGENT_SERVERS must look like 3,4 or 6"
 INGEST_TOKEN="${INGEST_TOKEN:-$(existing INGEST_TOKEN)}"
 
 [ -n "$DASHBOARD_URL" ] || die "DASHBOARD_URL is required, e.g. DASHBOARD_URL=https://rust.example.com"
