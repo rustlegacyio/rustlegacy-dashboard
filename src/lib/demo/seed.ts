@@ -3,6 +3,7 @@ import { applyBatch, type IngestLine, type MachineSample } from '../ingest/apply
 import type { ServerId } from '../parse/types';
 import { createServer } from '../servers';
 import { recordTelemetry } from '../telemetry';
+import { recordErrors, recordServerErrors } from '../errors';
 import { PLAYED_MARKS, recordUsage, type UsageBody } from '../usage';
 
 // Fictional example data for developing the screens. It goes through applyBatch, the same code as
@@ -288,6 +289,12 @@ export function seedDemo(db: Db, nowMs: number): void {
   recordTelemetry(db, { install_id: 'f'.repeat(32), name: "Bob's game", game_version: '2.9.0', players: 2, slots: 8, uptime_s: 3_000, next_wipe: null, kind: 'lobby' }, nowMs - 3 * MIN);
   recordTelemetry(db, { install_id: '9'.repeat(32), name: 'Rust Legacy Official EU #1', game_version: '2.9.0', players: 0, slots: 64, uptime_s: 60, next_wipe: null, kind: 'lobby' }, nowMs - MIN);
   seedUsage(db, nowMs);
+  const demo = (server: number, hoursAgo: number, errors: unknown[]) => recordServerErrors(db, server, nowMs - hoursAgo * 60 * MIN, { v: '3.2.0', errors });
+  demo(1, 3, [{ g: 'error', t: 'NullReferenceException', p: 'HostileBot.UpdateAim', n: 12 }, { g: 'warning', t: 'Log', p: 'WorldSave.Load', n: 1 }]);
+  demo(2, 1, [{ g: 'error', t: 'NullReferenceException', p: 'HostileBot.UpdateAim', n: 3 }, { g: 'error', t: 'Log', p: 'sounds/player_use_fail.sound', n: 1 }]);
+  for (let i = 0; i < 5; i++) {
+    recordErrors(db, { v: 2, session: i.toString(16).padStart(32, '0'), game_version: '3.2.0', errors: [{ g: 'borealis', t: 'Log', p: 'shaders/legacy_lit.shader', n: i + 1 }] }, nowMs - i * 60 * MIN);
+  }
 }
 
 /** Sessions of players who agreed to the usage statistics, over 40 days: what a launch does, in the order the game sends it. */

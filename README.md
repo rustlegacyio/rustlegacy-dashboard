@@ -107,8 +107,9 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
 - If its token is refused (401), it stops until `rl_dashboard_url` or `rl_dashboard_token` changes. "New token" on the
   Servers page revokes the old one at once.
 - Lines sent: game events (`[Activity]`, `[Bot]`, `[Stats]`...) and the game's server-side warnings and errors (world
-  save, Hall of Fame, console commands), shown with a `Warning:` / `Error:` prefix on the Logs page. s&box engine errors
-  and uncaught exceptions stay in the server console: the game's code cannot read the engine's log stream.
+  save, Hall of Fame, console commands), shown with a `Warning:` / `Error:` prefix on the Logs page. From the game version
+  after 3.1.0, also `[Errors]`: every minute, the errors and uncaught exceptions of the server and the warnings of the
+  game's code, counted by kind, with the first message of each. The Errors page groups them, kept 90 days.
 - Telemetry: every 5 min, a dedicated server (by default, `rl_telemetry_enabled 0` to turn it off) or a lobby (only if its
   host accepted the usage statistics below) sends the **official** dashboard its name, version, players and slots, uptime,
   next wipe, whether it is a dedicated server or a lobby, its frame time (average, worst, hitches) and aggregated network
@@ -120,7 +121,9 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
   kind and preset of the games joined and how long they last. A random id drawn at each launch, the game version and
   whether a server was ever joined on that PC; no SteamID, name, server name, typed text or position. The list of events
   is closed ([`src/lib/usage.ts`](src/lib/usage.ts)), anything else is refused. Neither the IP address nor the user agent
-  is stored or logged, the date is kept to the hour, and everything is deleted after 90 days.
+  is stored or logged, the date is kept to the hour, and everything is deleted after 90 days. Players who accepted the
+  second version of the question also send the errors of their game: exception type, place in the code or game file, and
+  count, never the message ([`src/lib/errors.ts`](src/lib/errors.ts)).
 
 </details>
 

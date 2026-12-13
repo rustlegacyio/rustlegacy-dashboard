@@ -24,7 +24,7 @@ const de: T = {
     soon: 'bald',
     soonLong: ' (bald verfügbar)',
     '/': 'Live', '/players': 'Spieler', '/activity': 'Aktivität', '/chat': 'Chat', '/feedback': 'Feedback', '/bots': 'Bots',
-    '/map': 'Karte', '/machine': 'Maschine', '/logs': 'Logs', '/servers': 'Verwaltung', '/stats': 'Statistiken', '/community': 'Community', '/usage': 'Nutzung',
+    '/map': 'Karte', '/machine': 'Maschine', '/logs': 'Logs', '/errors': 'Fehler', '/servers': 'Verwaltung', '/stats': 'Statistiken', '/community': 'Community', '/usage': 'Nutzung',
   },
   settings: {
     title: 'Einstellungen',
@@ -501,6 +501,18 @@ const de: T = {
     offline: 'offline',
     curve: 'Spieler nach Gruppe',
     curveCaption: 'Verbundene Spieler nach Gruppe über 7 Tage, jeder Server einmal pro Intervall gezählt',
+  },
+  errors: {
+    help: (days) => `Fehler der Server und der Spieler, die im Spiel zugestimmt haben: Art und Stelle im Code, bei Spielern nie der Text. Daten werden ${days} Tage aufbewahrt.`,
+    emptyTitle: 'Kein Fehler in diesem Zeitraum',
+    emptyReason: 'Diese Seite füllt sich, sobald Server und Spieler eine Spielversion haben, die ihre Fehler meldet.',
+    groups: { error: 'Fehler', warning: 'Warnungen unseres Codes', borealis: 'Grafik-Engine (Borealis)' },
+    notes: {
+      error: 'Ausnahmen und Fehler, unsere und die der Engine. Eine Stelle führt zu den Logs, wenn ein Server betroffen war: Dort steht die erste Meldung.',
+      warning: 'Nur Warnungen aus dem Code des Spiels. Die der Engine bleiben außen vor.',
+      borealis: 'Nur Fehler: Ein defekter Shader zeigt sich hier. Warnungen bleiben außen vor.',
+    },
+    place: 'Stelle', type: 'Art', times: 'Anzahl', players: 'Spielerstarts', servers: 'Server', version: 'Letzte Version', last: 'Zuletzt',
   },
   usage: {
     help: (days) => `Gezählt werden nur Spieler, die im Spiel zugestimmt haben, ohne SteamID, Spieler- oder Servernamen. Daten werden ${days} Tage aufbewahrt.`,

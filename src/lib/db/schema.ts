@@ -193,6 +193,21 @@ CREATE TABLE IF NOT EXISTS usage_events (
 CREATE INDEX IF NOT EXISTS idx_usage_events_ts ON usage_events (ts);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_events_once ON usage_events (session, s, e, v, IFNULL(n, -1));
 
+-- Errors of the game and warnings of its code, counted per hour (errors.ts), never their text. server 0: the players who agreed to the
+-- usage statistics (official dashboard only), under the session of usage_events; otherwise a server, with an empty session.
+CREATE TABLE IF NOT EXISTS error_counts (
+  server INTEGER NOT NULL,
+  session TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  version TEXT NOT NULL,
+  grp TEXT NOT NULL,
+  type TEXT NOT NULL,
+  place TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (server, session, ts, version, grp, type, place)
+);
+CREATE INDEX IF NOT EXISTS idx_error_counts_ts ON error_counts (ts);
+
 -- Discord raid alerts (discord-alerts.ts), for every server that relays (official or community, keyed by its install id).
 -- A code from /discord in game, single use, waiting for /link on the bot.
 CREATE TABLE IF NOT EXISTS discord_codes (

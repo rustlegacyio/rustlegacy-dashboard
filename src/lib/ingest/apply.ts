@@ -1,4 +1,5 @@
 import type { Db } from '../db/client';
+import { recordServerErrors } from '../errors';
 import { parseLine } from '../parse/line';
 import type { ServerId } from '../parse/types';
 import { snapshotEntries } from '../queries/online';
@@ -182,6 +183,7 @@ export function applyBatch(
         insSnap.structures.run(l.server, l.ts, JSON.stringify(p.data));
         trimStructures.run(l.server, l.server);
       }
+      else if (p.type === 'errors') recordServerErrors(db, l.server, l.ts, p.data);
       else if (p.type === 'access') insSnap.access.run(l.server, l.ts, JSON.stringify(p.data));
     }
 

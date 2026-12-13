@@ -57,7 +57,7 @@ describe('the closed list of events', () => {
 
   it('refuses a wrong envelope', () => {
     const bad = (extra: Record<string, unknown>, events: unknown[] = panels(1)) => expect(usageSchema.safeParse(body(events, extra)).success).toBe(false);
-    bad({ v: 2 });
+    bad({ v: 3 });
     bad({ session: 'A'.repeat(32) });
     bad({ session: 'a'.repeat(31) });
     bad({ first: 1 });

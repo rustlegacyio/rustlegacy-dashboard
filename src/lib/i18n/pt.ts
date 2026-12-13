@@ -25,7 +25,7 @@ const pt: T = {
     soon: 'em breve',
     soonLong: ' (disponível em breve)',
     '/': 'Ao vivo', '/players': 'Jogadores', '/activity': 'Atividade', '/chat': 'Chat', '/feedback': 'Feedback', '/bots': 'Bots',
-    '/map': 'Mapa', '/machine': 'Máquina', '/logs': 'Logs', '/servers': 'Gestão', '/stats': 'Estatísticas', '/community': 'Comunidade', '/usage': 'Uso',
+    '/map': 'Mapa', '/machine': 'Máquina', '/logs': 'Logs', '/errors': 'Erros', '/servers': 'Gestão', '/stats': 'Estatísticas', '/community': 'Comunidade', '/usage': 'Uso',
   },
   settings: {
     title: 'Configurações',
@@ -502,6 +502,18 @@ const pt: T = {
     offline: 'offline',
     curve: 'Jogadores por grupo',
     curveCaption: 'Jogadores conectados por grupo em 7 dias, cada servidor contado uma vez por intervalo',
+  },
+  errors: {
+    help: (days) => `Erros dos servidores e dos jogadores que aceitaram no jogo: o tipo e o lugar no código, nunca o texto quando é de um jogador. Dados guardados por ${days} dias.`,
+    emptyTitle: 'Nenhum erro neste período',
+    emptyReason: 'Esta página se enche quando os servidores e os jogadores têm uma versão do jogo que informa seus erros.',
+    groups: { error: 'Erros', warning: 'Avisos do nosso código', borealis: 'Motor gráfico (Borealis)' },
+    notes: {
+      error: 'Exceções e erros, nossos e do motor. Um lugar leva aos logs quando um servidor o teve: a primeira mensagem está lá.',
+      warning: 'Só os avisos escritos pelo código do jogo. Os do motor ficam de fora.',
+      borealis: 'Só erros: um shader quebrado aparece aqui. Seus avisos ficam de fora.',
+    },
+    place: 'Lugar', type: 'Tipo', times: 'Vezes', players: 'Inícios de jogadores', servers: 'Servidores', version: 'Última versão', last: 'Visto',
   },
   usage: {
     help: (days) => `Só são contados os jogadores que aceitaram no jogo, sem SteamID, nome de jogador nem de servidor. Dados guardados por ${days} dias.`,

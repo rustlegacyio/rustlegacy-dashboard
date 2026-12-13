@@ -20,7 +20,8 @@ const plain = <E extends keyof typeof USAGE_VALUES>(e: E) => z.object({ s, e: z.
 
 /** The closed list of the game's UsageStats.cs: any other name, value or number is refused, so nothing typed by a player can get in. */
 export const usageSchema = z.object({
-  v: z.literal(1),
+  // version of the question the player answered: 2 also asks for the error reports (errors.ts)
+  v: z.union([z.literal(1), z.literal(2)]),
   session: z.string().regex(/^[0-9a-f]{32}$/),
   game_version: z.string().regex(/^[\w.-]{1,32}$/),
   first: z.boolean(),

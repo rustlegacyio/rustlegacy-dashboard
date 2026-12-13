@@ -25,7 +25,7 @@ const fr = {
     soon: 'bientôt',
     soonLong: ' (bientôt disponible)',
     '/': 'En direct', '/players': 'Joueurs', '/activity': 'Activité', '/chat': 'Chat', '/feedback': 'Retours', '/bots': 'Bots',
-    '/map': 'Carte', '/machine': 'Machine', '/logs': 'Logs', '/servers': 'Gestion', '/stats': 'Stats', '/community': 'Communauté', '/usage': 'Usage',
+    '/map': 'Carte', '/machine': 'Machine', '/logs': 'Logs', '/errors': 'Erreurs', '/servers': 'Gestion', '/stats': 'Stats', '/community': 'Communauté', '/usage': 'Usage',
   },
   settings: {
     title: 'Réglages',
@@ -506,6 +506,18 @@ const fr = {
     offline: 'hors ligne',
     curve: 'Joueurs par groupe',
     curveCaption: 'Joueurs connectés par groupe sur 7 jours, chaque serveur compté une fois par intervalle',
+  },
+  errors: {
+    help: (days: number) => `Erreurs des serveurs et des joueurs qui ont accepté dans le jeu : leur type et leur endroit dans le code, jamais leur texte pour un joueur. Données gardées ${days} jours.`,
+    emptyTitle: 'Aucune erreur sur cette période',
+    emptyReason: 'Cette page se remplit dès que les serveurs et les joueurs ont une version du jeu qui signale ses erreurs.',
+    groups: { error: 'Erreurs', warning: 'Avertissements de notre code', borealis: 'Moteur graphique (Borealis)' },
+    notes: {
+      error: 'Exceptions et erreurs, les nôtres et celles du moteur. Un endroit mène aux logs quand un serveur l’a eue : son premier message y est.',
+      warning: 'Seulement les avertissements écrits par le code du jeu. Ceux du moteur sont laissés de côté.',
+      borealis: 'Les erreurs seulement : un shader cassé se voit ici. Ses avertissements sont laissés de côté.',
+    },
+    place: 'Endroit', type: 'Type', times: 'Fois', players: 'Lancements de joueurs', servers: 'Serveurs', version: 'Dernière version', last: 'Vue',
   },
   usage: {
     help: (days: number) => `Seuls les joueurs qui ont accepté dans le jeu sont comptés, sans SteamID, pseudo ni nom de serveur. Données gardées ${days} jours.`,

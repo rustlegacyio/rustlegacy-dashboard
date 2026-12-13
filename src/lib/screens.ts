@@ -12,6 +12,7 @@ export const SCREENS = [
   { href: '/map', enabled: true },
   { href: '/machine', enabled: true },
   { href: '/logs', enabled: true },
+  { href: '/errors', enabled: true },
   { href: '/servers', enabled: true },
   { href: '/stats', enabled: true },
   // shown only on the official dashboard (TELEMETRY_ENABLED=1): see ScreenTabs

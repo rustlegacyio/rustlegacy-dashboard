@@ -25,7 +25,7 @@ const en: T = {
     soon: 'soon',
     soonLong: ' (coming soon)',
     '/': 'Live', '/players': 'Players', '/activity': 'Activity', '/chat': 'Chat', '/feedback': 'Feedback', '/bots': 'Bots',
-    '/map': 'Map', '/machine': 'Machine', '/logs': 'Logs', '/servers': 'Servers', '/stats': 'Stats', '/community': 'Community', '/usage': 'Usage',
+    '/map': 'Map', '/machine': 'Machine', '/logs': 'Logs', '/errors': 'Errors', '/servers': 'Servers', '/stats': 'Stats', '/community': 'Community', '/usage': 'Usage',
   },
   settings: {
     title: 'Settings',
@@ -502,6 +502,18 @@ const en: T = {
     offline: 'offline',
     curve: 'Players by group',
     curveCaption: 'Connected players by group over 7 days, each server counted once per interval',
+  },
+  errors: {
+    help: (days) => `Errors of the servers and of the players who agreed in the game: their type and place in the code, never their text for a player. Data kept for ${days} days.`,
+    emptyTitle: 'No error over this period',
+    emptyReason: 'This page fills up once the servers and the players run a version of the game that reports its errors.',
+    groups: { error: 'Errors', warning: 'Warnings of our code', borealis: 'Graphics engine (Borealis)' },
+    notes: {
+      error: 'Exceptions and errors, ours and the engine’s. A place links to the logs when a server had it: its first message is there.',
+      warning: 'Only the warnings written by the game’s own code. The engine’s are left out.',
+      borealis: 'Errors only: a broken shader shows here. Its warnings are left out.',
+    },
+    place: 'Place', type: 'Type', times: 'Times', players: 'Player launches', servers: 'Servers', version: 'Last version', last: 'Last seen',
   },
   usage: {
     help: (days) => `Only players who agreed in the game are counted, with no SteamID, player name or server name. Data kept for ${days} days.`,
