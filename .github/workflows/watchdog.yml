@@ -1,4 +1,5 @@
-# The dashboard sends the ops alerts: when it is down, only something outside can tell. A failed run e-mails its author.
+# The dashboard sends the ops alerts: when it is down, only something outside can tell. It pushes a public snapshot to
+# rustlegacy.io every 4 min (site-feed.ts): an old one means it stopped. Not /api/health: its proxy turns GitHub's machines away.
 name: watchdog
 
 on:
@@ -9,12 +10,13 @@ on:
 permissions: {}
 
 jobs:
-  health:
+  feed:
+    if: github.repository == 'rustlegacyio/rustlegacy-dashboard'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      HEALTH_URL: ${{ secrets.HEALTH_URL }}
     steps:
-      # retried for 2 min: a deploy restarts the dashboard
-      - if: env.HEALTH_URL != ''
-        run: curl -fsS -o /dev/null -m 20 --retry 6 --retry-delay 20 --retry-all-errors "$HEALTH_URL"
+      - run: |
+          ts=$(curl -fsS -m 20 --retry 3 --retry-delay 10 --retry-all-errors https://rustlegacy.io/api/feed | jq -e '.ts / 1000 | floor')
+          age=$(( $(date +%s) - ts ))
+          echo "last snapshot ${age} s ago"
+          [ "$age" -lt 900 ] || { echo "::error::no snapshot from the dashboard for $((age / 60)) min"; exit 1; }

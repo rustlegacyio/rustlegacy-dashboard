@@ -215,8 +215,8 @@ The server checks the state every 60 s and posts in a private Discord channel (m
 - the main agent silent for more than 5 min.
 
 Each incident is posted once, then "✅ rétabli" when it clears; a failed post is retried the next minute. A dashboard
-that is down sends nothing: [`watchdog.yml`](.github/workflows/watchdog.yml) checks `/api/health` from GitHub every 15 min (repository
-secret `HEALTH_URL`, the full address; skipped without it) and a failed run e-mails the workflow's author.
+that is down sends nothing: for the official one, [`watchdog.yml`](.github/workflows/watchdog.yml) checks from GitHub every 15 min
+that its public snapshot on rustlegacy.io is fresh, and a failed run e-mails the workflow's author.
 
 To create the webhook: private channel → Edit channel → Integrations → Webhooks → New webhook → Copy webhook URL. The URL
 is a secret: never commit or log it.
