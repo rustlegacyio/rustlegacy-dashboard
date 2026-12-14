@@ -9,7 +9,7 @@ const point = (o: Partial<MachinePoint> = {}, restarts = 0, active = true): Mach
   services: { 'rl@1': { memoryBytes: 1, active, restarts } }, ...o,
 });
 const base = ({ latest = point(), ...o }: Partial<AlertState> & { latest?: MachinePoint | null } = {}): AlertState => ({
-  lastSeen: now - 1000, machines: latest ? { '': latest } : {}, servers: [], active: new Set(), restarts: { 'rl@1': 0 }, ...o,
+  lastSeen: now - 1000, machines: latest ? { '': latest } : {}, downSince: {}, servers: [], active: new Set(), restarts: { 'rl@1': 0 }, ...o,
 });
 const server = (o: Partial<ServerLoad> = {}): ServerLoad => ({ id: 5, name: 'EU #5', lastSeen: now - 1000, players: 3, slots: 64, frameMs: 16.7, ...o });
 
@@ -27,8 +27,10 @@ describe('evaluateAlerts', () => {
   it('never alerts silence when the agent never sent anything', () => {
     expect(evaluateAlerts(base({ lastSeen: null, latest: null }), now).messages).toEqual([]);
   });
-  it('alerts on an inactive service, then resolves', () => {
-    const a = evaluateAlerts(base({ latest: point({}, 0, false) }), now);
+  it('alerts on an inactive service only beyond the time of an update, then resolves', () => {
+    const down = (since: number) => evaluateAlerts(base({ latest: point({}, 0, false), downSince: { 'rl@1': since } }), now);
+    expect(down(now - ALERT_QUIET_MS).messages).toEqual([]);
+    const a = down(now - ALERT_QUIET_MS - 1);
     expect(a.messages[0]).toContain('rl@1 inactif');
     const b = evaluateAlerts(base({ active: a.active }), now);
     expect(b.messages).toEqual(['✅ rétabli : service rl@1 actif']);
@@ -127,6 +129,23 @@ describe('runAlertCheck', () => {
     await runAlertCheck(db, now + 30_000, send);
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1]).toEqual(['✅ rétabli : disque sous 90 %']);
+  });
+  it('says nothing of a planned restart, and alerts on a service that stays down', async () => {
+    const db = openDb(':memory:');
+    const send = vi.fn(async () => {});
+    const at = async (min: number, active: boolean) => {
+      const ts = now + min * 60_000;
+      seed(db, point({ ts }, 0, active));
+      await runAlertCheck(db, ts, send);
+    };
+    await at(0, false);
+    await at(1, true);
+    for (let m = 2; m <= 12; m++) await at(m, false);
+    expect(send).not.toHaveBeenCalled();
+    await at(13, false);
+    expect(send.mock.calls).toEqual([['🚨 service rl@1 inactif']]);
+    await at(14, true);
+    expect(send.mock.calls[1]).toEqual(['✅ rétabli : service rl@1 actif']);
   });
   it('keeps the state when the send fails, so the alert is retried', async () => {
     const db = openDb(':memory:');

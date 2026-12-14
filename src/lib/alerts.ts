@@ -8,7 +8,7 @@ export const ALERT_SILENCE_MS = 5 * 60_000;
 export const ALERT_DISK_RATIO = 0.9;
 /** Free memory under this share of the machine. */
 export const ALERT_MEMORY_RATIO = 0.1;
-/** A server's update or restart takes up to 6 min. */
+/** A server's update or restart takes up to 6 min: neither a quiet server nor a stopped service is an incident before this. */
 export const ALERT_QUIET_MS = 10 * 60_000;
 /** Players / slots: announced at 90 %, cleared under 75 % so that one player coming and going does not repeat it. */
 export const ALERT_FULL = { on: 0.9, off: 0.75 };
@@ -35,6 +35,8 @@ export type AlertState = {
   lastSeen: number | null;
   /** Newest sample of each machine, by host ('' = the main agent's). */
   machines: Readonly<Record<string, MachinePoint>>;
+  /** Start (ms) of the current run of inactive samples, per stopped service. */
+  downSince: Readonly<Record<string, number>>;
   /** Active game servers. */
   servers: readonly ServerLoad[];
   /** Conditions currently announced and not yet resolved (keys of `evaluateAlerts().conditions`). */
@@ -70,7 +72,7 @@ export function evaluateAlerts(s: AlertState, now: number): AlertResult {
     const at = host ? ` (machine ${host})` : '';
     for (const [name, svc] of Object.entries(latest.services)) {
       // A stale sample says nothing about the service now: the silence alert covers that case.
-      if (fresh && !svc.active) conds.set(`service:${name}`, `service ${name} inactif`);
+      if (fresh && !svc.active && now - (s.downSince[name] ?? now) > ALERT_QUIET_MS) conds.set(`service:${name}`, `service ${name} inactif`);
       const before = restarts[name];
       if (before !== undefined && svc.restarts > before) {
         messages.push(`🔁 ${name} a redémarré (${svc.restarts - before} fois depuis la dernière vérification)`);
@@ -142,6 +144,18 @@ export function getServerLoads(db: Db, now: number): ServerLoad[] {
   });
 }
 
+/** Per service inactive in the last sample: the time of the first sample of that run. Samples ascending. */
+export function servicesDownSince(series: readonly MachinePoint[]): Record<string, number> {
+  const down: Record<string, number> = {};
+  for (const p of series) {
+    for (const [name, svc] of Object.entries(p.services)) {
+      if (svc.active) delete down[name];
+      else down[name] ??= p.ts;
+    }
+  }
+  return down;
+}
+
 type Row = { key: string; value: number | null };
 
 /** One check: reads the state, sends the messages, stores the new state only if the send worked. */
@@ -157,12 +171,15 @@ export async function runAlertCheck(
   }
   const sinceMs = now - 3_600_000;
   const machines: Record<string, MachinePoint> = {};
+  const downSince: Record<string, number> = {};
   for (const host of listMachineHosts(db, sinceMs)) {
-    const latest = getMachineSeries(db, { sinceMs, host }).at(-1);
+    const series = getMachineSeries(db, { sinceMs, host });
+    const latest = series.at(-1);
     if (latest) machines[host] = latest;
+    Object.assign(downSince, servicesDownSince(series));
   }
   const res = evaluateAlerts(
-    { lastSeen: getAgentHealth(db)?.lastSeen ?? null, machines, servers: getServerLoads(db, now), active, restarts }, now,
+    { lastSeen: getAgentHealth(db)?.lastSeen ?? null, machines, downSince, servers: getServerLoads(db, now), active, restarts }, now,
   );
   if (res.messages.length > 0) await send(res.messages.join('\n'));
   db.transaction(() => {
