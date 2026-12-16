@@ -10,6 +10,9 @@ export const REASON_MAX = 200;
 /** Duration choices in minutes: 10 min, 1 h, 1 d, 7 d, 30 d, 1 year. */
 export const DURATIONS = [10, 60, 1440, 10_080, 43_200, MAX_MINUTES] as const;
 
+/** The SteamID64 of a player in what the admin pasted: the number itself or a steamcommunity.com/profiles/ link. */
+export const steamIdIn = (raw: string): string | null => raw.match(/\b7656119\d{10}\b/)?.[0] ?? null;
+
 export const isModerationAction = (v: unknown): v is ModerationAction =>
   typeof v === 'string' && (MODERATION_ACTIONS as readonly string[]).includes(v);
 

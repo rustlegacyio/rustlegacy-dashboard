@@ -83,6 +83,12 @@ export function listPlayers(
   return rows.map(toPlayer);
 }
 
+/** Current name of each of these SteamIDs the servers have seen. */
+export function playerNames(db: Db, steamIds: string[]): Map<string, string> {
+  const rows = db.prepare('SELECT steam_id AS id, name FROM players WHERE steam_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(steamIds)) as { id: string; name: string }[];
+  return new Map(rows.map((p) => [p.id, p.name]));
+}
+
 export function getPlayer(db: Db, steamId: string, nowMs: number): PlayerProfile | null {
   const row = db.prepare(`${SELECT_PLAYER} WHERE steam_id = ?`).get({ now: nowMs }, steamId) as Raw | undefined;
   if (!row) return null;

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlayerCard } from '@/components/PlayerCard';
 import { getDb } from '@/lib/db/instance';
-import { getGameBan } from '@/lib/game-bans';
+import { canGameBan, getGameBan } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
 import { getSboxCountry } from '@/lib/sbox';
 import { getPlayerView } from '@/lib/screens/views';
@@ -16,7 +16,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ steamId
   return (
     <>
       <Link href="/players" className="font-bold text-sm text-muted hover:text-text">{t.player.allPlayers}</Link>
-      <PlayerCard view={view} country={country} gameBan={gameBan} t={t} />
+      <PlayerCard view={view} country={country} gameBan={gameBan} canGameBan={canGameBan()} t={t} />
     </>
   );
 }

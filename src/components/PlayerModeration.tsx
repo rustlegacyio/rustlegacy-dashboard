@@ -7,18 +7,16 @@ import type { GameBan } from '@/lib/game-bans';
 import type { ModerationOrder, ServerModeration } from '@/lib/moderation';
 import { DURATIONS, MODERATION_ACTIONS, type ModerationAction, REASON_MAX, TIMED_ACTIONS } from '@/lib/moderation-shared';
 import type { AccessBan } from '@/lib/queries/access';
+import { control, GameBanForm } from './GameBans';
 import { useT } from './LangProvider';
 import { Panel } from './Panel';
-
-const control =
-  'min-h-11 w-full border border-muted bg-bar px-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright';
 
 /**
  * Where the player stands on each server (as the server last reported it) and in the whole game, the orders sent from here,
  * and the form: ban, unban, kick, chat or voice mute, unmute, on the servers picked.
  */
-export function PlayerModeration({ steamId, name, servers, orders, gameBan, nowMs }: {
-  steamId: string; name: string; servers: ServerModeration[]; orders: ModerationOrder[]; gameBan: GameBan | null | undefined; nowMs: number;
+export function PlayerModeration({ steamId, name, servers, orders, gameBan, canGameBan = false, nowMs }: {
+  steamId: string; name: string; servers: ServerModeration[]; orders: ModerationOrder[]; gameBan: GameBan | null | undefined; canGameBan?: boolean; nowMs: number;
 }) {
   const t = useT();
   const m = t.mod;
@@ -90,8 +88,13 @@ export function PlayerModeration({ steamId, name, servers, orders, gameBan, nowM
           : gameBan === null
             ? m.gameBanNone
             : m.gameBan(gameBan.until === null ? null : t.dateTime(gameBan.until), gameBan.reason)}
-        <span className="font-normal text-muted">{` ${m.gameBanHow}`}</span>
       </p>
+      {canGameBan ? (
+        <details open={!!gameBan}>
+          <summary className="flex min-h-11 cursor-pointer items-center font-bold text-sm">{m.gameBans.title}</summary>
+          <GameBanForm player={{ steamId, name, banned: !!gameBan }} />
+        </details>
+      ) : null}
 
       <div role="region" aria-label={m.statesTable} tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[480px] border-collapse text-left text-base">

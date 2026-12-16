@@ -11,8 +11,8 @@ import { FeedRow } from './FeedRow';
 import { Panel } from './Panel';
 import { PlayerModeration } from './PlayerModeration';
 
-export function PlayerCard({ view, country = null, gameBan = null, t }: {
-  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; t: T;
+export function PlayerCard({ view, country = null, gameBan = null, canGameBan = false, t }: {
+  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; canGameBan?: boolean; t: T;
 }) {
   const { player: p, sessions, events, lastPosition: pos, online, pingNow, ping, nowMs } = view;
   const ms = (v: number) => `${t.num(v)} ms`;
@@ -93,7 +93,7 @@ export function PlayerCard({ view, country = null, gameBan = null, t }: {
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <PlayerModeration steamId={p.steamId} name={p.name} servers={view.moderation} orders={view.orders} gameBan={gameBan} nowMs={nowMs} />
+        <PlayerModeration steamId={p.steamId} name={p.name} servers={view.moderation} orders={view.orders} gameBan={gameBan} canGameBan={canGameBan} nowMs={nowMs} />
 
         <Panel id="sessions-title" title={t.player.sessions} icon="calendar" aside={t.player.last20f}>
           {sessions.length === 0 ? (

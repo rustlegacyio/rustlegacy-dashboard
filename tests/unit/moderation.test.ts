@@ -4,16 +4,19 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as gameBan } from '@/app/api/game-bans/route';
 import { POST as moderate } from '@/app/api/moderation/route';
+import { GameBansPanel } from '@/components/GameBans';
 import { LangProvider } from '@/components/LangProvider';
 import { PlayerModeration } from '@/components/PlayerModeration';
 import { announcementEvents, pendingAnnouncements } from '@/lib/announce';
 import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
-import { parseGameBans } from '@/lib/game-bans';
+import { getGameBan, getGameBans, parseGameBans } from '@/lib/game-bans';
 import en from '@/lib/i18n/en';
 import { playerModeration, queueModeration, recentModeration, sanctionsBySteamId } from '@/lib/moderation';
-import { cleanReason, moderationText } from '@/lib/moderation-shared';
+import { cleanReason, moderationText, steamIdIn } from '@/lib/moderation-shared';
+import { playerNames } from '@/lib/queries/players';
 import { createServer } from '@/lib/servers';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
@@ -123,6 +126,80 @@ describe('whole-game bans', () => {
     ] }, now);
     expect([...bans]).toEqual([[P, { until: null, reason: 'Cheating' }], [Q, { until: now + 60_000, reason: null }]]);
     expect(parseGameBans(null, now).size).toBe(0);
+  });
+});
+
+describe('POST /api/game-bans', () => {
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    gameBan(new Request('http://localhost/api/game-bans', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }));
+  const ban = { action: 'ban', steamId: P, minutes: 0, reason: ' esp\n"x" ' };
+  /** rustlegacy.io: keeps the orders received, answers `reply`. */
+  const site = (reply: () => Response) => {
+    const calls: { url: string; auth: string | null; body: unknown }[] = [];
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      calls.push({ url: String(url), auth: new Headers(init.headers).get('authorization'), body: init.body ? JSON.parse(String(init.body)) : null });
+      return reply();
+    });
+    return calls;
+  };
+  beforeEach(() => {
+    process.env.SITE_FEED_URL = 'https://site.test/api/feed';
+    process.env.SITE_FEED_TOKEN = 'site-token';
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.SITE_FEED_URL;
+    delete process.env.SITE_FEED_TOKEN;
+  });
+
+  it('sends the ban to the site, whose reply is the list shown next', async () => {
+    const calls = site(() => Response.json({ bans: [{ steam_id: P, until: 0, reason: "esp 'x'" }] }));
+    expect((await post(ban)).status).toBe(200);
+    expect(calls).toEqual([{ url: 'https://site.test/game-bans.json', auth: 'Bearer site-token', body: { action: 'ban', steam_id: P, until: 0, reason: "esp 'x'" } }]);
+    expect(await getGameBan(P)).toEqual({ until: null, reason: "esp 'x'" });
+    expect(await getGameBan(Q)).toBeNull();
+    vi.resetModules();   // Next gives the pages their own copy of the module the route runs
+    expect((await (await import('@/lib/game-bans')).getGameBans())?.has(P)).toBe(true);
+    expect(calls).toHaveLength(1);   // no second read of the site
+  });
+  it('a timed ban ends that many minutes from now; unban sends only the SteamID', async () => {
+    const calls = site(() => Response.json({ bans: [] }));
+    await post({ action: 'ban', steamId: P, minutes: 60 });
+    const { until } = calls[0].body as { until: number };
+    expect(Math.abs(until - Date.now() / 1000 - 3600)).toBeLessThan(5);
+    await post({ action: 'unban', steamId: P });
+    expect(calls[1].body).toEqual({ action: 'unban', steam_id: P });
+    expect((await getGameBans())?.size).toBe(0);
+  });
+  it('400 without a duration or on a bad SteamID, 403 from another site, 404 without the token: nothing sent', async () => {
+    const calls = site(() => Response.json({ bans: [] }));
+    expect((await post({ action: 'ban', steamId: P })).status).toBe(400);
+    expect((await post({ ...ban, minutes: -1 })).status).toBe(400);
+    expect((await post({ ...ban, steamId: '12345678901234567' })).status).toBe(400);
+    expect((await post(ban, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    delete process.env.SITE_FEED_TOKEN;
+    expect((await post(ban)).status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+  it('502 when the site refuses or does not answer', async () => {
+    site(() => new Response(null, { status: 503 }));
+    expect((await post(ban)).status).toBe(502);
+    vi.stubGlobal('fetch', async () => { throw new Error('down'); });
+    expect((await post(ban)).status).toBe(502);
+  });
+  it('takes a SteamID out of a profile link, nothing out of a longer number', () => {
+    expect(steamIdIn(` https://steamcommunity.com/profiles/${P}/ `)).toBe(P);
+    expect(steamIdIn(`${P}1`)).toBeNull();
+    expect(steamIdIn('https://steamcommunity.com/id/pat')).toBeNull();
+  });
+  it('the panel lists the bans, with the name when a server has seen the player', () => {
+    db.prepare("INSERT INTO players (steam_id, name, first_seen, last_seen) VALUES (?, 'Pat', 1, 1)").run(P);
+    const names = playerNames(db, [P, Q]);
+    expect([...names]).toEqual([[P, 'Pat']]);
+    const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(GameBansPanel, {
+      bans: [{ steamId: P, name: 'Pat', until: null, reason: 'esp' }, { steamId: Q, name: null, until: Date.now() + 1e6, reason: null }],
+    }) }));
+    for (const s of ['2 running', `/players/${P}`, 'permanent', 'esp', Q]) expect(html).toContain(s);
   });
 });
 
