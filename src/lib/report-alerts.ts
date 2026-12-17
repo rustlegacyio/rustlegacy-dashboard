@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { applyBan } from './bans';
 import type { Db } from './db/client';
-import { isReport, parseFeedbackDetail } from './feedback-detail';
+import { isReport, parseFeedbackDetail, splitLinks } from './feedback-detail';
 import { canGameBan } from './game-bans';
 import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
@@ -61,7 +61,11 @@ export function reportMessage(f: Found, baseUrl: string | undefined): string {
   const target = d.target ? ` → ${ONE_LINE(d.target.name)}` : '';
   const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback` : '';
   const why = d.type === 'cheat' ? ', triche' : d.type === 'behaviour' ? ', comportement' : '';
-  return `🚩 Nouveau signalement (${from}${why})${who}${target}\n${ONE_LINE(d.text).slice(0, 350)}${link}`.slice(0, 1900);
+  const text = ONE_LINE(d.text);
+  const shown = text.slice(0, 350);
+  // a long text is cut, not the links given as proof at its end
+  const links = splitLinks(text).filter((part, i) => i % 2 && !shown.includes(part)).join(' ').slice(0, 600);
+  return `🚩 Nouveau signalement (${from}${why})${who}${target}\n${shown}${links ? `…\n${links}` : ''}${link}`.slice(0, 1900);
 }
 
 export function reportSender(url: string, fetchFn: typeof fetch = fetch): (text: string) => Promise<void> {

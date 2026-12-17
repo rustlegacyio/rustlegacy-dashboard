@@ -6,6 +6,7 @@ import { describeEvent } from '@/lib/activity-text';
 import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { applyBatch } from '@/lib/ingest/apply';
+import { splitLinks } from '@/lib/feedback-detail';
 import { getFeedbackView, getReportsAgainst, parseFeedbackDetail, parseFeedbackFilter, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
 import { ANTICHEAT_SQL, antiCheatLines } from '@/lib/queries/logs';
 import { getPlayerView } from '@/lib/screens/views';
@@ -43,6 +44,14 @@ describe('parseFeedbackDetail', () => {
     const p = parseLine(`12:00:00 Generic  [Activity] FEEDBACK Bob (le) (${BOB}) at 12 -3 4 type=bug v=2.3.4 :: ${text}`);
     expect(p).toMatchObject({ type: 'activity', kind: 'FEEDBACK', actorId: BOB, x: 12, y: -3, z: 4 });
     expect(parseFeedbackDetail((p as { detail: string }).detail).text).toBe(text);
+  });
+});
+
+describe('splitLinks', () => {
+  it('links at the odd places, http(s) only, without the end of the sentence', () => {
+    expect(splitLinks('aimbot Proof: https://youtu.be/a?t=1&x=2')).toEqual(['aimbot Proof: ', 'https://youtu.be/a?t=1&x=2', '']);
+    expect(splitLinks('Preuves : https://x.test/a, http://y.test/b. Discord : z.')).toEqual(['Preuves : ', 'https://x.test/a', ', ', 'http://y.test/b', '. Discord : z.']);
+    expect(splitLinks('javascript:alert(1)')).toEqual(['javascript:alert(1)']);
   });
 });
 

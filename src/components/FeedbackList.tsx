@@ -8,6 +8,7 @@ import { STEAM_ID } from '@/lib/screens/views';
 import { EmptyState } from './EmptyState';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
+import { LinkedText } from './LinkedText';
 
 /** The feedback in the order given (newest first). An unread one has an accent bar and a bold « Non lu » tag. */
 export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; filtered: boolean; t: T }) {
@@ -51,7 +52,7 @@ export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; fi
               ) : null}
               <FeedbackReadButton id={f.id} read={f.read} />
             </span>
-            <span className={`order-last min-w-0 basis-full whitespace-pre-wrap break-words text-base ${f.read ? '' : 'text-text'}`}>{f.text}</span>
+            <span className={`order-last min-w-0 basis-full whitespace-pre-wrap break-words text-base ${f.read ? '' : 'text-text'}`}><LinkedText text={f.text} /></span>
           </li>
         );
       })}

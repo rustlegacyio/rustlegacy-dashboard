@@ -4,6 +4,9 @@ export type FeedbackType = (typeof FEEDBACK_TYPES)[number];
 /** Reports about a player. « report » gives no reason: the /report command, and « a server admin » on the website. */
 export const isReport = (type: string): boolean => type === 'cheat' || type === 'behaviour' || type === 'report';
 
+/** Text and http(s) links in turn (links at the odd places), each without the punctuation that ends its sentence. */
+export const splitLinks = (text: string): string[] => text.split(/(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)])/);
+
 /** The player a report names (the game's RustPlayer.SendReport). */
 export type FeedbackTarget = { name: string; steamId: string };
 

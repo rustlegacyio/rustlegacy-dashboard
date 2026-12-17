@@ -153,6 +153,10 @@ describe('message and sender', () => {
     expect(m.length).toBeLessThan(500);
     expect(m).not.toContain('\n\n');
   });
+  it('keeps the proof link of a long report', () => {
+    const m = reportMessage({ id: 1, ts: T, server: 1, actorName: 'Al', detail: `type=cheat v=3.2.0 mode=enhanced target=Bob (${BOB}) :: ${'x'.repeat(500)} Proof: https://x.test/v?a=1` }, undefined);
+    expect(m).toMatch(/x…\nhttps:\/\/x\.test\/v\?a=1$/);
+  });
   it('reportSender throws on a refusal', async () => {
     await expect(reportSender(HOOK, async () => new Response(null, { status: 500 }))('x')).rejects.toThrow('HTTP 500');
   });

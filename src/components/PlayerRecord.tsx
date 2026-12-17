@@ -6,6 +6,7 @@ import type { RecordItem } from '@/lib/player-record';
 import { EmptyState } from './EmptyState';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
+import { LinkedText } from './LinkedText';
 
 const link = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
 const servers = (ids: number[]) => ids.map((s) => `#${s}`).join(' ');
@@ -31,7 +32,7 @@ export function PlayerRecord({ steamId, items, nowMs, t }: { steamId: string; it
           body = (
             <>
               <span className="text-muted">{r.reportBy(f.actorName?.trim() || t.common.unknown)}{t.common.colon}</span>
-              <span className="whitespace-pre-wrap">{f.text}</span>
+              <span className="whitespace-pre-wrap"><LinkedText text={f.text} /></span>
             </>
           );
           side = (
