@@ -154,7 +154,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `ALERT_CHANNEL_ID` | instead of the webhook: a private channel where the bot of `DISCORD_BOT_TOKEN` posts the ops alerts |
 | `DISCORD_BOT_TOKEN`, `DISCORD_STATUS_CHANNEL_ID`, `DISCORD_COUNTER_CHANNEL_ID` | public [player counter](#-discord) on Discord |
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | [raid alerts by DM](#-discord) |
-| `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused; deleted after 12 months); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site); `DASHBOARD_URL` is the public address of this dashboard, for the link in that message |
+| `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | `DASHBOARD_URL` is the public address of this dashboard, for the links in the Discord alerts; the other two are for the official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused; deleted after 12 months); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site) |
 | `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies; Usage page: anonymous statistics of the players who agreed); otherwise `/api/telemetry` and `/api/usage` answer 404 and the pages do not exist |
 | `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io; with both, the ban form can also ban from the whole game (the ban is also ordered to every server, so a connected player is kicked within seconds), and a player one of its servers bans by itself (anti-cheat) is banned from it for good |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
@@ -213,15 +213,16 @@ of Fame) or the messages already posted on Discord. A player who joins again is 
 
 <br>
 
-The server checks the state every 60 s and posts in a private Discord channel (messages in French):
+The server checks the state every 60 s and posts cards in a private Discord channel:
 
 - every game server, with or without the agent: nothing received for 10 min, 90 % of its slots taken (clears under 75 %), or
   a median frame above 22 ms over 10 min (a healthy server holds 16.7 ms; clears at 18);
 - every machine with the agent: disk above 90 %, less than 10 % of memory free, game service down or restarted;
 - the main agent silent for more than 5 min.
 
-Each incident is posted once, then "✅ rétabli" when it clears; a failed post is retried the next minute. A dashboard
-that is down sends nothing: for the official one, [`watchdog.yml`](.github/workflows/watchdog.yml) checks from GitHub every 15 min
+Each card says what to look at and links to the pages of that server (logs, performance, errors) when `DASHBOARD_URL` is set.
+Each incident is posted once, then a "✅" card with how long it lasted when it clears; a failed post is retried the next
+minute. A dashboard that is down sends nothing: for the official one, [`watchdog.yml`](.github/workflows/watchdog.yml) checks from GitHub every 15 min
 that its public snapshot on rustlegacy.io is fresh, and a failed run e-mails the workflow's author.
 
 To create the webhook: private channel → Edit channel → Integrations → Webhooks → New webhook → Copy webhook URL. The URL
