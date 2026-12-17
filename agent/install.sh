@@ -115,7 +115,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-AGENT_VERSION = '1.5.0'
+AGENT_VERSION = '1.6.0'
 
 MAX_LINE_CHARS = 250_000          # server limit per line
 MAX_BODY_BYTES = 900_000          # our cap for a POST body (server: 1 MiB = 1_048_576)
@@ -658,9 +658,11 @@ def metrics_loop(cfg, stop, post=default_post, sample=None, log=log, every=MACHI
 # ---------------------------------------------------------------- announcements (dashboard -> game console)
 
 # Moderation the dashboard may order (as the game's DashboardFeed.Moderation): the target SteamID, then the text's words
-# (« minutes reason » for a ban or a mute, the reason of a kick, nothing to lift one). Never a free console line.
+# (« minutes reason » for a ban or a mute, the reason of a kick, nothing to lift one, the role: admin, moderator or none).
+# Never a free console line. A game build without rl_role answers « unknown command » on its console, nothing else.
 MODERATION = {'ban': 'rl_ban', 'unban': 'removeid', 'kick': 'rl_kick', 'mute': 'rl_mute', 'voicemute': 'rl_voicemute',
-              'unmute': 'rl_unmute'}
+              'unmute': 'rl_unmute', 'role': 'rl_role'}
+ROLES = ('admin', 'moderator', 'none')
 
 
 def announce_line(text, kind='announce', to=None):
@@ -671,7 +673,7 @@ def announce_line(text, kind='announce', to=None):
     text = re.sub(r'[\x00-\x1f\x7f]+', ' ', str(text or '')).replace('"', "'").replace('\\', '/').replace(';', ',')
     text = ' '.join(text.split())[:200]
     if kind in MODERATION:
-        if not (isinstance(to, str) and re.fullmatch(r'\d{17}', to)):
+        if not (isinstance(to, str) and re.fullmatch(r'\d{17}', to)) or (kind == 'role' and text not in ROLES):
             return None
         return f'{MODERATION[kind]} {to}{" " + text if text else ""}\n'
     if not text:

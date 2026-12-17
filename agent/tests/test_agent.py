@@ -1007,6 +1007,10 @@ class AnnouncementTests(unittest.TestCase):
     def test_announce_line_moderation(self):
         sid = '76561198000000001'
         self.assertEqual(agent.announce_line('60 griefing "the" spawn', 'ban', sid), f"rl_ban {sid} 60 griefing 'the' spawn\n")
+        self.assertEqual(agent.announce_line('moderator', 'role', sid), f"rl_role {sid} moderator\n")
+        self.assertEqual(agent.announce_line('none', 'role', sid), f"rl_role {sid} none\n")
+        self.assertIsNone(agent.announce_line('owner', 'role', sid))
+        self.assertIsNone(agent.announce_line('admin; rl_wipe', 'role', sid))
         self.assertEqual(agent.announce_line('', 'unban', sid), f'removeid {sid}\n')
         self.assertEqual(agent.announce_line(None, 'unmute', sid), f'rl_unmute {sid}\n')
         self.assertEqual(agent.announce_line('spam; rl_wipe_now full', 'kick', sid), f'rl_kick {sid} spam, rl_wipe_now full\n')
