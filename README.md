@@ -276,7 +276,7 @@ Setup: set the application's Interactions Endpoint URL to `https://<your-dashboa
 </details>
 
 <details>
-<summary><b>☕ Ko-fi thank-you</b> (<code>KOFI_TOKEN</code>, <code>KOFI_CHANNEL_ID</code>)</summary>
+<summary><b>☕ Ko-fi thank-you</b> (<code>KOFI_TOKEN</code>, <code>KOFI_CHANNEL_ID</code>, <code>KOFI_URL</code>)</summary>
 
 <br>
 
@@ -285,7 +285,10 @@ the donor's name shows, never the amount, message or e-mail; a private donation 
 
 Setup: on ko-fi.com/manage/webhooks, set the webhook URL to `https://<your-dashboard>/api/discord/kofi` and copy the
 verification token (under Advanced) into `KOFI_TOKEN`. `KOFI_CHANNEL_ID` is the channel; the bot (`DISCORD_BOT_TOKEN`) needs
-to view it and send messages. Ko-fi's "Send test" button is thanked like a real donation, so everyone sees it.
+to view it and send messages. `KOFI_URL` is your Ko-fi page, added after the thank-you (empty = no link).
+
+Never press Ko-fi's "Send test" button on live servers: it is thanked like a real donation, so every player sees it.
+Use `tests/unit/kofi.test.ts` instead.
 
 </details>
 

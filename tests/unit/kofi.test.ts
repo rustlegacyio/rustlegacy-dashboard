@@ -14,7 +14,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'rl-kofi-'));
-  Object.assign(process.env, { DATA_DIR: dir, KOFI_TOKEN: TOKEN, KOFI_CHANNEL_ID: '42', DISCORD_BOT_TOKEN: 'bot' });
+  Object.assign(process.env, { DATA_DIR: dir, KOFI_TOKEN: TOKEN, KOFI_CHANNEL_ID: '42', KOFI_URL: 'https://ko-fi.com/example', DISCORD_BOT_TOKEN: 'bot' });
   fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -22,7 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   resetDb();
   rmSync(dir, { recursive: true, force: true });
-  for (const k of ['DATA_DIR', 'KOFI_TOKEN', 'KOFI_CHANNEL_ID', 'DISCORD_BOT_TOKEN']) delete process.env[k];
+  for (const k of ['DATA_DIR', 'KOFI_TOKEN', 'KOFI_CHANNEL_ID', 'KOFI_URL', 'DISCORD_BOT_TOKEN']) delete process.env[k];
 });
 
 const payment = {
@@ -41,9 +41,16 @@ describe('Ko-fi webhook', () => {
     const servers = activeServerIds(getDb());
     expect(servers.length).toBeGreaterThan(0);
     expect(said().map((a) => a.server)).toEqual(servers);
-    expect(said()[0]).toMatchObject({ kind: 'say', text: 'Thank you Jo_Example for supporting the servers on Ko-fi!' });
+    expect(said()[0]).toMatchObject({ kind: 'say', text: 'Thank you Jo_Example for supporting the servers on Ko-fi! ko-fi.com/example' });
     expect((fetchMock.mock.calls[0] as [string])[0]).toContain('/channels/42/messages');
-    expect(discord()).toEqual({ content: '❤️ Thank you Jo\\_Example for supporting the servers on Ko-fi!', allowed_mentions: { parse: [] } });
+    expect(discord()).toEqual({ content: '❤️ Thank you Jo\\_Example for supporting the servers on Ko-fi! <https://ko-fi.com/example>', allowed_mentions: { parse: [] } });
+  });
+
+  it('shows no link when KOFI_URL is not set', async () => {
+    delete process.env.KOFI_URL;
+    await post();
+    expect(said()[0].text).toBe('Thank you Jo_Example for supporting the servers on Ko-fi!');
+    expect(discord().content).toMatch(/on Ko-fi!$/);
   });
 
   it('names nobody when the donor chose to stay private', async () => {

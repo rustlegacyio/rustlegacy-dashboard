@@ -32,10 +32,12 @@ export async function thankDonor(db: Db, p: KofiPayment, now: number, send: (tex
   const claim = (place: string) =>
     db.prepare('INSERT OR IGNORE INTO kofi_thanks (message_id, place, sent_at) VALUES (?, ?, ?)').run(p.message_id, place, now).changes === 1;
   const name = donorName(p);
-  if (claim('game')) createAnnouncements(db, thanks(name), activeServerIds(db), now, 'say');
+  const url = process.env.KOFI_URL?.trim() ?? '';
+  // No « https:// » in the game: its chat has no clickable links, and « // » may start a comment in a console line.
+  if (claim('game')) createAnnouncements(db, `${thanks(name)} ${url.replace(/^https?:\/\//, '')}`, activeServerIds(db), now, 'say');
   if (!claim('discord')) return true;
   try {
-    await send(`❤️ ${thanks(name && plain(name))}`);
+    await send(`❤️ ${thanks(name && plain(name))}${url && ` <${url}>`}`); // <> : no preview card
     return true;
   } catch (e) {
     console.error('ko-fi : remerciement Discord non envoyé', e instanceof Error ? e.message : e);
