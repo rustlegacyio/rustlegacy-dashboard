@@ -3,11 +3,13 @@ import { AnnounceForm } from '@/components/AnnounceForm';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
 import { KpiTile } from '@/components/KpiTile';
+import { NoticeForm } from '@/components/NoticeForm';
 import { OnlineList } from '@/components/OnlineList';
 import { Panel } from '@/components/Panel';
 import { PlayersChart } from '@/components/PlayersChart';
 import { ServerStates } from '@/components/ServerStates';
 import { getDb } from '@/lib/db/instance';
+import { canGameBan, getNotice } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
 import { getLiveView } from '@/lib/live-data';
 import { liveServers, parseScope, scopeLabel, scopeTargetLabel } from '@/lib/scope';
@@ -17,7 +19,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function LivePage({ searchParams }: { searchParams: Promise<{ server?: string | string[]; region?: string | string[] }> }) {
   const scope = parseScope(await searchParams);
-  const t = await getT();
+  const official = canGameBan();
+  const [t, notice] = await Promise.all([getT(), official ? getNotice() : null]);
   const registry = listServers(getDb());
   const servers = liveServers(scope, registry);
   const names = Object.fromEntries(registry.map((s) => [s.id, s.name]));
@@ -63,6 +66,12 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
       <Panel id="announce-title" title={t.live.announce} icon="announce" aside={scopeTargetLabel(scope, registry, t)}>
         <AnnounceForm servers={servers} label={scopeTargetLabel(scope, registry, t)} />
       </Panel>
+
+      {official ? (
+        <Panel id="notice-title" title={t.notice.title} icon="announce">
+          <NoticeForm notice={notice} />
+        </Panel>
+      ) : null}
 
       <ActivityFeed events={v.activity} t={t} />
     </>
