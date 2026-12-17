@@ -169,8 +169,7 @@ describe('cheat reports and anti-cheat warnings', () => {
     expect(antiCheatLines(db, BOB, T0 + 5000).map((l) => l.ts)).toEqual([T0 + 3000, T0 + 1000, T0 + 500]);
     expect(antiCheatLines(db, BOB, T0 + 31 * 86_400_000)).toEqual([]);
     const view = getPlayerView(db, BOB, T0 + 5000);
-    expect(view?.antiCheat).toHaveLength(3);
-    expect(view?.reports).toEqual([]);
+    expect(view?.record.map((r) => r.kind)).toEqual(['anticheat', 'anticheat', 'anticheat']);
     // read through the partial index, not by scanning every line (the page took seconds on a full database)
     const plan = db.prepare(`EXPLAIN QUERY PLAN ${ANTICHEAT_SQL}`).all(0, '', 1) as { detail: string }[];
     expect(plan.map((p) => p.detail).join()).toContain('idx_raw_logs_anticheat');

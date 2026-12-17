@@ -26,7 +26,7 @@ export type ServerModeration = {
   ban: AccessBan | null; chatMute: AccessMute | null; voiceMute: AccessMute | null;
 };
 
-const versionAtLeast = (v: string | null, min: string) => {
+export const versionAtLeast = (v: string | null, min: string) => {
   const a = (v ?? '').split('.').map(Number);
   const b = min.split('.').map(Number);
   for (let i = 0; i < b.length; i++) {

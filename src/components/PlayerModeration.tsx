@@ -1,99 +1,85 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { orderTtlMs } from '@/lib/announce-shared';
 import type { GameBan } from '@/lib/game-bans';
-import type { ModerationOrder, ServerModeration } from '@/lib/moderation';
-import { DURATIONS, MODERATION_ACTIONS, type ModerationAction, REASON_MAX, TIMED_ACTIONS } from '@/lib/moderation-shared';
+import type { ServerModeration } from '@/lib/moderation';
+import { DURATIONS, REASON_MAX } from '@/lib/moderation-shared';
 import type { AccessBan } from '@/lib/queries/access';
-import { control, GameBanForm } from './GameBans';
+import { type BanEvidence, BanForm, control, keyButton, smallButton, type Status, useModeration } from './BanForm';
 import { useT } from './LangProvider';
 import { Panel } from './Panel';
 
+/** The other sanctions the form below the ban sends; unban and unmute are buttons on the state of each server. */
+const OTHER_ACTIONS = ['kick', 'mute', 'voicemute'] as const;
+type OtherAction = (typeof OTHER_ACTIONS)[number];
+
 /**
- * Where the player stands on each server (as the server last reported it) and in the whole game, the orders sent from here,
- * and the form: ban, unban, kick, chat or voice mute, unmute, on the servers picked.
+ * Where the player stands in the whole game and on each server (as the server last reported it), the ban form (open when the
+ * page was reached from a « Ban » link), unban and unmute buttons, and kick or mute on the servers picked.
  */
-export function PlayerModeration({ steamId, name, servers, orders, gameBan, canGameBan = false, nowMs }: {
-  steamId: string; name: string; servers: ServerModeration[]; orders: ModerationOrder[]; gameBan: GameBan | null | undefined; canGameBan?: boolean; nowMs: number;
+export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan = false, banOpen = false, evidence = null, defaultServer = null }: {
+  steamId: string; name: string; servers: ServerModeration[]; gameBan: GameBan | null | undefined; canGameBan?: boolean;
+  banOpen?: boolean; evidence?: BanEvidence | null; defaultServer?: number | null;
 }) {
   const t = useT();
   const m = t.mod;
-  const router = useRouter();
+  const b = t.bans;
   const ready = servers.filter((s) => !s.blocker);
-  const [action, setAction] = useState<ModerationAction>('mute');
+  const [open, setOpen] = useState(banOpen);
+  const [action, setAction] = useState<OtherAction>('mute');
   const [picked, setPicked] = useState<number[]>(() => {
     const here = ready.filter((s) => s.online).map((s) => s.server);
     return here.length ? here : ready.map((s) => s.server);
   });
   const [minutes, setMinutes] = useState<number>(60);
   const [reason, setReason] = useState('');
-  const [status, setStatus] = useState<{ ok: boolean; msg: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const { send, busy } = useModeration();
 
-  const timed = TIMED_ACTIONS.includes(action);
+  const timed = action !== 'kick';
   const targets = picked.filter((id) => ready.some((s) => s.server === id && (action !== 'kick' || s.online)));
   const canSend = !busy && targets.length > 0 && (!timed || reason.trim().length > 0);
-  const nameOf = (id: number) => `#${id}`;
+  const failed = (code: number) => (code === 409 ? m.notReady : code === 502 ? b.failedSite : code === 0 ? t.send.network : t.send.refused);
 
+  async function order(body: object, question: string) {
+    if (!window.confirm(question)) return;
+    setStatus(null);
+    const r = await send({ steamId, ...body });
+    setStatus(r.status === 200 ? { ok: true, msg: m.sent } : { ok: false, msg: failed(r.status) });
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSend) return;
-    if (!window.confirm(m.confirm(m.actions[action], name, targets.map(nameOf).join(', ')))) return;
-    setBusy(true);
-    setStatus(null);
-    try {
-      const res = await fetch('/api/moderation', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action, steamId, servers: targets, ...(timed ? { minutes } : {}), reason }),
-      });
-      if (res.ok) {
-        setReason('');
-        setStatus({ ok: true, msg: m.sent });
-        router.refresh();
-      } else {
-        setStatus({ ok: false, msg: res.status === 409 ? m.notReady : t.send.refused });
-      }
-    } catch {
-      setStatus({ ok: false, msg: t.send.network });
-    } finally {
-      setBusy(false);
-    }
+    await order({ action, servers: targets, ...(timed ? { minutes } : {}), reason }, m.confirm(m.actions[action], name, targets.map((s) => `#${s}`).join(', ')));
+    setReason('');
   }
 
-  // « 60 griefing » → « 1 h · griefing »
-  const orderText = (o: ModerationOrder) => {
-    if (!TIMED_ACTIONS.includes(o.kind)) return o.text;
-    const [mins, ...words] = o.text.split(' ');
-    return `${t.duration(Number(mins) * 60)} · ${words.join(' ')}`;
-  };
-  const detail = (b: AccessBan) => [b.reason, b.by ? t.admin.by(b.by) : null].filter(Boolean).join(' · ');
-  const state = (s: ServerModeration) => {
-    const rows = [
-      s.ban ? { key: 'ban', text: m.banned(t.dateTime(s.ban.until)), sub: detail(s.ban), warn: true } : null,
-      s.chatMute ? { key: 'chat', text: m.chatMuted(t.dateTime(s.chatMute.until)), sub: detail(s.chatMute), warn: true } : null,
-      s.voiceMute ? { key: 'voice', text: m.voiceMuted(t.dateTime(s.voiceMute.until)), sub: detail(s.voiceMute), warn: true } : null,
-    ].filter((r) => r !== null);
-    if (rows.length) return rows;
-    return [{ key: 'none', text: s.reported ? m.clear : m.notReported, sub: '', warn: false }];
-  };
+  const detail = (x: AccessBan) => [x.reason, x.by ? t.admin.by(x.by) : null].filter(Boolean).join(' · ');
+  const lift = (label: string, body: object, question: string) => (
+    <button type="button" disabled={busy} className={smallButton} onClick={() => void order(body, question)}>{label}</button>
+  );
 
   return (
     <Panel id="player-moderation-title" title={m.title} icon="admin" className="lg:col-span-2">
-      <p className={`text-sm ${gameBan ? 'font-bold text-warn' : 'text-muted'}`}>
-        {gameBan === undefined
-          ? m.gameBanUnknown
-          : gameBan === null
-            ? m.gameBanNone
-            : m.gameBan(gameBan.until === null ? null : t.dateTime(gameBan.until), gameBan.reason)}
-      </p>
-      {canGameBan ? (
-        <details open={!!gameBan}>
-          <summary className="flex min-h-11 cursor-pointer items-center font-bold text-sm">{m.gameBans.title}</summary>
-          <GameBanForm player={{ steamId, name, banned: !!gameBan }} />
-        </details>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className={`text-sm ${gameBan ? 'font-bold text-warn' : 'text-muted'}`}>
+          {gameBan === undefined
+            ? m.gameBanUnknown
+            : gameBan === null
+              ? m.gameBanNone
+              : m.gameBan(gameBan.until === null ? null : t.dateTime(gameBan.until), gameBan.reason)}
+        </p>
+        {gameBan && canGameBan ? lift(b.unban, { action: 'unban', scope: 'game' }, b.confirmUnbanGame(name)) : null}
+        {open ? null : (
+          <button type="button" className={`${keyButton} ml-auto`} onClick={() => setOpen(true)}>{b.open}</button>
+        )}
+      </div>
+
+      {open ? (
+        <BanForm
+          steamId={steamId} name={name} evidence={evidence} defaultServer={defaultServer} canGameBan={canGameBan}
+          servers={ready.map((s) => ({ server: s.server, name: s.name, online: s.online }))}
+        />
       ) : null}
 
       <div role="region" aria-label={m.statesTable} tabIndex={0} className="overflow-x-auto">
@@ -107,23 +93,38 @@ export function PlayerModeration({ steamId, name, servers, orders, gameBan, canG
             </tr>
           </thead>
           <tbody>
-            {servers.map((s) => (
-              <tr key={s.server} className="border-t border-line align-top">
-                <th scope="row" className="py-2 pr-3 text-left font-normal">
-                  <span className="num">#{s.server}</span> <span className="text-sm text-muted">{s.name}</span>
-                  {s.online ? <span className="ml-2 text-sm text-good">{t.common.online}</span> : null}
-                </th>
-                <td className="py-2 pr-3">
-                  {state(s).map((r) => (
-                    <p key={r.key} className={r.warn ? 'font-bold text-warn' : 'text-muted'}>
-                      {r.text}
-                      {r.sub ? <span className="block text-sm font-normal text-muted">{r.sub}</span> : null}
-                    </p>
-                  ))}
-                </td>
-                <td className="py-2 text-sm text-muted">{s.blocker === 'game' ? m.needGame : s.blocker === 'agent' ? m.needAgent : m.ready}</td>
-              </tr>
-            ))}
+            {servers.map((s) => {
+              const rows = [
+                s.ban ? { key: 'ban', text: m.banned(t.dateTime(s.ban.until)), sub: detail(s.ban) } : null,
+                s.chatMute ? { key: 'chat', text: m.chatMuted(t.dateTime(s.chatMute.until)), sub: detail(s.chatMute) } : null,
+                s.voiceMute ? { key: 'voice', text: m.voiceMuted(t.dateTime(s.voiceMute.until)), sub: detail(s.voiceMute) } : null,
+              ].filter((r) => r !== null);
+              return (
+                <tr key={s.server} className="border-t border-line align-top">
+                  <th scope="row" className="py-2 pr-3 text-left font-normal">
+                    <span className="num">#{s.server}</span> <span className="text-sm text-muted">{s.name}</span>
+                    {s.online ? <span className="ml-2 text-sm text-good">{t.common.online}</span> : null}
+                  </th>
+                  <td className="py-2 pr-3">
+                    {rows.length ? rows.map((r) => (
+                      <p key={r.key} className="font-bold text-warn">
+                        {r.text}
+                        {r.sub ? <span className="block text-sm font-normal text-muted">{r.sub}</span> : null}
+                      </p>
+                    )) : <p className="text-muted">{s.reported ? m.clear : m.notReported}</p>}
+                  </td>
+                  <td className="py-2 text-sm text-muted">
+                    {s.blocker === 'game' ? m.needGame : s.blocker === 'agent' ? m.needAgent : (
+                      <span className="flex flex-wrap gap-2">
+                        {s.ban ? lift(b.unban, { action: 'unban', scope: 'server', servers: [s.server] }, b.confirmUnbanServers(name, `#${s.server}`)) : null}
+                        {s.chatMute || s.voiceMute ? lift(m.actions.unmute, { action: 'unmute', servers: [s.server] }, m.confirm(m.actions.unmute, name, `#${s.server}`)) : null}
+                        {rows.length ? null : m.ready}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -131,88 +132,50 @@ export function PlayerModeration({ steamId, name, servers, orders, gameBan, canG
       {ready.length === 0 ? (
         <p className="text-sm text-muted">{m.noneReady}</p>
       ) : (
-        <form onSubmit={submit} className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] md:items-end">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="mod-action" className="font-bold text-sm text-muted">{m.action}</label>
-            <select id="mod-action" className={control} value={action} onChange={(e) => setAction(e.target.value as ModerationAction)}>
-              {MODERATION_ACTIONS.map((a) => <option key={a} value={a}>{m.actions[a]}</option>)}
-            </select>
-          </div>
-          {timed ? (
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">{m.other}</summary>
+          <form onSubmit={submit} className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] md:items-end">
             <div className="flex flex-col gap-1">
-              <label htmlFor="mod-duration" className="font-bold text-sm text-muted">{m.duration}</label>
-              <select id="mod-duration" className={control} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-                {DURATIONS.map((d) => <option key={d} value={d}>{t.duration(d * 60)}</option>)}
+              <label htmlFor="mod-action" className="font-bold text-sm text-muted">{m.action}</label>
+              <select id="mod-action" className={control} value={action} onChange={(e) => setAction(e.target.value as OtherAction)}>
+                {OTHER_ACTIONS.map((a) => <option key={a} value={a}>{m.actions[a]}</option>)}
               </select>
             </div>
-          ) : null}
-          {action !== 'unban' && action !== 'unmute' ? (
+            {timed ? (
+              <div className="flex flex-col gap-1">
+                <label htmlFor="mod-duration" className="font-bold text-sm text-muted">{m.duration}</label>
+                <select id="mod-duration" className={control} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+                  {DURATIONS.map((d) => <option key={d} value={d}>{t.duration(d * 60)}</option>)}
+                </select>
+              </div>
+            ) : null}
             <div className="flex flex-col gap-1 md:col-span-2">
               <label htmlFor="mod-reason" className="font-bold text-sm text-muted">{timed ? m.reason : m.reasonOptional}</label>
-              <input
-                id="mod-reason"
-                className={control}
-                value={reason}
-                maxLength={REASON_MAX}
-                required={timed}
-                onChange={(e) => setReason(e.target.value)}
-                autoComplete="off"
-              />
+              <input id="mod-reason" className={control} value={reason} maxLength={REASON_MAX} required={timed} onChange={(e) => setReason(e.target.value)} autoComplete="off" />
             </div>
-          ) : null}
-          <fieldset className="flex flex-col gap-1 md:col-span-full">
-            <legend className="font-bold text-sm text-muted">{m.servers}</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-1">
-              {ready.map((s) => {
-                const off = action === 'kick' && !s.online;
-                return (
-                  <label key={s.server} className={`flex min-h-10 items-center gap-2 ${off ? 'text-muted' : ''}`}>
-                    <input
-                      type="checkbox"
-                      className="size-5 accent-accent-strong"
-                      checked={picked.includes(s.server) && !off}
-                      disabled={off}
-                      onChange={(e) => setPicked((p) => (e.target.checked ? [...p, s.server] : p.filter((x) => x !== s.server)))}
-                    />
-                    <span className="num">#{s.server}</span>
-                    {s.online ? <span className="text-sm text-good">{t.common.online}</span> : null}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          <button
-            type="submit"
-            disabled={!canSend}
-            className="key min-h-11 bg-accent-strong px-5 font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright"
-          >
-            {m.actions[action]}
-          </button>
-          <p role="status" className={`text-sm md:col-span-full ${status && !status.ok ? 'text-warn' : 'text-muted'}`}>
-            {status?.msg ?? (action === 'kick' ? m.kickHint : m.hint)}
-          </p>
-        </form>
+            <fieldset className="flex flex-col gap-1 md:col-span-full">
+              <legend className="font-bold text-sm text-muted">{m.servers}</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                {ready.map((s) => {
+                  const off = action === 'kick' && !s.online;
+                  return (
+                    <label key={s.server} className={`flex min-h-10 items-center gap-2 ${off ? 'text-muted' : ''}`}>
+                      <input
+                        type="checkbox" className="size-5 accent-accent-strong" checked={picked.includes(s.server) && !off} disabled={off}
+                        onChange={(e) => setPicked((p) => (e.target.checked ? [...p, s.server] : p.filter((x) => x !== s.server)))}
+                      />
+                      <span className="num">#{s.server}</span>
+                      {s.online ? <span className="text-sm text-good">{t.common.online}</span> : null}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <button type="submit" disabled={!canSend} className={keyButton}>{m.actions[action]}</button>
+          </form>
+        </details>
       )}
-
-      {orders.length ? (
-        <section aria-label={m.orders}>
-          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">{m.orders}</h3>
-          <ol className="text-sm">
-            {orders.map((o) => (
-              <li key={o.id} className="flex flex-wrap gap-x-3 border-t border-line py-1.5">
-                <time dateTime={new Date(o.createdAt).toISOString()} className="num text-xs text-muted">{t.shortDateTime(o.createdAt)}</time>
-                <span className="num text-xs text-muted">#{o.server}</span>
-                <span className="font-bold">{m.actions[o.kind]}</span>
-                {o.text ? <span className="break-words">{orderText(o)}</span> : null}
-                {o.actor ? <span className="break-all text-xs text-muted">{o.actor}</span> : null}
-                <span className="text-muted">
-                  {o.deliveredAt ? m.delivered(t.shortDateTime(o.deliveredAt)) : nowMs - o.createdAt > orderTtlMs(o.kind) ? m.expired : m.pending}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
+      <p role="status" className={`text-sm ${status && !status.ok ? 'text-warn' : 'text-muted'}`}>{status?.msg ?? (action === 'kick' ? m.kickHint : m.hint)}</p>
     </Panel>
   );
 }

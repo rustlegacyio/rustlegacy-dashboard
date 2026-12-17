@@ -49,7 +49,7 @@ describe('[Access] line', () => {
     expect(getAccess(db, 1, NOW)?.bans.map((b) => b.id)).toEqual([B]);
     expect(getAccess(db, 1, NOW)?.admins).toEqual([{ id: A, name: 'Boss', owner: true }]);
     report(1, NOW - 1000, { admins: [], bans: [] });
-    expect(getAccess(db, 1, NOW)).toEqual({ ts: NOW - 1000, admins: [], bans: [], mutes: [], moderation: false });
+    expect(getAccess(db, 1, NOW)).toEqual({ ts: NOW - 1000, admins: [], moderators: null, bans: [], mutes: [], moderation: false });
     expect(getAccess(db, 2, NOW)).toBeNull();
   });
 
@@ -76,7 +76,14 @@ describe('[Access] line', () => {
     expect(getAccess(db, 2, NOW)?.moderation).toBe(true);
   });
 
-  it('shows both lists on the Servers page', () => {
+  it('reads the moderators; their key, even empty, tells a build that takes the role order', () => {
+    report(1, NOW - 1000, { admins: [{ id: A, name: 'Boss', owner: true }], moderators: [{ id: B, name: 'Mo' }, { id: 'x' }], bans: [], mutes: [] });
+    expect(getAccess(db, 1, NOW)?.moderators).toEqual([{ id: B, name: 'Mo', owner: false }]);
+    report(2, NOW - 1000, { admins: [], moderators: [], bans: [], mutes: [] });
+    expect(getAccess(db, 2, NOW)?.moderators).toEqual([]);
+  });
+
+  it('counts both lists on the Servers page, with a link to the Moderation page', () => {
     report(1, NOW - 1000, { admins: [{ id: A, name: 'Boss', owner: true }], bans: [ban(B, S - 3600, S + 3600)] });
     const server: AdminServer = {
       id: 1, name: 'EU #1', region: 'EU', archivedAt: null, hasToken: true, lastSeen: NOW, state: 'active', players: 0,
@@ -84,10 +91,6 @@ describe('[Access] line', () => {
     };
     const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(ServersAdmin, { servers: [server], archived: [], nowMs: NOW }) }));
     expect(html).toContain('Admins (1) · Bans (1)');
-    expect(html).toContain('Boss');
-    expect(html).toContain(A);
-    expect(html).toContain('Grumpy');
-    expect(html).toContain('Cheating');
-    expect(html).toContain('for 2 h');
+    expect(html).toContain('href="/moderation#roles-title"');
   });
 });

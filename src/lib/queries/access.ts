@@ -8,8 +8,13 @@ export type AccessAdmin = { id: string; name: string | null; owner: boolean };
 export type AccessBan = { id: string; name: string | null; reason: string | null; by: string | null; at: number | null; until: number };
 /** A running chat (`voice` false) or voice mute, same fields as a ban. */
 export type AccessMute = AccessBan & { voice: boolean };
-/** `moderation`: the server's build runs the dashboard's moderation commands (its report lists `mutes`, even empty). */
-export type Access = { ts: number; admins: AccessAdmin[]; bans: AccessBan[]; mutes: AccessMute[]; moderation: boolean };
+/**
+ * `moderation`: the server's build runs the dashboard's moderation commands (its report lists `mutes`, even empty).
+ * `moderators`: null when the report has no such key: that build does not know the moderator role nor the `role` order.
+ */
+export type Access = {
+  ts: number; admins: AccessAdmin[]; moderators: AccessAdmin[] | null; bans: AccessBan[]; mutes: AccessMute[]; moderation: boolean;
+};
 
 const STEAM_ID = /^\d{17}$/;
 
@@ -28,10 +33,12 @@ export function getAccess(db: Db, server: ServerId, nowMs: number): Access | nul
     return s && s !== id ? s : (known.get(id) as { name: string } | undefined)?.name ?? null;
   };
   const list = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []).filter((e) => STEAM_ID.test(strOrNull(e.id) ?? ''));
-  const admins = list(d.admins).map((e) => {
+  const people = (v: unknown) => list(v).map((e) => {
     const id = String(e.id);
     return { id, name: nameOf(id, e.name), owner: e.owner === true };
   });
+  const admins = people(d.admins);
+  const moderators = Array.isArray(d.moderators) ? people(d.moderators) : null;
   const running = (e: Record<string, unknown>): AccessBan[] => {
     const id = String(e.id);
     const until = numOrNull(e.until);
@@ -41,5 +48,5 @@ export function getAccess(db: Db, server: ServerId, nowMs: number): Access | nul
   };
   const bans = list(d.bans).flatMap(running);
   const mutes = list(d.mutes).flatMap((e) => running(e).map((m) => ({ ...m, voice: e.voice === true })));
-  return { ts: row.ts, admins, bans, mutes, moderation: Array.isArray(d.mutes) };
+  return { ts: row.ts, admins, moderators, bans, mutes, moderation: Array.isArray(d.mutes) };
 }

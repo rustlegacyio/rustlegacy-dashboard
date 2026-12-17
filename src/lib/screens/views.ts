@@ -1,10 +1,12 @@
+import { playerSanctions } from '../bans';
 import type { Db } from '../db/client';
-import { type ModerationOrder, playerModeration, recentModeration, type Sanctions, sanctionsBySteamId, type ServerModeration } from '../moderation';
+import { buildRecord, type RecordItem } from '../player-record';
+import { playerModeration, recentModeration, type Sanctions, sanctionsBySteamId, type ServerModeration } from '../moderation';
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
 import { getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
-import { antiCheatLines, type RawLogRow } from '../queries/logs';
-import { type FeedbackItem, getReportsAgainst } from '../feedback';
+import { antiCheatLines } from '../queries/logs';
+import { getReportsAgainst } from '../feedback';
 import { escapeLike } from '../queries/util';
 import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-params';
 import { PLAYERS_PAGE_SIZE, type PlayersParams } from './players-params';
@@ -38,10 +40,10 @@ export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): Players
 
 export type PlayerView = PlayerProfile & {
   online: boolean; pingNow: number | null; nowMs: number;
-  /** Reports naming this player, and the game's [AntiCheat] warnings about them. */
-  reports: FeedbackItem[]; antiCheat: RawLogRow[];
-  /** Ban and mutes on each server, as last reported, and the moderation orders sent from the dashboard. */
-  moderation: ServerModeration[]; orders: ModerationOrder[];
+  /** Ban and mutes on each server, as last reported. */
+  moderation: ServerModeration[];
+  /** Reports naming this player, the game's [AntiCheat] warnings about them, and the sanctions, newest first. */
+  record: RecordItem[];
 };
 
 /** null for a malformed or unknown SteamID: the page answers with the 404 « Joueur introuvable ». */
@@ -50,9 +52,12 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const profile = getPlayer(db, steamId, nowMs);
   if (!profile) return null;
   const me = getOnline(db, nowMs).find((o) => o.steamId === steamId);
-  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, reports: getReportsAgainst(db, steamId), antiCheat: antiCheatLines(db, steamId, nowMs),
-    moderation: playerModeration(db, steamId, nowMs), orders: recentModeration(db, steamId),
-  };
+  const moderation = playerModeration(db, steamId, nowMs);
+  const record = buildRecord({
+    reports: getReportsAgainst(db, steamId), antiCheat: antiCheatLines(db, steamId, nowMs), sanctions: playerSanctions(db, steamId),
+    orders: recentModeration(db, steamId, 100), servers: moderation,
+  });
+  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record };
 }
 
 export type ActivityView = { events: EventRow[]; nextBeforeId: number | null; playerNotFound: boolean };

@@ -6,6 +6,7 @@ import { EmptyState } from './EmptyState';
 import { BotBadge } from './FeedRow';
 import { KindChip } from './KindChip';
 import { describeEvent } from '@/lib/activity-text';
+import { banHref } from '@/lib/moderation-shared';
 
 const nameLink = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
 
@@ -65,6 +66,11 @@ export function ChatLog({ lines, newestFirst, online, replyHref, filtered = fals
                 {l.authorId && online.has(l.authorId) ? (
                   <Link href={replyHref(l.authorId)} scroll={false} className="font-bold text-text underline underline-offset-2">
                     {t.chatLog.reply}<span className="sr-only">{t.chatLog.replyTo(l.author)}</span>
+                  </Link>
+                ) : null}
+                {l.authorId && STEAM_ID.test(l.authorId) ? (
+                  <Link href={banHref(l.authorId, `chat:${l.id}`)} className="font-bold text-text underline underline-offset-2">
+                    {t.bans.open}<span className="sr-only"> {l.author}</span>
                   </Link>
                 ) : null}
                 <span><span className="sr-only">{t.common.server}</span>#{l.server}</span>

@@ -7,6 +7,7 @@ import { EmptyState } from './EmptyState';
 import { LogsFilters } from './LogsFilters';
 import { Panel } from './Panel';
 import { scopeShort } from '@/lib/scope';
+import { banHref } from '@/lib/moderation-shared';
 
 const FOLD_AT = 240;
 
@@ -24,8 +25,12 @@ function Truncated({ n, t }: { n: number; t: T }) {
   return <span className="num block text-xs text-warn">{t.logs.truncatedTotal(t.num(n))}</span>;
 }
 
+/** The players a line names, at most three: each gets a « Ban… » link that opens their page on the form, with this line as evidence. */
+const namedIds = (line: string) => [...new Set(line.match(/\b7656119\d{10}\b/g) ?? [])].slice(0, 3);
+
 function Line({ row, q, t }: { row: LogRow; q: string; t: T }) {
   const text = sanitizeLogLine(row.line);
+  const ids = namedIds(row.line);
   const beyond = row.truncated && q !== '' && !splitHighlight(text, q).some((s) => s.match);
   return (
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-line py-1.5 first:border-t-0">
@@ -54,6 +59,11 @@ function Line({ row, q, t }: { row: LogRow; q: string; t: T }) {
       ) : (
         <span className="num min-w-0 basis-full break-all text-[13px] sm:basis-0 sm:flex-1"><Marked text={text} q={q} /></span>
       )}
+      {ids.map((id) => (
+        <Link key={id} href={banHref(id, `log:${row.server}:${row.ts}`)} className="flex-none text-xs font-bold underline underline-offset-2">
+          {t.bans.open}<span className="num font-normal text-muted"> …{id.slice(-4)}</span><span className="sr-only"> {id}</span>
+        </Link>
+      ))}
     </li>
   );
 }

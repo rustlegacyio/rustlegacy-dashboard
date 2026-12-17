@@ -37,6 +37,7 @@ owner can host their own, with one Docker container and two lines in the server 
 | 🏆 **Players** | Ranking by play time, kills, deaths and building, with a page per player |
 | 🦾 **Bots** | Every AI survivor: active, in combat, dead or respawning, and what it did |
 | 📝 **Feedback** | Bug reports and ideas sent by players from the game, with a read/unread inbox |
+| 🛡️ **Moderation** | One ban form opened from any report, chat or log line (server or whole game), every ban in one list, admins and moderators of each server |
 | 📈 **Stats** | Game-wide numbers from sbox.game: players, play time, sessions, votes |
 | 💬 **Chat** | Read the in-game chat and whispers, answer as Admin, announce to every server |
 | 🖥️ **Machine** | Memory, CPU, disk and game services of your Linux box (with the optional agent) |
@@ -153,7 +154,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | [raid alerts by DM](#-discord) |
 | `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused; deleted after 12 months); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site); `DASHBOARD_URL` is the public address of this dashboard, for the link in that message |
 | `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies; Usage page: anonymous statistics of the players who agreed); otherwise `/api/telemetry` and `/api/usage` answer 404 and the pages do not exist |
-| `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io; with both, the Players page and each player's page can also ban from the whole game, and a player one of its servers bans by itself (anti-cheat) is banned from it for good |
+| `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io; with both, the ban form can also ban from the whole game (the ban is also ordered to every server, so a connected player is kicked within seconds), and a player one of its servers bans by itself (anti-cheat) is banned from it for good |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
 
 ## 🔒 Access
@@ -185,7 +186,7 @@ Every night at 03:30 (Europe/Paris), the dashboard deletes what is older than:
 | sessions, with their join and leave events | 12 months after they ended |
 | reports from the website's form | 12 months |
 
-Everything else about a player stays: names, total play time, kills, deaths, building, in-game reports, admin actions. The seven
+Everything else about a player stays: names, total play time, kills, deaths, building, in-game reports, admin actions, the bans made from the dashboard (author, reason, evidence). The seven
 nightly copies in `DATA_DIR/backups` still hold deleted data for about a week.
 
 **Erase a player who asks for it**, by SteamID64. The first command only counts, table by table; the second one erases for good:
@@ -198,7 +199,7 @@ docker exec rl-dashboard node scripts/erase-player.ts 76561198000000001 --yes
 (In development: `DATA_DIR=./data node scripts/erase-player.ts ...`, Node 22.18 or later.) It also removes the other players' lines
 that name this SteamID (their kills of this player, whispers to them, reports about them). It keeps a ban still running on a
 server, with its admin line and its order, and a moderation order the server has not picked up yet. Their page is then gone: the ban
-still shows on the Servers page, and is lifted in the game's console (`removeid <SteamID64>`).
+still shows on the Moderation page, and is lifted in the game's console (`removeid <SteamID64>`).
 
 It cannot reach someone else's chat line that only says the name, the nightly copies, the game servers' own files (world save, Hall
 of Fame) or the messages already posted on Discord. A player who joins again is recorded again.
@@ -288,8 +289,8 @@ batches to `POST /api/ingest` with a machine sample every 15 s; it opens no port
   are kept). It creates the `rl-agent` user, `/opt/rl-agent/rl_agent.py`, `/etc/rl-agent.env` (0600) and
   `rl-agent.service`; it does not touch the game services. Logs: `journalctl -u rl-agent -n 20`.
 - **Announcements**: it polls `GET /api/agent/announcements` every 5 s and writes each message as
-  `server.announce "text"` into the server's console pipe `/run/rl/<n>.in`; a message or a kick not picked up within 10 min expires,
-  a ban, unban or mute within 24 h.
+  `server.announce "text"` into the server's console pipe `/run/rl/<n>.in` (a ban, mute or kick as `rl_ban`, `rl_mute`..., a role from 1.6.0 as `rl_role <SteamID> <admin|moderator|none>`); a message or a kick not picked up within 10 min expires,
+  a ban, unban, mute or role within 24 h.
 - **Variables**: `DASHBOARD_URL` (https required, except localhost or `RL_AGENT_ALLOW_HTTP=1`), `INGEST_TOKEN`,
   `RL_AGENT_STATE` (default `/var/lib/rl-agent/state.json`), `RL_AGENT_BACKFILL=1` (first start without state: read back
   the last 24 h).

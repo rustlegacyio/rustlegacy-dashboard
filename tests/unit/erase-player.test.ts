@@ -58,6 +58,10 @@ async function fill(db: Db, banned: boolean) {
   order.run(NOW - 3, NOW - 2, 'hello Bob', 'whisper', BOB);
   order.run(NOW - 3, NOW - 2, 'hello Carol', 'whisper', CAROL);
   order.run(NOW - 3, null, `60 friend of ${BOB}`, 'mute', CAROL); // still to be carried out
+  const sanction = db.prepare("INSERT INTO sanctions (steam_id, action, scope, minutes, reason, evidence, created_at) VALUES (?, 'ban', 'game', 0, 'Cheating', ?, ?)");
+  sanction.run(BOB, 'wallhack', NOW);
+  sanction.run(CAROL, `insulted ${BOB}`, NOW);
+  sanction.run(CAROL, 'spam', NOW);
 }
 
 /** Every row of every table, whatever the schema becomes: table → rows as text. */
@@ -78,7 +82,7 @@ describe('erase-player', () => {
     // the list of tables is checked by the dump, not by this test: a new one holding a SteamID fails here
     expect(Object.keys(naming(db, BOB)).sort()).toEqual([
       'access_snapshots', 'announcements', 'discord_accounts', 'discord_codes', 'discord_links', 'events', 'player_names', 'players',
-      'players_snapshots', 'raw_logs', 'sessions', 'structure_snapshots',
+      'players_snapshots', 'raw_logs', 'sanctions', 'sessions', 'structure_snapshots',
     ]);
     applyErase(db, planErase(db, BOB, NOW));
     // only where someone else's running sanction quotes it
@@ -87,6 +91,7 @@ describe('erase-player', () => {
     expect(db.prepare("SELECT kind FROM announcements WHERE target = ? ORDER BY id").pluck().all(CAROL)).toEqual(['whisper', 'mute']);
     expect(db.prepare('SELECT COUNT(*) FROM feedback_reads').pluck().get()).toBe(0);
     expect(db.prepare('SELECT COUNT(*) FROM report_alerts').pluck().get()).toBe(0);
+    expect(db.prepare('SELECT evidence FROM sanctions').pluck().all()).toEqual(['spam']);
     expect(getPlayer(db, CAROL, NOW)).toMatchObject({ player: { name: 'Carol', kills: 1, deaths: 1 }, discord: [{ id: `d${CAROL}` }] });
     expect(db.prepare('SELECT kind FROM events ORDER BY id').pluck().all()).toEqual(['JOIN', 'CHAT']); // Carol's, that do not name him
     expect(JSON.parse(db.prepare('SELECT json FROM players_snapshots').pluck().get() as string)).toMatchObject([{ id: CAROL, x: 4 }]);

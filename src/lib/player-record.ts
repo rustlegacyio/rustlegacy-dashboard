@@ -1,0 +1,44 @@
+import type { Sanction } from './bans';
+import type { FeedbackItem } from './feedback';
+import type { ModerationOrder, ServerModeration } from './moderation';
+import type { AccessBan } from './queries/access';
+import type { RawLogRow } from './queries/logs';
+
+/** One line of a player's record: what was said about them, what the game saw, what was done. */
+export type RecordItem =
+  | { kind: 'report'; ts: number; report: FeedbackItem }
+  | { kind: 'anticheat'; ts: number; server: number; line: string }
+  | { kind: 'sanction'; ts: number; sanction: Sanction }
+  | { kind: 'order'; ts: number; order: ModerationOrder; servers: number[]; delivered: number }
+  | { kind: 'serverBan'; ts: number; server: number; ban: AccessBan };
+
+/** A server ban that follows a dashboard order on that server within this delay is that order's, not one set in game. */
+const ORDER_TO_BAN_MS = 15 * 60_000;
+
+/**
+ * Reports, anti-cheat warnings and sanctions together, newest first. The orders a dashboard ban sent (same instant as its
+ * sanction) and the server bans those orders set are folded into that ban; a ban set in game (admin menu, console, the
+ * server's own anti-cheat) shows with its author.
+ */
+export function buildRecord(p: {
+  reports: FeedbackItem[]; antiCheat: RawLogRow[]; sanctions: Sanction[]; orders: ModerationOrder[]; servers: ServerModeration[];
+}): RecordItem[] {
+  const sanctionTimes = new Set(p.sanctions.map((s) => s.createdAt));
+  const groups = new Map<string, Extract<RecordItem, { kind: 'order' }>>();
+  for (const o of p.orders) {
+    if (sanctionTimes.has(o.createdAt)) continue;
+    const key = `${o.createdAt}|${o.kind}|${o.text}`;
+    const g = groups.get(key) ?? groups.set(key, { kind: 'order', ts: o.createdAt, order: o, servers: [], delivered: 0 }).get(key)!;
+    g.servers.push(o.server);
+    if (o.deliveredAt) g.delivered++;
+  }
+  const banOrdered = (server: number, at: number) => p.orders.some((o) => o.kind === 'ban' && o.server === server && at >= o.createdAt - 60_000 && at - o.createdAt < ORDER_TO_BAN_MS);
+  const items: RecordItem[] = [
+    ...p.reports.map((r) => ({ kind: 'report' as const, ts: r.ts, report: r })),
+    ...p.antiCheat.map((l) => ({ kind: 'anticheat' as const, ts: l.ts, server: l.server, line: l.line })),
+    ...p.sanctions.map((s) => ({ kind: 'sanction' as const, ts: s.createdAt, sanction: s })),
+    ...groups.values(),
+    ...p.servers.flatMap((s) => (s.ban?.at && !banOrdered(s.server, s.ban.at) ? [{ kind: 'serverBan' as const, ts: s.ban.at, server: s.server, ban: s.ban }] : [])),
+  ];
+  return items.sort((a, b) => b.ts - a.ts);
+}

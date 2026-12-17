@@ -236,9 +236,9 @@ describe('time helpers', () => {
 });
 
 describe('screens and server filter', () => {
-  it('lists the 14 screens, all enabled', () => {
-    expect(SCREENS.map((s) => fr.screens[s.href])).toEqual(['En direct', 'Joueurs', 'Activité', 'Chat', 'Retours', 'Bots', 'Carte', 'Machine', 'Logs', 'Erreurs', 'Gestion', 'Stats', 'Communauté', 'Usage']);
-    expect(SCREENS.filter((s) => s.enabled).map((s) => s.href)).toEqual(['/', '/players', '/activity', '/chat', '/feedback', '/bots', '/map', '/machine', '/logs', '/errors', '/servers', '/stats', '/community', '/usage']);
+  it('lists the 15 screens, all enabled', () => {
+    expect(SCREENS.map((s) => fr.screens[s.href])).toEqual(['En direct', 'Joueurs', 'Activité', 'Chat', 'Retours', 'Modération', 'Bots', 'Carte', 'Machine', 'Logs', 'Erreurs', 'Gestion', 'Stats', 'Communauté', 'Usage']);
+    expect(SCREENS.filter((s) => s.enabled).map((s) => s.href)).toEqual(['/', '/players', '/activity', '/chat', '/feedback', '/moderation', '/bots', '/map', '/machine', '/logs', '/errors', '/servers', '/stats', '/community', '/usage']);
   });
 });
 

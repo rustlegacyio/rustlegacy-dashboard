@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { T } from '@/lib/i18n';
@@ -71,57 +72,14 @@ function TokenLines({ name, token, onClose }: { name: string; token: string; onC
   );
 }
 
-/** Admins and running bans from the server's last [Access] report: real Steam names and SteamIDs. */
+/** How many admins and bans the server's last [Access] report lists; they are shown and changed on the Moderation page. */
 function AccessLists({ access }: { access: Access | null }) {
   const t = useT();
   if (!access) return <p className="text-xs text-muted sm:col-span-full">{t.admin.accessNone}</p>;
-  const who = (name: string | null, id: string) => (
-    <>
-      <strong className="font-bold">{name ?? id}</strong>
-      {name ? <span className="num text-muted">{` · ${id}`}</span> : null}
-    </>
-  );
   return (
-    <details className="sm:col-span-full">
-      <summary className="cursor-pointer text-sm font-bold text-muted">{t.admin.access(access.admins.length, access.bans.length)}</summary>
-      <div className="mt-2 grid gap-4 md:grid-cols-2">
-        <section aria-label={t.admin.admins}>
-          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">{t.admin.admins}</h3>
-          {access.admins.length ? (
-            <ul className="text-sm">
-              {access.admins.map((a) => (
-                <li key={a.id} className="border-t border-line py-1.5 first:border-t-0">
-                  {who(a.name, a.id)}
-                  {a.owner ? <span className="text-muted">{` · ${t.admin.owner}`}</span> : null}
-                </li>
-              ))}
-            </ul>
-          ) : <p className="text-sm text-muted">{t.admin.noAdmins}</p>}
-          <p className="mt-1 text-xs text-muted">{t.admin.ownerNote}</p>
-        </section>
-        <section aria-label={t.admin.bans}>
-          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">{t.admin.bans}</h3>
-          {access.bans.length ? (
-            <ul className="text-sm">
-              {access.bans.map((b) => (
-                <li key={b.id} className="border-t border-line py-1.5 first:border-t-0">
-                  {who(b.name, b.id)}
-                  {b.reason ? <p>{b.reason}</p> : null}
-                  <p className="num text-xs text-muted">
-                    {[
-                      b.at !== null ? t.admin.since(t.dateTime(b.at)) : null,
-                      b.at !== null ? t.admin.lasting(t.duration((b.until - b.at) / 1000)) : null,
-                      t.admin.until(t.dateTime(b.until)),
-                      b.by ? t.admin.by(b.by) : null,
-                    ].filter(Boolean).join(' · ')}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="text-sm text-muted">{t.admin.noBans}</p>}
-        </section>
-      </div>
-    </details>
+    <Link href="/moderation#roles-title" className="text-sm font-bold text-muted underline underline-offset-2 hover:text-text sm:col-span-full">
+      {t.admin.access(access.admins.length, access.bans.length)}
+    </Link>
   );
 }
 

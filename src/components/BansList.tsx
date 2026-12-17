@@ -1,0 +1,84 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import type { BanRow } from '@/lib/bans';
+import { control, smallButton, type Status, useModeration } from './BanForm';
+import { EmptyState } from './EmptyState';
+import { useT } from './LangProvider';
+
+/**
+ * Every running ban, one row per player: the whole game and each server, with who set it, why, since and until when, and one
+ * « Unban » that lifts what the row shows (a whole-game unban is also ordered to every server). Filtered as you type.
+ */
+export function BansList({ rows, ready, canGameBan }: { rows: BanRow[]; ready: number[]; canGameBan: boolean }) {
+  const t = useT();
+  const b = t.bans;
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState<Status>(null);
+  const { send, busy } = useModeration();
+  const needle = q.trim().toLowerCase();
+  const shown = needle
+    ? rows.filter((r) => [r.steamId, r.name, r.game?.reason, r.game?.by, ...r.servers.flatMap((s) => [s.reason, s.by])].some((v) => v?.toLowerCase().includes(needle)))
+    : rows;
+
+  async function unban(r: BanRow) {
+    const who = r.name ? `${r.name} (${r.steamId})` : r.steamId;
+    const game = !!r.game && canGameBan;
+    const servers = r.servers.map((s) => s.server).filter((s) => ready.includes(s));
+    if (!game && !servers.length) return;
+    if (!window.confirm(game ? b.confirmUnbanGame(who) : b.confirmUnbanServers(who, servers.map((s) => `#${s}`).join(', ')))) return;
+    setStatus(null);
+    const res = await send(game ? { action: 'unban', steamId: r.steamId, scope: 'game' } : { action: 'unban', steamId: r.steamId, scope: 'server', servers });
+    setStatus(res.status === 200 ? { ok: true, msg: b.unbanned(who) } : { ok: false, msg: res.status === 502 ? b.failedSite : res.status === 0 ? t.send.network : t.send.refused });
+  }
+
+  const until = (ms: number | null) => (ms === null ? b.permanent : b.until(t.dateTime(ms)));
+  const meta = (x: { reason: string | null; by: string | null; at: number | null }) =>
+    [x.reason, x.by ? t.admin.by(x.by) : null, x.at ? b.since(t.shortDateTime(x.at)) : null].filter(Boolean).join(' · ');
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label htmlFor="bans-q" className="text-sm font-bold text-muted">{b.search}</label>
+        <input id="bans-q" type="search" className={`${control} md:max-w-md`} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+      </div>
+      <p role="status" className={`text-sm ${status && !status.ok ? 'text-warn' : 'text-muted'}`}>{status?.msg ?? b.shown(shown.length, rows.length)}</p>
+      {rows.length === 0 ? <EmptyState title={b.noneTitle} reason={b.none} /> : shown.length === 0 ? <EmptyState title={b.noMatchTitle} reason={b.noMatch} /> : (
+        <ol aria-label={b.listTitle}>
+          {shown.map((r) => {
+            const lift = (!!r.game && canGameBan) || r.servers.some((s) => ready.includes(s.server));
+            return (
+              <li key={r.steamId} className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-1.5 border-t border-line py-2.5">
+                <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
+                  <p className="flex flex-wrap items-baseline gap-x-3">
+                    {r.name ? <Link href={`/players/${r.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{r.name}</Link> : null}
+                    <span className="num text-xs text-muted">{r.steamId}</span>
+                  </p>
+                  {r.game ? (
+                    <p className="text-sm">
+                      <span className="font-bold text-warn">{b.scopeGame} · {until(r.game.until)}</span>
+                      <span className="text-muted"> · {meta(r.game)}</span>
+                      {r.game.evidence ? (
+                        <span className="block break-words text-xs text-muted">
+                          {b.evidence}{t.common.colon}{r.game.evidenceHref ? <Link href={r.game.evidenceHref} className="underline underline-offset-2">{r.game.evidence}</Link> : r.game.evidence}
+                        </span>
+                      ) : null}
+                    </p>
+                  ) : null}
+                  {r.servers.map((s) => (
+                    <p key={s.server} className="text-sm">
+                      <span className="num font-bold">#{s.server}</span> <span className="font-bold text-warn">{until(s.until)}</span>
+                      <span className="text-muted"> · {meta(s)}</span>
+                    </p>
+                  ))}
+                </div>
+                {lift ? <button type="button" disabled={busy} className={smallButton} onClick={() => void unban(r)} aria-label={`${b.unban} ${r.name ?? r.steamId}`}>{b.unban}</button> : null}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}

@@ -6,13 +6,16 @@ import { CountryFlag } from './CountryFlag';
 import { DiscordErase } from './DiscordErase';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
-import { FeedbackList } from './FeedbackList';
 import { FeedRow } from './FeedRow';
 import { Panel } from './Panel';
+import type { BanEvidence } from './BanForm';
 import { PlayerModeration } from './PlayerModeration';
+import { PlayerRecord } from './PlayerRecord';
 
-export function PlayerCard({ view, country = null, gameBan = null, canGameBan = false, t }: {
-  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; canGameBan?: boolean; t: T;
+export function PlayerCard({ view, country = null, gameBan = null, canGameBan = false, ban = null, t }: {
+  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; canGameBan?: boolean;
+  /** The page was opened on the ban form (`?ban=`), with what it was opened from. */
+  ban?: { evidence: BanEvidence | null; defaultServer: number | null } | null; t: T;
 }) {
   const { player: p, sessions, events, lastPosition: pos, online, pingNow, ping, nowMs } = view;
   const ms = (v: number) => `${t.num(v)} ms`;
@@ -93,7 +96,14 @@ export function PlayerCard({ view, country = null, gameBan = null, canGameBan = 
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <PlayerModeration steamId={p.steamId} name={p.name} servers={view.moderation} orders={view.orders} gameBan={gameBan} canGameBan={canGameBan} nowMs={nowMs} />
+        <PlayerModeration
+          steamId={p.steamId} name={p.name} servers={view.moderation} gameBan={gameBan} canGameBan={canGameBan}
+          banOpen={ban !== null} evidence={ban?.evidence ?? null} defaultServer={ban?.defaultServer ?? null}
+        />
+
+        <Panel id="player-record-title" title={t.record.title} icon="feedback" aside={t.record.aside} className="lg:col-span-2">
+          <PlayerRecord steamId={p.steamId} items={view.record} nowMs={nowMs} t={t} />
+        </Panel>
 
         <Panel id="sessions-title" title={t.player.sessions} icon="calendar" aside={t.player.last20f}>
           {sessions.length === 0 ? (
@@ -139,29 +149,6 @@ export function PlayerCard({ view, country = null, gameBan = null, canGameBan = 
           )}
         </Panel>
 
-        <Panel id="player-reports-title" title={t.player.reports} icon="feedback" aside={t.player.last20m}>
-          {view.reports.length === 0 ? (
-            <EmptyState title={t.player.noReportsTitle} reason={t.player.noReports} />
-          ) : (
-            <FeedbackList items={view.reports} filtered={false} t={t} />
-          )}
-        </Panel>
-
-        <Panel id="player-anticheat-title" title={t.player.antiCheat} icon="logs" aside={t.player.last20f}>
-          {view.antiCheat.length === 0 ? (
-            <EmptyState title={t.player.noAntiCheatTitle} reason={t.player.noAntiCheat} />
-          ) : (
-            <ol aria-label={t.player.antiCheatOf(p.name)}>
-              {view.antiCheat.map((l, i) => (
-                <li key={`${l.ts}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 border-t border-line py-2">
-                  <time dateTime={new Date(l.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(l.ts)}</time>
-                  <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>#{l.server}</span>
-                  <span className="min-w-0 break-words text-sm">{l.line.slice(l.line.indexOf('[AntiCheat]') + '[AntiCheat]'.length).trim()}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Panel>
       </div>
     </>
   );

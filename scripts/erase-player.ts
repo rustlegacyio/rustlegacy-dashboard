@@ -64,6 +64,8 @@ export function planErase(db: Db, steamId: string, nowMs: number): Step[] {
 
   return [
     ...['players', 'player_names', 'sessions', 'discord_accounts', 'discord_links', 'discord_codes'].map(byId),
+    // the dashboard's bans: theirs, and the others' whose evidence quotes them
+    { table: 'sanctions', ids: ids('SELECT id FROM sanctions WHERE steam_id = ? OR evidence LIKE ?', steamId, like) },
     { table: 'events', ids: events, kept: keptEvents.length },
     ofEvents('feedback_reads'),
     ofEvents('report_alerts'),

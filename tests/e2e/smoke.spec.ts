@@ -11,6 +11,7 @@ const SCREENS = [
   { href: '/logs', label: 'Logs' },
   { href: '/chat', label: 'Chat' },
   { href: '/feedback', label: 'Retours' },
+  { href: '/moderation', label: 'Modération' },
   { href: '/servers', label: 'Gestion' },
   { href: '/stats', label: 'Stats' },
 ];

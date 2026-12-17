@@ -8,6 +8,7 @@ export const SCREENS = [
   { href: '/activity', enabled: true },
   { href: '/chat', enabled: true },
   { href: '/feedback', enabled: true },
+  { href: '/moderation', enabled: true },
   { href: '/bots', enabled: true },
   { href: '/map', enabled: true },
   { href: '/machine', enabled: true },

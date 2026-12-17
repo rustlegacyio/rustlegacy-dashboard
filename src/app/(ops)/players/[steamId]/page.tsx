@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlayerCard } from '@/components/PlayerCard';
+import { banEvidence } from '@/lib/bans';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBan } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
@@ -9,14 +10,20 @@ import { getPlayerView } from '@/lib/screens/views';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PlayerPage({ params }: { params: Promise<{ steamId: string }> }) {
-  const view = getPlayerView(getDb(), (await params).steamId);
+/** `?ban=` opens the ban form: `?ban=1`, or the evidence it was opened from (`report:12`, `chat:34`, `log:3:1797…`). Reading it writes nothing. */
+export default async function PlayerPage({ params, searchParams }: {
+  params: Promise<{ steamId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const db = getDb();
+  const view = getPlayerView(db, (await params).steamId);
   if (!view) notFound();
+  const from = (await searchParams).ban;
   const [t, country, gameBan] = await Promise.all([getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId)]);
+  const ban = typeof from === 'string' ? banEvidence(db, view.player.steamId, from, view.moderation, view.sessions[0]?.server ?? null) : null;
   return (
     <>
       <Link href="/players" className="font-bold text-sm text-muted hover:text-text">{t.player.allPlayers}</Link>
-      <PlayerCard view={view} country={country} gameBan={gameBan} canGameBan={canGameBan()} t={t} />
+      <PlayerCard view={view} country={country} gameBan={gameBan} canGameBan={canGameBan()} ban={ban} t={t} />
     </>
   );
 }

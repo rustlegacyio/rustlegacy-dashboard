@@ -1,0 +1,104 @@
+import Link from 'next/link';
+import { orderTtlMs } from '@/lib/announce-shared';
+import type { T } from '@/lib/i18n';
+import { banHref, MAX_MINUTES } from '@/lib/moderation-shared';
+import type { RecordItem } from '@/lib/player-record';
+import { EmptyState } from './EmptyState';
+import { FeedbackReadButton } from './FeedbackReadButton';
+import { KindChip } from './KindChip';
+
+const link = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
+const servers = (ids: number[]) => ids.map((s) => `#${s}`).join(' ');
+
+/** One timeline of a player: reports, anti-cheat warnings and sanctions, newest first, each with what can be done from it. */
+export function PlayerRecord({ steamId, items, nowMs, t }: { steamId: string; items: RecordItem[]; nowMs: number; t: T }) {
+  const r = t.record;
+  if (items.length === 0) return <EmptyState title={r.noneTitle} reason={r.none} />;
+  const minutes = (m: number | null) => (m === 0 ? t.bans.permanent : m === null ? '' : t.duration(m * 60));
+  return (
+    <ol aria-label={r.title}>
+      {items.map((it) => {
+        let chip: Parameters<typeof KindChip>[0]['chip'] = 'admin';
+        let label = '';
+        let where = '';
+        let body: React.ReactNode = null;
+        let side: React.ReactNode = null;
+        if (it.kind === 'report') {
+          const f = it.report;
+          chip = 'death';
+          label = 'REPORT';
+          where = f.server ? `#${f.server}` : 'Site';
+          body = (
+            <>
+              <span className="text-muted">{r.reportBy(f.actorName?.trim() || t.common.unknown)}{t.common.colon}</span>
+              <span className="whitespace-pre-wrap">{f.text}</span>
+            </>
+          );
+          side = (
+            <>
+              {f.read ? <span className="text-xs text-muted">{t.feedback.isRead}</span> : <Link href={banHref(steamId, `report:${f.id}`)} className={link}>{t.bans.open}</Link>}
+              <FeedbackReadButton id={f.id} read={f.read} />
+            </>
+          );
+        } else if (it.kind === 'anticheat') {
+          chip = 'kill';
+          label = 'ANTI-CHEAT';
+          where = `#${it.server}`;
+          body = <span className="break-words">{it.line.slice(it.line.indexOf('[AntiCheat]') + '[AntiCheat]'.length).trim()}</span>;
+          side = <Link href={banHref(steamId, `log:${it.server}:${it.ts}`)} className={link}>{t.bans.open}</Link>;
+        } else if (it.kind === 'sanction') {
+          const s = it.sanction;
+          chip = s.action === 'ban' ? 'admin' : 'join';
+          label = s.action === 'ban' ? 'BAN' : 'UNBAN';
+          where = s.scope === 'game' ? t.bans.scopeGame : servers(s.servers);
+          body = (
+            <>
+              {s.action === 'ban' ? <span className="font-bold">{minutes(s.minutes)}</span> : null}
+              {s.reason ? <span> · {s.reason}</span> : null}
+              {s.scope === 'game' && s.servers.length ? <span className="text-muted">{s.action === 'ban' ? ' · ' : ''}{r.ordered(servers(s.servers))}</span> : null}
+              {s.evidence ? (
+                <span className="block text-sm text-muted">
+                  {t.bans.evidence}{t.common.colon}{s.evidenceHref ? <Link href={s.evidenceHref} className="underline underline-offset-2">{s.evidence}</Link> : s.evidence}
+                </span>
+              ) : null}
+            </>
+          );
+          side = <span className="break-all text-xs text-muted">{s.actor ?? r.dashboard}</span>;
+        } else if (it.kind === 'order') {
+          const o = it.order;
+          label = o.kind.toUpperCase();
+          chip = o.kind.startsWith('un') ? 'join' : 'admin';
+          where = servers(it.servers);
+          const [mins, ...words] = o.text.split(' ');
+          const timed = o.kind === 'ban' || o.kind === 'mute' || o.kind === 'voicemute';
+          body = <span>{timed ? `${t.duration(Math.min(Number(mins), MAX_MINUTES) * 60)} · ${words.join(' ')}` : o.text}</span>;
+          side = (
+            <span className="text-xs text-muted">
+              {o.actor ? <span className="break-all">{o.actor} · </span> : null}
+              {it.delivered === it.servers.length ? r.delivered : nowMs - o.createdAt > orderTtlMs(o.kind) ? t.mod.expired : r.pendingN(it.servers.length - it.delivered)}
+            </span>
+          );
+        } else {
+          label = 'BAN';
+          where = `#${it.server}`;
+          body = (
+            <>
+              <span className="font-bold">{t.mod.banned(t.dateTime(it.ban.until))}</span>
+              {it.ban.reason ? <span> · {it.ban.reason}</span> : null}
+            </>
+          );
+          side = <span className="text-xs text-muted">{it.ban.by ? t.admin.by(it.ban.by) : r.inGame}</span>;
+        }
+        return (
+          <li key={`${it.kind}-${it.ts}-${where}-${label}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-2">
+            <time dateTime={new Date(it.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(it.ts)}</time>
+            <KindChip chip={chip} label={label} className="flex-none" />
+            <span className="num flex-none text-xs text-muted">{where}</span>
+            <span className="min-w-0 flex-1 basis-60 break-words text-sm">{body}</span>
+            <span className="ml-auto flex flex-none items-center gap-3">{side}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
