@@ -87,7 +87,7 @@ describe('[Access] line', () => {
     report(1, NOW - 1000, { admins: [{ id: A, name: 'Boss', owner: true }], bans: [ban(B, S - 3600, S + 3600)] });
     const server: AdminServer = {
       id: 1, name: 'EU #1', region: 'EU', archivedAt: null, hasToken: true, lastSeen: NOW, state: 'active', players: 0,
-      slots: 50, wipedAt: null, nextWipeAt: null, wipe: null, access: getAccess(db, 1, NOW),
+      slots: 50, wipedAt: null, nextWipeAt: null, wipe: null, namedByGame: false, access: getAccess(db, 1, NOW),
     };
     const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(ServersAdmin, { servers: [server], archived: [], nowMs: NOW }) }));
     expect(html).toContain('Admins (1) · Bans (1)');

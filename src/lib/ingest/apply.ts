@@ -4,6 +4,7 @@ import { parseLine } from '../parse/line';
 import type { ServerId } from '../parse/types';
 import { snapshotEntries } from '../queries/online';
 import { isRecord, safeParse } from '../queries/util';
+import { NAME_MAX } from '../servers';
 import { closeOpenSessions, closePlayerSessions, openSession } from './sessions';
 
 export type IngestLine = { server: ServerId; cursor: string; ts: number; line: string };
@@ -73,6 +74,7 @@ export function applyBatch(
     // [Stats] comes from the server's own token or the agent: the only trusted link between a telemetry id and a server
     const freeInstall = db.prepare('UPDATE servers SET install_id = NULL WHERE install_id = ? AND id <> ?');
     const setInstall = db.prepare('UPDATE servers SET install_id = ? WHERE id = ?');
+    const setName = db.prepare('UPDATE servers SET name = ? WHERE id = ?');
     const addPing = db.prepare(
       `UPDATE players SET ping_n = ping_n + 1, ping_sum = ping_sum + @p,
          ping_min = MIN(COALESCE(ping_min, @p), @p), ping_max = MAX(COALESCE(ping_max, @p), @p) WHERE steam_id = @id`,
@@ -170,6 +172,9 @@ export function applyBatch(
           freeInstall.run(id, l.server);
           setInstall.run(id, l.server);
         }
+        // the name players see in the game wins over the one typed here: one name everywhere (older games send none)
+        const name = typeof p.data.name === 'string' ? p.data.name.trim().slice(0, NAME_MAX) : '';
+        if (name) setName.run(name, l.server);
       }
       else if (p.type === 'players') {
         insSnap.players.run(l.server, l.ts, JSON.stringify(p.data));

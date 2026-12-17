@@ -111,6 +111,8 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
   save, Hall of Fame, console commands), shown with a `Warning:` / `Error:` prefix on the Logs page. From the game version
   after 3.1.0, also `[Errors]`: every minute, the errors and uncaught exceptions of the server and the warnings of the
   game's code, counted by kind, with the first message of each. The Errors page groups them, kept 90 days.
+- The server's name: from the game version after 3.1.4, `[Stats]` carries it (`+hostname`) and it replaces the one typed on
+  the Servers page, which can then no longer be edited there.
 - Telemetry: every 5 min, a dedicated server (by default, `rl_telemetry_enabled 0` to turn it off) or a lobby (only if its
   host accepted the usage statistics below) sends the **official** dashboard its name, version, players and slots, uptime,
   next wipe, whether it is a dedicated server or a lobby, its frame time (average, worst, hitches) and aggregated network

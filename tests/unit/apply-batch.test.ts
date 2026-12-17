@@ -366,5 +366,17 @@ describe('corrupt previous machine sample', () => {
       expect(idOf(3)).toBe(ID);
       expect(idOf(1)).toBeNull();
     });
+    it('the name the server announces replaces the typed one; without one, nothing changes', () => {
+      const nameOf = () => (db.prepare('SELECT name FROM servers WHERE id = 1').get() as { name: string }).name;
+      const typed = nameOf();
+      applyBatch(db, body([stats(1, T0, ID)]), T0);
+      expect(nameOf()).toBe(typed);
+      const named = (ts: number, name: string): IngestLine =>
+        ({ server: 1, cursor: `c${++n}`, ts, line: `[Stats] ${JSON.stringify({ players: 0, name })}` });
+      applyBatch(db, body([named(T0 + 1000, '  ')]), T0 + 1000);
+      expect(nameOf()).toBe(typed);
+      applyBatch(db, body([named(T0 + 2000, ` Legacy+ Enhanced | Official EU #1${'x'.repeat(60)}`)]), T0 + 2000);
+      expect(nameOf()).toBe(`Legacy+ Enhanced | Official EU #1${'x'.repeat(27)}`);
+    });
   });
 });

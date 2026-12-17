@@ -13,7 +13,7 @@ import { useT } from './LangProvider';
 import { PageHead } from './PageHead';
 import { Panel } from './Panel';
 
-export type AdminServer = PickerServer & { wipe: string | null; access: Access | null };
+export type AdminServer = PickerServer & { wipe: string | null; access: Access | null; namedByGame: boolean };
 
 const control =
   'min-h-11 w-full border border-muted bg-bar px-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright';
@@ -126,7 +126,7 @@ function ServerRow({ s, nowMs, onToken }: { s: AdminServer; nowMs: number; onTok
         className={control}
         value={name}
         maxLength={60}
-        disabled={busy}
+        disabled={busy || s.namedByGame}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => name.trim() !== s.name && save({ name })}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
@@ -142,6 +142,7 @@ function ServerRow({ s, nowMs, onToken }: { s: AdminServer; nowMs: number; onTok
           t.admin.source(s.hasToken ? t.admin.game : t.admin.agent),
           t.admin.lastData(seen),
           s.wipe,
+          s.namedByGame ? t.admin.namedByGame : null,
         ].filter(Boolean).join(' · ')}
       </p>
       <AccessLists access={s.access} />

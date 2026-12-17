@@ -635,6 +635,7 @@ const fr = {
     firstTokenWarn: (name: string) =>
       `Donner un jeton à ${name} : le serveur enverra lui-même ses données et l'agent ne l'alimentera plus. Continuer ?`,
     nameOf: (id: number) => `Nom de #${id}`,
+    namedByGame: 'nom réglé sur le serveur de jeu (+hostname)',
     regionOf: (id: number) => `Région de #${id}`,
     newToken: 'Nouveau jeton',
     archive: 'Archiver',

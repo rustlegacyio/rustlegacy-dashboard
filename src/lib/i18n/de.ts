@@ -629,6 +629,7 @@ const de: T = {
     rotateWarn: (name) => `Neues Token für ${name}: Das alte funktioniert sofort nicht mehr. Fortfahren?`,
     firstTokenWarn: (name) => `${name} ein Token geben: Der Server sendet seine Daten selbst und der Agent versorgt ihn nicht mehr. Fortfahren?`,
     nameOf: (id) => `Name von #${id}`,
+    namedByGame: 'Name wird auf dem Spielserver festgelegt (+hostname)',
     regionOf: (id) => `Region von #${id}`,
     newToken: 'Neues Token',
     archive: 'Archivieren',

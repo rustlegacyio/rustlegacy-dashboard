@@ -150,6 +150,13 @@ export function statsOf(db: Db, s: ServerId): Pick<Place, 'slots' | 'wipedAt' | 
   return { slots: positive(d.slots) ?? positive(d.max_players) ?? positive(d.maxPlayers), wipedAt: ms(d.wiped), nextWipeAt: ms(d.next_wipe) };
 }
 
+/** The game sends its own name in [Stats] and it replaces the typed one (ingest/apply.ts): the name is changed on the server. */
+export function namedByGame(db: Db, s: ServerId): boolean {
+  const row = db.prepare('SELECT json FROM stats_snapshots WHERE server = ? ORDER BY ts DESC, rowid DESC LIMIT 1').get(s) as { json: string } | undefined;
+  const d = row ? safeParse(row.json) : undefined;
+  return isRecord(d) && typeof d.name === 'string' && d.name.trim() !== '';
+}
+
 export function getAgentState(db: Db): { lastSeenMs: number | null; demo: boolean } {
   const row = db.prepare('SELECT last_seen, version FROM agent_state WHERE id = 1').get() as
     | { last_seen: number; version: string | null }

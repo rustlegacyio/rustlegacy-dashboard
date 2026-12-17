@@ -630,6 +630,7 @@ const en: T = {
     rotateWarn: (name) => `New token for ${name}: the old one stops working right away. Continue?`,
     firstTokenWarn: (name) => `Give ${name} a token: the server will send its own data and the agent will no longer feed it. Continue?`,
     nameOf: (id) => `Name of #${id}`,
+    namedByGame: 'name set on the game server (+hostname)',
     regionOf: (id) => `Region of #${id}`,
     newToken: 'New token',
     archive: 'Archive',
