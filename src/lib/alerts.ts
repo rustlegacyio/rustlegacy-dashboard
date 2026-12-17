@@ -13,8 +13,6 @@ export const ALERT_DISK_RATIO = 0.9;
 export const ALERT_MEMORY_RATIO = 0.1;
 /** A server's update or restart takes up to 6 min: neither a quiet server nor a stopped service is an incident before this. */
 export const ALERT_QUIET_MS = 10 * 60_000;
-/** Players / slots: announced at 90 %, cleared under 75 % so that one player coming and going does not repeat it. */
-export const ALERT_FULL = { on: 0.9, off: 0.75 };
 /** Median frame (ms) over ALERT_PERF_WINDOW_MS; a healthy server holds 16.7 (60 per second). */
 export const ALERT_SLOW = { on: 22, off: 18 };
 export const ALERT_PERF_WINDOW_MS = 10 * 60_000;
@@ -29,8 +27,8 @@ export type ServerLoad = {
   id: number; name: string;
   /** Last batch (ms), null if it never sent anything. */
   lastSeen: number | null;
-  /** Latest players / slots, null without a recent line. */
-  players: number | null; slots: number | null;
+  /** Latest players, null without a recent line. */
+  players: number | null;
   /** Median frame (ms), null without enough recent lines. */
   frameMs: number | null;
 };
@@ -171,15 +169,6 @@ export function evaluateAlerts(s: AlertState, now: number, baseUrl?: string): Al
       });
     }
     // No recent figure says nothing: an incident already announced stays open until a figure clears it.
-    const full = v.players !== null && v.slots ? v.players / v.slots : null;
-    const isFull = s.active.has(`full:${v.id}`);
-    if (full === null ? isFull : full >= (isFull ? ALERT_FULL.off : ALERT_FULL.on)) {
-      conds.set(`full:${v.id}`, {
-        since: now, color: COLOR.warn, title: `${v.name} is almost full`,
-        text: `**${v.players}/${v.slots}** players.\nNothing to do while it is not slow; an announcement can point to another server.`,
-        pages: [livePage(v.id), perfPage(v.id)],
-      });
-    }
     const isSlow = s.active.has(`slow:${v.id}`);
     if (v.frameMs === null ? isSlow : v.frameMs > (isSlow ? ALERT_SLOW.off : ALERT_SLOW.on)) {
       conds.set(`slow:${v.id}`, {
@@ -226,24 +215,23 @@ function recovery(key: string, s: AlertState): Omit<Text, 'text'> | null {
   switch (kind) {
     case 'service': return { title: `${server.name} is running again`, pages: [livePage(n), logsPage(n)] };
     case 'quiet': return { title: `${server.name} is responding again`, pages: [livePage(n), logsPage(n)] };
-    case 'full': return { title: `${server.name} has free slots again`, pages: [livePage(n)] };
     case 'slow': return { title: `${server.name} runs smoothly again`, pages: [perfPage(n), livePage(n)] };
     default: return null;
   }
 }
 
-/** The active servers with their players, slots and median frame over the last 10 min. */
+/** The active servers with their players and median frame over the last 10 min. */
 export function getServerLoads(db: Db, now: number): ServerLoad[] {
   const recent = db.prepare(
-    `SELECT json_extract(json, '$.players') AS players, json_extract(json, '$.slots') AS slots, json_extract(json, '$.perf.avg_ms') AS ms
+    `SELECT json_extract(json, '$.players') AS players, json_extract(json, '$.perf.avg_ms') AS ms
      FROM stats_snapshots WHERE server = ? AND ts > ? AND json_valid(json) ORDER BY ts DESC, rowid DESC`,
   );
   return listServers(db).filter((v) => v.archivedAt === null).map((v) => {
-    const rows = recent.all(v.id, now - ALERT_PERF_WINDOW_MS) as { players: number | null; slots: number | null; ms: number | null }[];
+    const rows = recent.all(v.id, now - ALERT_PERF_WINDOW_MS) as { players: number | null; ms: number | null }[];
     // The median, not the mean: one long freeze (world load, plugin reload) is not a slow server.
     const ms = rows.flatMap((r) => (typeof r.ms === 'number' ? [r.ms] : [])).sort((a, b) => a - b);
     return {
-      id: v.id, name: v.name, lastSeen: v.lastSeen, players: rows[0]?.players ?? null, slots: rows[0]?.slots ?? null,
+      id: v.id, name: v.name, lastSeen: v.lastSeen, players: rows[0]?.players ?? null,
       frameMs: ms.length >= MIN_PERF_SAMPLES ? ms[Math.floor(ms.length / 2)] : null,
     };
   });

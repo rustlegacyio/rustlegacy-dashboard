@@ -11,7 +11,7 @@ const point = (o: Partial<MachinePoint> = {}, restarts = 0, active = true): Mach
 const base = ({ latest = point(), ...o }: Partial<AlertState> & { latest?: MachinePoint | null } = {}): AlertState => ({
   lastSeen: now - 1000, machines: latest ? { '': latest } : {}, downSince: {}, servers: [], active: new Map(), restarts: { 'rl@1': 0 }, ...o,
 });
-const server = (o: Partial<ServerLoad> = {}): ServerLoad => ({ id: 5, name: 'EU #5', lastSeen: now - 1000, players: 3, slots: 64, frameMs: 16.7, ...o });
+const server = (o: Partial<ServerLoad> = {}): ServerLoad => ({ id: 5, name: 'EU #5', lastSeen: now - 1000, players: 3, frameMs: 16.7, ...o });
 const titles = (r: { alerts: AlertEmbed[] }) => r.alerts.map((a) => a.title);
 const gib = 1024 ** 3;
 
@@ -79,7 +79,7 @@ describe('evaluateAlerts, game servers', () => {
   const check = (o: Partial<ServerLoad>, active: ReadonlyMap<string, number> = new Map()) => evaluateAlerts(base({ servers: [server(o)], active }), now);
   it('is quiet for a healthy server, or one that never sent anything', () => {
     expect(check({}).alerts).toEqual([]);
-    expect(check({ lastSeen: null, players: null, slots: null, frameMs: null }).alerts).toEqual([]);
+    expect(check({ lastSeen: null, players: null, frameMs: null }).alerts).toEqual([]);
   });
   it('alerts on a quiet server only beyond the time of an update, then resolves', () => {
     expect(check({ lastSeen: now - ALERT_QUIET_MS }).alerts).toEqual([]);
@@ -93,13 +93,11 @@ describe('evaluateAlerts, game servers', () => {
     expect(r.alerts).toEqual([]);
     expect(r.active.size).toBe(0);
   });
-  it('alerts once at 90 % of the slots and clears under 75 %', () => {
-    expect(check({ players: 57 }).alerts).toEqual([]);
-    const a = check({ players: 58 });
-    expect(titles(a)).toEqual(['🟠 EU #5 is almost full']);
-    expect(a.alerts[0].description).toContain('**58/64** players');
-    expect(check({ players: 48 }, a.active).alerts).toEqual([]);
-    expect(titles(check({ players: 47 }, a.active))).toEqual(['✅ EU #5 has free slots again']);
+  it('says nothing of a full server, nor of one announced as full before', () => {
+    expect(check({ players: 64 }).alerts).toEqual([]);
+    const r = check({}, new Map([['full:5', now]]));
+    expect(r.alerts).toEqual([]);
+    expect(r.active.size).toBe(0);
   });
   it('alerts once on slow frames and clears at 18 ms', () => {
     expect(check({ frameMs: 22 }).alerts).toEqual([]);
@@ -110,9 +108,9 @@ describe('evaluateAlerts, game servers', () => {
     expect(titles(check({ frameMs: 18 }, a.active))).toEqual(['✅ EU #5 runs smoothly again']);
   });
   it('keeps an incident open while the server sends no figure', () => {
-    const r = check({ players: null, slots: null, frameMs: null }, new Map([['full:5', now], ['slow:5', now]]));
+    const r = check({ players: null, frameMs: null }, new Map([['slow:5', now]]));
     expect(r.alerts).toEqual([]);
-    expect([...r.active.keys()].sort()).toEqual(['full:5', 'slow:5']);
+    expect([...r.active.keys()]).toEqual(['slow:5']);
   });
   it('watches the memory and the disk of every machine', () => {
     const r = evaluateAlerts(base({ machines: { '': point({ memAvailable: 3 * gib, memTotal: 32 * gib }), na: point({ diskUsed: 95 }) } }), now);
@@ -131,10 +129,10 @@ describe('getServerLoads', () => {
     for (const m of [11, 12, 13, 14, 15]) stat(m, 90);
     for (const m of [2, 3, 4]) stat(m, 17);
     const one = () => getServerLoads(db, now).find((v) => v.id === 1);
-    expect(one()).toMatchObject({ players: 2, slots: 64, frameMs: null });
+    expect(one()).toMatchObject({ players: 2, frameMs: null });
     stat(1, 900, 7);
     stat(5, 16);
-    expect(one()).toMatchObject({ players: 7, slots: 64, frameMs: 17 });
+    expect(one()).toMatchObject({ players: 7, frameMs: 17 });
   });
 });
 
