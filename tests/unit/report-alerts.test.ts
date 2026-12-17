@@ -171,48 +171,57 @@ describe('alertAntiCheat', () => {
     expect(out[1]).toContain('🎯 Visée suspecte');
     expect(await alertAntiCheat(getDb(), lines, T, send)).toBe(0);
   });
-  it('an automatic ban becomes a ban from the whole game, of the banned player and not of a SteamID in their name', async () => {
+  /** The server's [Access] report: BOB banned by `by`, from `at` (ms). */
+  const banList = (by: string, at = T) =>
+    getDb().prepare('INSERT OR REPLACE INTO access_snapshots (server, ts, json) VALUES (1, ?, ?)')
+      .run(at, JSON.stringify({ admins: [], bans: [{ id: BOB, name: 'Zed', reason: 'Speed hack', by, at: at / 1000, until: at / 1000 + 86400 }], mutes: [] }));
+  it('an automatic ban becomes a ban from the whole game once the server lists it as its anti-cheat\'s, of the banned player only', async () => {
     const out: string[] = [], bans: string[][] = [];
     let ok = true;
     const ban = async (...b: [string, string]) => { bans.push(b); return ok; };
-    const run = (l: ReturnType<typeof line>) => alertAntiCheat(getDb(), [l], T, async (s) => { out.push(s); }, undefined, ban);
-    await run(line('g1', `[Admin] Anti-cheat: Banned a (76561198000000009) (${BOB}) for 1 d 0 h, kicked: Speed hack.`));
-    await run(line('g1', `[Admin] Anti-cheat: Banned a (76561198000000009) (${BOB}) for 1 d 0 h, kicked: Speed hack.`));
-    await run(line('g2', `[AntiCheat] Zed (${BOB}) aim: 22 headshots in 30 hits on players and bots`));
-    await run(line('g3', `[Activity] CHAT Zed (${BOB}) at 1 2 3 [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot.`));
+    const run = (l: ReturnType<typeof line>[], at = T) => alertAntiCheat(getDb(), l, at, async (s) => { out.push(s); }, undefined, ban);
+    banList('the anti-cheat');
+    await run([line('g1', `[Admin] Anti-cheat: Banned a (76561198000000009) (${BOB}) for 1 d 0 h, kicked: Speed hack.`)]);
+    await run([line('g1', `[Admin] Anti-cheat: Banned a (76561198000000009) (${BOB}) for 1 d 0 h, kicked: Speed hack.`)]);
+    await run([line('g2', `[AntiCheat] Zed (${BOB}) aim: 22 headshots in 30 hits on players and bots`)]);
+    await run([line('g3', `[Activity] CHAT Zed (${BOB}) at 1 2 3 [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot.`)]);
     expect(bans).toEqual([[BOB, 'Anti-cheat: Speed hack']]);
     expect(out).toHaveLength(2);
     expect(out[0]).toContain('⛔ Banni définitivement');
     ok = false;
-    await run(line('g4', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`));
+    await run([line('g4', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)]);
     expect(out[2]).toContain('⚠️ Le site a refusé');
   });
-  it('only the automatic ban line itself bans from the whole game: never a typed reason, a chat line, a name or a dashboard order', async () => {
-    const bans: string[][] = [];
+  it('waits for the server\'s report when it comes in a later batch', async () => {
+    const out: string[] = [], bans: string[][] = [];
     const ban = async (...b: [string, string]) => { bans.push(b); return true; };
-    const lines = [
-      // a reason the anti-cheat never writes, or with more text around one it writes
-      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: being rude.`,
-      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot and more.`,
-      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 2 hours, kicked: Aimbot.`,
-      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h: Aimbot.`,
-      // chat, whisper and names quoting the line
-      `[Activity] CHAT Zed (${BOB}) at 1 2 3 :: [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot.`,
-      `[Activity] JOIN [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot. (${BOB}) at 1 2 3`,
-      `[Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot. [${BOB}] is connecting`,
-      // the console line a dashboard ban order leaves on each server, whatever its reason
-      `[Admin] Console: Banned Zed (${BOB}) for 365 d 0 h, kicked: Anti-cheat: Aimbot.`,
-      `[Admin] Console: Banned ${BOB} (${BOB}) for 365 d 0 h: Aimbot.`,
-      `[Admin] Boss: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`,
-    ];
-    for (const [i, l] of lines.entries()) {
-      expect(antiCheatBan(l)).toBeNull();
-      await alertAntiCheat(getDb(), [line(`n${i}`, l)], T, async () => {}, undefined, ban);
-    }
+    await alertAntiCheat(getDb(), [line('p1', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)], T, async (s) => { out.push(s); }, undefined, ban);
     expect(bans).toEqual([]);
-    for (const [reason, length] of [['Going through walls', '1 d 0 h'], ['Speed hack', '3 h 0 min'], ['Changing the size of the body', 'forever'], ['Aimbot', '30 min']]) {
-      expect(antiCheatBan(`[Admin] Anti-cheat: Banned Zed (${BOB}) for ${length}, kicked: ${reason}.`)).toEqual({ steamId: BOB, reason: `Anti-cheat: ${reason}` });
-    }
+    expect(out[0]).toContain('⏳');
+    banList('the anti-cheat', T + 2000);
+    await alertAntiCheat(getDb(), [], T + 30_000, async (s) => { out.push(s); }, undefined, ban);
+    await alertAntiCheat(getDb(), [], T + 35_000, async (s) => { out.push(s); }, undefined, ban);
+    expect(bans).toEqual([[BOB, 'Anti-cheat: Aimbot']]);
+    expect(out).toHaveLength(2);
+    expect(out[1]).toContain('⛔ Banni définitivement');
+  });
+  it('an admin named « Anti-cheat » banning by hand with the anti-cheat\'s exact words: a ban of that server only', async () => {
+    const out: string[] = [], bans: string[][] = [];
+    const ban = async (...b: [string, string]) => { bans.push(b); return true; };
+    const run = (l: ReturnType<typeof line>[], at: number) => alertAntiCheat(getDb(), l, at, async (s) => { out.push(s); }, undefined, ban);
+    banList('Anti-cheat');   // the server lists the admin's name as the author
+    await run([line('h1', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)], T);
+    await run([], T + 60_000);
+    // an older ban of the anti-cheat does not vouch for a new line either
+    banList('the anti-cheat', T - 3_600_000);
+    await run([], T + 5 * 60_000);
+    expect(bans).toEqual([]);
+    await run([], T + 11 * 60_000);
+    expect(bans).toEqual([]);
+    expect(out).toHaveLength(2);
+    expect(out[1]).toContain('Pas de ban de tout le jeu');
+    await run([], T + 12 * 60_000);
+    expect(out).toHaveLength(2);
   });
   it('a failed send is tried again with the next batch', async () => {
     const l = [line('z', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)];

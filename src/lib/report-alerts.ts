@@ -4,6 +4,7 @@ import { isReport, parseFeedbackDetail } from './feedback-detail';
 import { canGameBan, orderGameBan } from './game-bans';
 import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
+import { getAccess } from './queries/access';
 
 /** Reports from the website live in `events` under this server id: never in `servers`, so no list, « last seen » or announcement sees it. */
 export const WEB_SERVER = 0;
@@ -165,8 +166,47 @@ export function antiCheatMessage(l: IngestLine, baseUrl: string | undefined): st
   return `${m[1] ? '🔨 Ban automatique' : '🎯 Visée suspecte, à regarder'} (serveur #${l.server})\n${ONE_LINE(m[1] ?? m[2]).slice(0, 350)}${link}`;
 }
 
+/** The author the game's automatic ban writes into the server's ban list (RustPlayer.AutoBan), never an admin's name. */
+const AUTO_BAN_BY = 'the anti-cheat';
+/** How long an automatic ban line waits for its server's [Access] report to confirm it (sent within about 30 s). */
+export const AUTO_BAN_CONFIRM_MS = 10 * 60_000;
+const BANNED_FOR_GOOD = '\n⛔ Banni définitivement de tout le jeu. Erreur ? Page Modération, « Débannir ».';
+const SITE_REFUSED = '\n⚠️ Le site a refusé le ban de tout le jeu : à poser à la main, sinon il revient à la fin du ban du serveur.';
+
+/**
+ * The server's own ban list confirms the ban line: a running ban of that player, set by its anti-cheat, no earlier than the line
+ * (2 min of slack). An admin's ban carries the admin's name there, whatever their name in the line.
+ */
+function confirmedByServer(db: Db, server: number, steamId: string, lineTs: number, now: number): boolean {
+  return !!getAccess(db, server, now)?.bans.some((b) => b.id === steamId && b.by === AUTO_BAN_BY && b.at !== null && b.at >= lineTs - 120_000);
+}
+
+const PENDING_TABLE = `CREATE TABLE IF NOT EXISTS anticheat_pending (server INTEGER NOT NULL, steam_id TEXT NOT NULL, reason TEXT NOT NULL,
+  ts INTEGER NOT NULL, PRIMARY KEY (server, steam_id))`;
+
+/**
+ * The automatic bans waiting for their server's confirmation: confirmed ones become bans from the whole game, those still unconfirmed
+ * after {@link AUTO_BAN_CONFIRM_MS} are dropped (a ban set by an admin stays a ban of that server). Each outcome is told once.
+ */
+async function settleAutoBans(
+  db: Db, now: number, send: (text: string) => Promise<void>, ban: (steamId: string, reason: string) => Promise<boolean>,
+): Promise<void> {
+  db.exec(PENDING_TABLE);
+  const rows = db.prepare('SELECT server, steam_id AS steamId, reason, ts FROM anticheat_pending').all() as { server: number; steamId: string; reason: string; ts: number }[];
+  for (const r of rows) {
+    const confirmed = confirmedByServer(db, r.server, r.steamId, r.ts, now);
+    if (!confirmed && now - r.ts < AUTO_BAN_CONFIRM_MS) continue;
+    if (db.prepare('DELETE FROM anticheat_pending WHERE server = ? AND steam_id = ?').run(r.server, r.steamId).changes !== 1) continue; // another batch took it
+    const text = !confirmed
+      ? `⚠️ Pas de ban de tout le jeu pour ${r.steamId} (serveur #${r.server}) : le serveur n'a pas confirmé un ban de son anti-triche. Ban d'un admin ? Il reste un ban de ce serveur.`
+      : `🔨 Ban automatique confirmé par le serveur #${r.server} (${r.steamId})${(await ban(r.steamId, r.reason)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
+    await send(text).catch((e) => console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e));
+  }
+}
+
 /** One message per line, once (a re-sent batch finds them claimed) and only the recent ones. A failed send is logged and released.
- * With `ban`, an automatic ban becomes one from the whole game first, and the message says whether the site took it. */
+ * With `ban`, an automatic ban becomes one from the whole game once its server's ban list confirms it was its anti-cheat's
+ * (at once when the report already says so, else at a later batch), and the messages say whether the site took it. */
 export async function alertAntiCheat(
   db: Db, lines: IngestLine[], now: number, send: (text: string) => Promise<void>, baseUrl?: string,
   ban?: (steamId: string, reason: string) => Promise<boolean>,
@@ -178,9 +218,14 @@ export async function alertAntiCheat(
     db.exec('CREATE TABLE IF NOT EXISTS anticheat_alerts (server INTEGER NOT NULL, cursor TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (server, cursor))');
     if (db.prepare('INSERT OR IGNORE INTO anticheat_alerts (server, cursor, sent_at) VALUES (?, ?, ?)').run(l.server, l.cursor, now).changes !== 1) continue;
     const cheater = ban ? antiCheatBan(l.line) : null;
-    const banned = !cheater ? '' : await ban!(cheater.steamId, cheater.reason)
-      ? '\n⛔ Banni définitivement de tout le jeu. Erreur ? Page Joueurs, « Débannir ».'
-      : '\n⚠️ Le site a refusé le ban de tout le jeu : à poser à la main, sinon il revient à la fin du ban du serveur.';
+    let banned = '';
+    if (cheater && confirmedByServer(db, l.server, cheater.steamId, l.ts, now)) {
+      banned = (await ban!(cheater.steamId, cheater.reason)) ? BANNED_FOR_GOOD : SITE_REFUSED;
+    } else if (cheater) {
+      db.exec(PENDING_TABLE);
+      db.prepare('INSERT OR IGNORE INTO anticheat_pending (server, steam_id, reason, ts) VALUES (?, ?, ?, ?)').run(l.server, cheater.steamId, cheater.reason, l.ts);
+      banned = '\n⏳ Ban de tout le jeu dès que le serveur confirme que c\'est son anti-triche (30 s environ).';
+    }
     try {
       await send(text + banned);
       sent++;
@@ -189,6 +234,7 @@ export async function alertAntiCheat(
       db.prepare('DELETE FROM anticheat_alerts WHERE server = ? AND cursor = ?').run(l.server, l.cursor);
     }
   }
+  if (ban) await settleAutoBans(db, now, send, ban);
   return sent;
 }
 
