@@ -14,4 +14,6 @@ export async function register(): Promise<void> {
   startDiscordAlerts(getDb());
   const { startSiteFeed } = await import('./lib/site-feed');
   startSiteFeed();
+  const { startVacCheck } = await import('./lib/game-bans');
+  startVacCheck();
 }

@@ -1,3 +1,6 @@
+import type { Db } from './db/client';
+import { getDb } from './db/instance';
+
 /** The bans from the whole game: public on rustlegacy.io, set from the official dashboard with the token of its site feed. */
 const gameBansUrl = () => new URL('/game-bans.json', process.env.SITE_FEED_URL || 'https://rustlegacy.io');
 /** Only the official dashboard holds the site's token; the others read the list. */
@@ -53,7 +56,7 @@ export async function getGameBan(steamId: string, nowMs = Date.now()): Promise<G
 }
 
 /** One ban as the site takes it: `until` in Unix seconds, 0 = permanent. */
-export type GameBanOrder = { action: 'ban'; steam_id: string; until: number; reason?: string } | { action: 'unban'; steam_id: string };
+export type GameBanOrder = { action: 'ban'; steam_id: string; until: number; reason?: string } | { action: 'unban'; steam_id: string } | { action: 'vac'; steam_ids: string[] };
 
 /** Sets or lifts a ban on rustlegacy.io, whose reply is the new list: the pages show it at once. False when the site did not do it. */
 export async function orderGameBan(order: GameBanOrder): Promise<boolean> {
@@ -71,4 +74,43 @@ export async function orderGameBan(order: GameBanOrder): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const VAC_EVERY_MS = 4 * 60_000;
+/** What the site takes at once (MAX_VAC_IDS there). */
+const VAC_CHUNK = 100;
+
+/** Sends the players seen since `sinceMs` to the site, which bans from the whole game those with a VAC ban. False when a part was not checked. */
+export async function checkVac(db: Db, sinceMs: number): Promise<boolean> {
+  const ids = (db.prepare('SELECT steam_id FROM players WHERE last_seen >= ?').all(sinceMs) as { steam_id: string }[])
+    .map((r) => r.steam_id).filter((id) => /^7656119\d{10}$/.test(id));
+  for (let i = 0; i < ids.length; i += VAC_CHUNK) {
+    if (!(await orderGameBan({ action: 'vac', steam_ids: ids.slice(i, i + VAC_CHUNK) }))) return false;
+  }
+  return true;
+}
+
+/** Production wiring (instrumentation.ts), official dashboard only. The first check goes back a day, the next ones an hour before the last that worked: logs can arrive late. */
+export function startVacCheck(): boolean {
+  const g = globalThis as { __rlVacCheckStarted?: boolean };
+  if (!process.env.DATA_DIR || !canGameBan() || g.__rlVacCheckStarted) return false;
+  g.__rlVacCheckStarted = true;
+  let since = Date.now() - 24 * 3_600_000;
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    const at = Date.now();
+    try {
+      if (await checkVac(getDb(), since)) since = at - 3_600_000;
+      else console.error('vac : site did not confirm, next try in 4 min');
+    } catch (e) {
+      console.error('vac : failed', e instanceof Error ? e.message : e);
+    } finally {
+      running = false;
+    }
+  };
+  setTimeout(tick, 30_000).unref();
+  setInterval(tick, VAC_EVERY_MS).unref();
+  return true;
 }
