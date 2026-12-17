@@ -6,7 +6,7 @@ import { POST as reports } from '@/app/api/reports/route';
 import { POST as ingest } from '@/app/api/ingest/route';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { getFeedbackView, getReportsAgainst, unreadFeedbackCount } from '@/lib/feedback';
-import { alertAntiCheat, alertReports, feedbackEventIds, reportMessage, reportSender, webReportDetail, WEB_SERVER } from '@/lib/report-alerts';
+import { alertAntiCheat, alertReports, antiCheatBan, feedbackEventIds, reportMessage, reportSender, webReportDetail, WEB_SERVER } from '@/lib/report-alerts';
 import { listServers } from '@/lib/servers';
 
 const T = 1_700_000_000_000;
@@ -186,6 +186,33 @@ describe('alertAntiCheat', () => {
     ok = false;
     await run(line('g4', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`));
     expect(out[2]).toContain('⚠️ Le site a refusé');
+  });
+  it('only the automatic ban line itself bans from the whole game: never a typed reason, a chat line, a name or a dashboard order', async () => {
+    const bans: string[][] = [];
+    const ban = async (...b: [string, string]) => { bans.push(b); return true; };
+    const lines = [
+      // a reason the anti-cheat never writes, or with more text around one it writes
+      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: being rude.`,
+      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot and more.`,
+      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 2 hours, kicked: Aimbot.`,
+      `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h: Aimbot.`,
+      // chat, whisper and names quoting the line
+      `[Activity] CHAT Zed (${BOB}) at 1 2 3 :: [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot.`,
+      `[Activity] JOIN [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot. (${BOB}) at 1 2 3`,
+      `[Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot. [${BOB}] is connecting`,
+      // the console line a dashboard ban order leaves on each server, whatever its reason
+      `[Admin] Console: Banned Zed (${BOB}) for 365 d 0 h, kicked: Anti-cheat: Aimbot.`,
+      `[Admin] Console: Banned ${BOB} (${BOB}) for 365 d 0 h: Aimbot.`,
+      `[Admin] Boss: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`,
+    ];
+    for (const [i, l] of lines.entries()) {
+      expect(antiCheatBan(l)).toBeNull();
+      await alertAntiCheat(getDb(), [line(`n${i}`, l)], T, async () => {}, undefined, ban);
+    }
+    expect(bans).toEqual([]);
+    for (const [reason, length] of [['Going through walls', '1 d 0 h'], ['Speed hack', '3 h 0 min'], ['Changing the size of the body', 'forever'], ['Aimbot', '30 min']]) {
+      expect(antiCheatBan(`[Admin] Anti-cheat: Banned Zed (${BOB}) for ${length}, kicked: ${reason}.`)).toEqual({ steamId: BOB, reason: `Anti-cheat: ${reason}` });
+    }
   });
   it('a failed send is tried again with the next batch', async () => {
     const l = [line('z', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)];

@@ -134,8 +134,12 @@ export function feedbackEventIds(db: Db, lines: IngestLine[]): number[] {
 /** A line the game itself starts with these words; a chat message that copies them is an [Activity] line. */
 const ANTICHEAT = /^(?:\d{2}:\d{2}:\d{2} Generic {2})?(?:\[Admin\] Anti-cheat: (Banned .*)|\[AntiCheat\] (.+ \((\d{17})\) aim: .*))$/;
 
-/** The player and the reason of an automatic ban. The last SteamID of the line: a player can write another one in their name. */
-const BANNED = /^Banned .*\((\d{17})\) for [^()]+, kicked: ([^()]+)\.$/;
+/**
+ * The player and the reason of an automatic ban. The last SteamID of the line: a player can write another one in their name.
+ * Only the line the game's own automatic ban writes (RustPlayer.AutoBan): one of its fixed reasons, its duration format, « kicked ».
+ * Any other ban line is taken for an admin's and stays a ban of that server.
+ */
+const BANNED = /^Banned .*\((\d{17})\) for (?:forever|\d+ d \d+ h|\d+ h \d+ min|\d+ min), kicked: (Going through walls|Speed hack|Aimbot|Changing the size of the body)\.$/;
 
 /** The ban from the whole game that follows a server's automatic ban, null for any other line. */
 export function antiCheatBan(line: string): { steamId: string; reason: string } | null {
