@@ -172,6 +172,7 @@ These paths must bypass the proxy's login (they check their own token, or none):
 | `/api/v2/ingest` | game servers | the server's token from the Servers page |
 | `/api/ingest`, `/api/agent/announcements` | the VPS agent | `INGEST_TOKEN` |
 | `/api/discord/relay`, `/api/discord/interactions` | game servers, Discord | none / Discord signature (only with raid alerts) |
+| `/api/discord/kofi` | Ko-fi | Ko-fi's verification token (`KOFI_TOKEN`) |
 | `/api/telemetry` | game servers | none, open only with `TELEMETRY_ENABLED=1` |
 | `/api/usage` | players who agreed to usage statistics, through rustlegacy.io | none, open only with `TELEMETRY_ENABLED=1` |
 | `/api/health` | health checks | none |
@@ -271,6 +272,20 @@ server with the player to DM them.
 Setup: set the application's Interactions Endpoint URL to `https://<your-dashboard>/api/discord/interactions`, let
 `/api/discord/relay` and `/api/discord/interactions` bypass your proxy, and invite the bot to your Discord (scope
 `bot applications.commands`, no permissions). The dashboard registers `/link` and `/unlink` at each start.
+
+</details>
+
+<details>
+<summary><b>☕ Ko-fi thank-you</b> (<code>KOFI_TOKEN</code>, <code>KOFI_CHANNEL_ID</code>)</summary>
+
+<br>
+
+Each Ko-fi payment, monthly ones included, is thanked once in the chat of every active server and in a Discord channel. Only
+the donor's name shows, never the amount, message or e-mail; a private donation is thanked as "Someone".
+
+Setup: on ko-fi.com/manage/webhooks, set the webhook URL to `https://<your-dashboard>/api/discord/kofi` and copy the
+verification token (under Advanced) into `KOFI_TOKEN`. `KOFI_CHANNEL_ID` is the channel; the bot (`DISCORD_BOT_TOKEN`) needs
+to view it and send messages. Ko-fi's "Send test" button is thanked like a real donation, so everyone sees it.
 
 </details>
 
