@@ -61,6 +61,8 @@ export type BanRequest = {
   action: 'ban' | 'unban'; steamId: string; scope: BanScope;
   /** Server scope: the servers picked. Ignored for the whole game: every server that can run it. */
   servers?: number[];
+  /** Whole game: a server left out of the orders (the anti-cheat's own server, which already holds its ban). */
+  except?: number;
   /** Ban only: 1..MAX_MINUTES, or 0 for a permanent ban from the whole game. */
   minutes?: number;
   reason?: string; from?: string | null; actor?: string | null;
@@ -72,8 +74,8 @@ export type BanResult =
 type Deps = { orderGameBan: (o: GameBanOrder) => Promise<boolean> };
 
 /**
- * The one way the dashboard bans or unbans, always from an admin's explicit request (the anti-cheat's automatic ban keeps its own
- * path, report-alerts). A whole-game ban is set on rustlegacy.io first; only once the site took it, the same ban is ordered to
+ * The one way the dashboard bans or unbans: from an admin's explicit request, or for the anti-cheat's automatic ban once its
+ * server confirmed it (report-alerts). A whole-game ban is set on rustlegacy.io first; only once the site took it, the same ban is ordered to
  * every server that can run it, which kicks the player at its next poll (5 s) instead of the next read of the public list
  * (10 min). A server that already holds a longer ban of the player is left alone (the game replaces a ban, it would shorten it).
  * A ban opened from a report closes it. Each ban or unban is kept in `sanctions` with its author and evidence.
@@ -97,7 +99,7 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
     if (!(await deps.orderGameBan(order))) return { ok: false, status: 502, error: 'site did not confirm' };
     const serverMinutes = minutes === 0 ? MAX_MINUTES : minutes;
     const untilMs = nowMs + serverMinutes * 60_000;
-    servers = states.filter((s) => !s.blocker && (!ban || !s.ban || s.ban.until < untilMs)).map((s) => s.server);
+    servers = states.filter((s) => !s.blocker && s.server !== r.except && (!ban || !s.ban || s.ban.until < untilMs)).map((s) => s.server);
   }
   const evidence = ban ? resolveEvidence(db, r.from, r.steamId) : null;
   db.transaction(() => {

@@ -28,6 +28,9 @@ describe('[Admin] lines of the official servers', () => {
     `[Admin] Role: ${P} is now moderator (by Console)`, `[Admin] Role: ${P} is now none (by Al (${A}))`,
     `[Admin] kicked Pat (${P}): banned from the game`, `[Admin] kicked Pat (${P}): limited Steam account (rl_refuse_limited)`,
     `[Admin] Console: Banned Pat (${P}) for 365 d 0 h, kicked: Banned from the whole game.`,
+    // the dashboard's order for an automatic ban, run by another server (LegacyAdminCommands.BanFor), the player there or away
+    `[Admin] Console: Banned Pat (${P}) for 365 d 0 h, kicked: Anti-cheat: Going through walls.`,
+    `[Admin] Console: Banned ${P} (${P}) for 365 d 0 h: Anti-cheat: Speed hack.`,
   ];
 
   it('each one is an ADMIN event of its actor, never an automatic ban nor an anti-cheat alert', () => {

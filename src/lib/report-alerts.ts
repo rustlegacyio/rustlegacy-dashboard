@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { applyBan } from './bans';
 import type { Db } from './db/client';
 import { isReport, parseFeedbackDetail } from './feedback-detail';
-import { canGameBan, orderGameBan } from './game-bans';
+import { canGameBan } from './game-bans';
 import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
 import { getAccess } from './queries/access';
@@ -148,11 +149,23 @@ export function antiCheatBan(line: string): { steamId: string; reason: string } 
   return m && { steamId: m[1], reason: `Anti-cheat: ${m[2]}` };
 }
 
-/** Bans for good from the whole game. False when the site still refuses after three tries. */
-async function banForGood(steamId: string, reason: string): Promise<boolean> {
+/** The author of an automatic ban in `sanctions` and in the orders to the servers (the pages show it). */
+export const AUTO_BAN_ACTOR = 'Anti-cheat';
+
+/**
+ * Bans for good from the whole game, like an admin's ban: the site, then an order to every other server that can run it.
+ * `server`, whose anti-cheat banned, keeps its own ban (the whole game's list takes over when it ends). False when the site
+ * still refuses after three tries. A line sent again (its alert failed) finds the ban already made and orders nothing twice.
+ */
+export async function banForGood(db: Db, steamId: string, reason: string, server: number, pauseMs = 10_000): Promise<boolean> {
+  const last = db.prepare(`SELECT action, actor, created_at AS at FROM sanctions WHERE steam_id = ? AND scope = 'game' ORDER BY id DESC LIMIT 1`)
+    .get(steamId) as { action: string; actor: string | null; at: number } | undefined;
+  if (last?.action === 'ban' && last.actor === AUTO_BAN_ACTOR && Date.now() - last.at < REPORT_RECENT_MS) return true;
   for (let i = 0; i < 3; i++) {
-    if (i) await new Promise((done) => setTimeout(done, 10_000));
-    if (await orderGameBan({ action: 'ban', steam_id: steamId, until: 0, reason })) return true;
+    if (i) await new Promise((done) => setTimeout(done, pauseMs));
+    const r = await applyBan(db, { action: 'ban', scope: 'game', steamId, minutes: 0, reason, except: server, actor: AUTO_BAN_ACTOR }, Date.now());
+    if (r.ok) return true;
+    if (r.status !== 502) return false;
   }
   return false;
 }
@@ -189,7 +202,7 @@ const PENDING_TABLE = `CREATE TABLE IF NOT EXISTS anticheat_pending (server INTE
  * after {@link AUTO_BAN_CONFIRM_MS} are dropped (a ban set by an admin stays a ban of that server). Each outcome is told once.
  */
 async function settleAutoBans(
-  db: Db, now: number, send: (text: string) => Promise<void>, ban: (steamId: string, reason: string) => Promise<boolean>,
+  db: Db, now: number, send: (text: string) => Promise<void>, ban: (steamId: string, reason: string, server: number) => Promise<boolean>,
 ): Promise<void> {
   db.exec(PENDING_TABLE);
   const rows = db.prepare('SELECT server, steam_id AS steamId, reason, ts FROM anticheat_pending').all() as { server: number; steamId: string; reason: string; ts: number }[];
@@ -199,7 +212,7 @@ async function settleAutoBans(
     if (db.prepare('DELETE FROM anticheat_pending WHERE server = ? AND steam_id = ?').run(r.server, r.steamId).changes !== 1) continue; // another batch took it
     const text = !confirmed
       ? `⚠️ Pas de ban de tout le jeu pour ${r.steamId} (serveur #${r.server}) : le serveur n'a pas confirmé un ban de son anti-triche. Ban d'un admin ? Il reste un ban de ce serveur.`
-      : `🔨 Ban automatique confirmé par le serveur #${r.server} (${r.steamId})${(await ban(r.steamId, r.reason)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
+      : `🔨 Ban automatique confirmé par le serveur #${r.server} (${r.steamId})${(await ban(r.steamId, r.reason, r.server)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
     await send(text).catch((e) => console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e));
   }
 }
@@ -209,7 +222,7 @@ async function settleAutoBans(
  * (at once when the report already says so, else at a later batch), and the messages say whether the site took it. */
 export async function alertAntiCheat(
   db: Db, lines: IngestLine[], now: number, send: (text: string) => Promise<void>, baseUrl?: string,
-  ban?: (steamId: string, reason: string) => Promise<boolean>,
+  ban?: (steamId: string, reason: string, server: number) => Promise<boolean>,
 ): Promise<number> {
   let sent = 0;
   for (const l of lines) {
@@ -220,7 +233,7 @@ export async function alertAntiCheat(
     const cheater = ban ? antiCheatBan(l.line) : null;
     let banned = '';
     if (cheater && confirmedByServer(db, l.server, cheater.steamId, l.ts, now)) {
-      banned = (await ban!(cheater.steamId, cheater.reason)) ? BANNED_FOR_GOOD : SITE_REFUSED;
+      banned = (await ban!(cheater.steamId, cheater.reason, l.server)) ? BANNED_FOR_GOOD : SITE_REFUSED;
     } else if (cheater) {
       db.exec(PENDING_TABLE);
       db.prepare('INSERT OR IGNORE INTO anticheat_pending (server, steam_id, reason, ts) VALUES (?, ?, ?, ?)').run(l.server, cheater.steamId, cheater.reason, l.ts);
@@ -241,7 +254,7 @@ export async function alertAntiCheat(
 /** Production wiring: messages in the reports' channel, and on the official dashboard the ban from the whole game, with or without it. Never throws. */
 export async function notifyAntiCheat(db: Db, lines: IngestLine[]): Promise<void> {
   const url = process.env.REPORT_WEBHOOK_URL?.trim();
-  const ban = canGameBan() ? banForGood : undefined;
+  const ban = canGameBan() ? (steamId: string, reason: string, server: number) => banForGood(db, steamId, reason, server) : undefined;
   if (!url && !ban) return;
   try {
     await alertAntiCheat(db, lines, Date.now(), url ? reportSender(url) : async () => {}, process.env.DASHBOARD_URL?.trim(), ban);

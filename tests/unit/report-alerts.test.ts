@@ -6,8 +6,12 @@ import { POST as reports } from '@/app/api/reports/route';
 import { POST as ingest } from '@/app/api/ingest/route';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { getFeedbackView, getReportsAgainst, unreadFeedbackCount } from '@/lib/feedback';
-import { alertAntiCheat, alertReports, antiCheatBan, feedbackEventIds, reportMessage, reportSender, webReportDetail, WEB_SERVER } from '@/lib/report-alerts';
-import { listServers } from '@/lib/servers';
+import { pendingAnnouncements } from '@/lib/announce';
+import { applyBan, listAllBans, playerSanctions } from '@/lib/bans';
+import {
+  alertAntiCheat, alertReports, antiCheatBan, banForGood, feedbackEventIds, reportMessage, reportSender, webReportDetail, WEB_SERVER,
+} from '@/lib/report-alerts';
+import { createServer, listServers } from '@/lib/servers';
 
 const T = 1_700_000_000_000;
 const TOKEN = 'throwaway-report-token';
@@ -176,16 +180,16 @@ describe('alertAntiCheat', () => {
     getDb().prepare('INSERT OR REPLACE INTO access_snapshots (server, ts, json) VALUES (1, ?, ?)')
       .run(at, JSON.stringify({ admins: [], bans: [{ id: BOB, name: 'Zed', reason: 'Speed hack', by, at: at / 1000, until: at / 1000 + 86400 }], mutes: [] }));
   it('an automatic ban becomes a ban from the whole game once the server lists it as its anti-cheat\'s, of the banned player only', async () => {
-    const out: string[] = [], bans: string[][] = [];
+    const out: string[] = [], bans: unknown[][] = [];
     let ok = true;
-    const ban = async (...b: [string, string]) => { bans.push(b); return ok; };
+    const ban = async (...b: [string, string, number]) => { bans.push(b); return ok; };
     const run = (l: ReturnType<typeof line>[], at = T) => alertAntiCheat(getDb(), l, at, async (s) => { out.push(s); }, undefined, ban);
     banList('the anti-cheat');
     await run([line('g1', `[Admin] Anti-cheat: Banned a (76561198000000009) (${BOB}) for 1 d 0 h, kicked: Speed hack.`)]);
     await run([line('g1', `[Admin] Anti-cheat: Banned a (76561198000000009) (${BOB}) for 1 d 0 h, kicked: Speed hack.`)]);
     await run([line('g2', `[AntiCheat] Zed (${BOB}) aim: 22 headshots in 30 hits on players and bots`)]);
     await run([line('g3', `[Activity] CHAT Zed (${BOB}) at 1 2 3 [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot.`)]);
-    expect(bans).toEqual([[BOB, 'Anti-cheat: Speed hack']]);
+    expect(bans).toEqual([[BOB, 'Anti-cheat: Speed hack', 1]]);
     expect(out).toHaveLength(2);
     expect(out[0]).toContain('⛔ Banni définitivement');
     ok = false;
@@ -193,21 +197,21 @@ describe('alertAntiCheat', () => {
     expect(out[2]).toContain('⚠️ Le site a refusé');
   });
   it('waits for the server\'s report when it comes in a later batch', async () => {
-    const out: string[] = [], bans: string[][] = [];
-    const ban = async (...b: [string, string]) => { bans.push(b); return true; };
+    const out: string[] = [], bans: unknown[][] = [];
+    const ban = async (...b: [string, string, number]) => { bans.push(b); return true; };
     await alertAntiCheat(getDb(), [line('p1', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)], T, async (s) => { out.push(s); }, undefined, ban);
     expect(bans).toEqual([]);
     expect(out[0]).toContain('⏳');
     banList('the anti-cheat', T + 2000);
     await alertAntiCheat(getDb(), [], T + 30_000, async (s) => { out.push(s); }, undefined, ban);
     await alertAntiCheat(getDb(), [], T + 35_000, async (s) => { out.push(s); }, undefined, ban);
-    expect(bans).toEqual([[BOB, 'Anti-cheat: Aimbot']]);
+    expect(bans).toEqual([[BOB, 'Anti-cheat: Aimbot', 1]]);
     expect(out).toHaveLength(2);
     expect(out[1]).toContain('⛔ Banni définitivement');
   });
   it('an admin named « Anti-cheat » banning by hand with the anti-cheat\'s exact words: a ban of that server only', async () => {
-    const out: string[] = [], bans: string[][] = [];
-    const ban = async (...b: [string, string]) => { bans.push(b); return true; };
+    const out: string[] = [], bans: unknown[][] = [];
+    const ban = async (...b: [string, string, number]) => { bans.push(b); return true; };
     const run = (l: ReturnType<typeof line>[], at: number) => alertAntiCheat(getDb(), l, at, async (s) => { out.push(s); }, undefined, ban);
     banList('Anti-cheat');   // the server lists the admin's name as the author
     await run([line('h1', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)], T);
@@ -227,5 +231,80 @@ describe('alertAntiCheat', () => {
     const l = [line('z', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)];
     expect(await alertAntiCheat(getDb(), l, T, async () => { throw new Error('down'); })).toBe(0);
     expect(await alertAntiCheat(getDb(), l, T, async () => {})).toBe(1);
+  });
+});
+
+describe('the automatic ban from the whole game (banForGood)', () => {
+  const WHY = 'Anti-cheat: Going through walls';
+  /** rustlegacy.io answering `status`; keeps the orders it gets. */
+  const site = (status: number) => {
+    const calls: unknown[] = [];
+    vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+      calls.push(JSON.parse(String(init.body)));
+      return status === 200 ? Response.json({ bans: [{ steam_id: BOB, until: 0, reason: WHY }] }) : new Response(null, { status });
+    });
+    return calls;
+  };
+  const access = (server: number, json: unknown) =>
+    getDb().prepare('INSERT OR REPLACE INTO access_snapshots (server, ts, json) VALUES (?, ?, ?)').run(server, Date.now(), JSON.stringify(json));
+  /** The banning server (its anti-cheat's ban listed), another ready one, one on an old build. */
+  const fleet = () => {
+    const s = Date.now() / 1000;
+    const [origin, other, old] = ['O', 'R', 'B'].map((n) => createServer(getDb(), { name: n, region: 'EU' }).id);
+    access(origin, { admins: [], bans: [{ id: BOB, name: 'Zed', reason: 'Going through walls', by: 'the anti-cheat', at: s - 10, until: s + 86400 }], mutes: [] });
+    access(other, { admins: [], bans: [], mutes: [] });
+    access(old, { admins: [], bans: [] });
+    return { origin, other, old };
+  };
+  beforeEach(() => {
+    process.env.SITE_FEED_URL = 'https://site.test/api/feed';
+    process.env.SITE_FEED_TOKEN = 'site-token';
+  });
+  afterEach(() => {
+    delete process.env.SITE_FEED_URL;
+    delete process.env.SITE_FEED_TOKEN;
+  });
+
+  it('the site, then an order to every other server that can run it, kept in sanctions; once only; the origin keeps its own ban', async () => {
+    const calls = site(200);
+    const { origin, other } = fleet();
+    const db = getDb();
+    expect(await banForGood(db, BOB, WHY, origin, 0)).toBe(true);
+    expect(calls).toEqual([{ action: 'ban', steam_id: BOB, until: 0, reason: WHY }]);
+    // not the origin, nor the old build, nor the agent's servers (1, 2) whose agent is too old
+    const orders = () => pendingAnnouncements(db, Date.now()).map((a) => [a.server, a.kind, a.text, a.to]);
+    expect(orders()).toEqual([[other, 'ban', `525600 ${WHY}`, BOB]]);
+    expect(playerSanctions(db, BOB).map((x) => [x.action, x.scope, x.servers, x.minutes, x.reason, x.actor])).toEqual([['ban', 'game', [other], 0, WHY, 'Anti-cheat']]);
+    expect(listAllBans(db, new Map([[BOB, { until: null, reason: WHY }]]), Date.now())[0].game?.by).toBe('Anti-cheat');
+    // the same line sent again (its alert failed): nothing ordered nor recorded twice
+    expect(await banForGood(db, BOB, WHY, origin, 0)).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(orders()).toHaveLength(1);
+    expect(playerSanctions(db, BOB)).toHaveLength(1);
+    // unbanned from the page: the unban goes everywhere, the origin included; a new automatic ban is made again
+    expect(await applyBan(db, { action: 'unban', scope: 'game', steamId: BOB }, Date.now())).toEqual({ ok: true, servers: [origin, other] });
+    expect(await banForGood(db, BOB, WHY, origin, 0)).toBe(true);
+    expect(calls).toHaveLength(3);
+  });
+  it('the site refusing three times: false, no order, nothing recorded', async () => {
+    const calls = site(503);
+    const { origin } = fleet();
+    expect(await banForGood(getDb(), BOB, WHY, origin, 0)).toBe(false);
+    expect(calls).toHaveLength(3);
+    expect(pendingAnnouncements(getDb(), Date.now())).toEqual([]);
+    expect(playerSanctions(getDb(), BOB)).toEqual([]);
+  });
+  it('the line another server writes when it runs the order is no automatic ban there: no new ban, no alert', async () => {
+    site(200);
+    const { other } = fleet();
+    const s = Date.now() / 1000;
+    access(other, { admins: [], bans: [{ id: BOB, name: 'Zed', reason: WHY, by: 'the server', at: s, until: s + 525600 * 60 }], mutes: [] });
+    const bans: unknown[] = [], out: string[] = [];
+    const lines = [
+      `[Admin] Console: Banned Zed (${BOB}) for 365 d 0 h, kicked: ${WHY}.`,
+      `00:41:10 Generic  [Admin] Console: Banned ${BOB} (${BOB}) for 365 d 0 h: ${WHY}.`,
+    ].map((text, i) => ({ server: other, cursor: `o${i}`, ts: Date.now(), line: text }));
+    expect(await alertAntiCheat(getDb(), lines, Date.now(), async (m) => { out.push(m); }, undefined, async (...b) => { bans.push(b); return true; })).toBe(0);
+    expect([bans, out]).toEqual([[], []]);
   });
 });
