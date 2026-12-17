@@ -7,6 +7,20 @@ import { control, smallButton, type Status, useModeration } from './BanForm';
 import { EmptyState } from './EmptyState';
 import { useT } from './LangProvider';
 
+/** The same ban on several servers (a whole-game ban's orders, the same admin's) on one line: same end (to the hour), reason, author; the first start. */
+function fold(list: BanRow['servers']) {
+  const groups = new Map<string, { servers: number[]; until: number | null; reason: string | null; by: string | null; at: number | null }>();
+  for (const s of list) {
+    const key = [s.until === null ? 'x' : Math.round(s.until / 3_600_000), s.reason, s.by].join('|');
+    const g = groups.get(key);
+    if (g) {
+      g.servers.push(s.server);
+      if (s.at !== null && (g.at === null || s.at < g.at)) g.at = s.at;
+    } else groups.set(key, { ...s, servers: [s.server] });
+  }
+  return [...groups.values()];
+}
+
 /**
  * Every running ban, one row per player: the whole game and each server, with who set it, why, since and until when, and one
  * « Unban » that lifts what the row shows (a whole-game unban is also ordered to every server). Filtered as you type.
@@ -66,10 +80,10 @@ export function BansList({ rows, ready, canGameBan }: { rows: BanRow[]; ready: n
                       ) : null}
                     </p>
                   ) : null}
-                  {r.servers.map((s) => (
-                    <p key={s.server} className="text-sm">
-                      <span className="num font-bold">#{s.server}</span> <span className="font-bold text-warn">{until(s.until)}</span>
-                      <span className="text-muted"> · {meta(s)}</span>
+                  {fold(r.servers).map((g) => (
+                    <p key={g.servers.join()} className="text-sm">
+                      <span className="num font-bold">{g.servers.map((s) => `#${s}`).join(' ')}</span> <span className="font-bold text-warn">{until(g.until)}</span>
+                      <span className="text-muted"> · {meta(g)}</span>
                     </p>
                   ))}
                 </div>

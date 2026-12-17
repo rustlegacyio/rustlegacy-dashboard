@@ -25,8 +25,11 @@ function Truncated({ n, t }: { n: number; t: T }) {
   return <span className="num block text-xs text-warn">{t.logs.truncatedTotal(t.num(n))}</span>;
 }
 
-/** The players a line names, at most three: each gets a « Ban… » link that opens their page on the form, with this line as evidence. */
-const namedIds = (line: string) => [...new Set(line.match(/\b7656119\d{10}\b/g) ?? [])].slice(0, 3);
+/**
+ * The players a line names, at most three: each gets a « Ban… » link that opens their page on the form, with this line as evidence.
+ * None on the JSON reports ([Players], [Access], [Structures]...), which name everybody.
+ */
+const namedIds = (line: string) => (/\] [[{]/.test(line) ? [] : [...new Set(line.match(/\b7656119\d{10}\b/g) ?? [])].slice(0, 3));
 
 function Line({ row, q, t }: { row: LogRow; q: string; t: T }) {
   const text = sanitizeLogLine(row.line);

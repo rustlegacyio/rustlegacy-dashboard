@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { banHref } from '@/lib/moderation-shared';
 import type { T } from '@/lib/i18n';
 import { type PlayerSort, type PlayersParams, playersHref } from '@/lib/screens/players-params';
 import type { PlayersView } from '@/lib/screens/views';

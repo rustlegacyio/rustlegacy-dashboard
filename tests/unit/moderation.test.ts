@@ -335,3 +335,17 @@ describe('PlayerModeration panel', () => {
     expect(open).toContain('value="Cheating"');
   });
 });
+
+describe('BansList', () => {
+  it('folds the same ban on several servers into one line, keeps a different one apart', () => {
+    const until = Date.now() + 86_400_000;
+    const same = { until, reason: 'Cheating', by: 'the server', at: Date.now() };
+    const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(BansList, {
+      rows: [{ steamId: P, name: 'Pat', game: null, at: null, servers: [{ server: 1, ...same }, { server: 2, ...same, at: same.at + 3000 }, { server: 3, ...same, reason: 'Spam' }] }],
+      ready: [1, 2, 3], canGameBan: false,
+    }) }));
+    expect(html).toContain('#1 #2');
+    expect(html).toContain('#3');
+    expect(html.match(/Cheating/g)).toHaveLength(1);
+  });
+});
