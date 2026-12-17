@@ -129,3 +129,47 @@ export function feedbackEventIds(db: Db, lines: IngestLine[]): number[] {
   }
   return ids;
 }
+
+/** A line the game itself starts with these words; a chat message that copies them is an [Activity] line. */
+const ANTICHEAT = /^(?:\d{2}:\d{2}:\d{2} Generic {2})?(?:\[Admin\] Anti-cheat: (Banned .*)|\[AntiCheat\] (.+ \((\d{17})\) aim: .*))$/;
+
+/** What staff should see at once: a ban the server set by itself, an aim no player has. Null for any other line. */
+export function antiCheatMessage(l: IngestLine, baseUrl: string | undefined): string | null {
+  const m = ANTICHEAT.exec(l.line);
+  if (!m) return null;
+  const id = m[3] ?? /\((\d{17})\)/.exec(m[1])?.[1];
+  const link = baseUrl && id ? `\n${baseUrl.replace(/\/+$/, '')}/players/${id}` : '';
+  return `${m[1] ? '🔨 Ban automatique' : '🎯 Visée suspecte, à regarder'} (serveur #${l.server})\n${ONE_LINE(m[1] ?? m[2]).slice(0, 350)}${link}`;
+}
+
+/** One message per line, once (a re-sent batch finds them claimed) and only the recent ones. A failed send is logged and released. */
+export async function alertAntiCheat(
+  db: Db, lines: IngestLine[], now: number, send: (text: string) => Promise<void>, baseUrl?: string,
+): Promise<number> {
+  let sent = 0;
+  for (const l of lines) {
+    const text = now - l.ts > REPORT_RECENT_MS ? null : antiCheatMessage(l, baseUrl);
+    if (!text) continue;
+    db.exec('CREATE TABLE IF NOT EXISTS anticheat_alerts (server INTEGER NOT NULL, cursor TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (server, cursor))');
+    if (db.prepare('INSERT OR IGNORE INTO anticheat_alerts (server, cursor, sent_at) VALUES (?, ?, ?)').run(l.server, l.cursor, now).changes !== 1) continue;
+    try {
+      await send(text);
+      sent++;
+    } catch (e) {
+      console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e);
+      db.prepare('DELETE FROM anticheat_alerts WHERE server = ? AND cursor = ?').run(l.server, l.cursor);
+    }
+  }
+  return sent;
+}
+
+/** Production wiring, in the reports' channel. Never throws. */
+export async function notifyAntiCheat(db: Db, lines: IngestLine[]): Promise<void> {
+  const url = process.env.REPORT_WEBHOOK_URL?.trim();
+  if (!url) return;
+  try {
+    await alertAntiCheat(db, lines, Date.now(), reportSender(url), process.env.DASHBOARD_URL?.trim());
+  } catch (e) {
+    console.error('anti-triche : alerte en échec', e instanceof Error ? e.message : e);
+  }
+}

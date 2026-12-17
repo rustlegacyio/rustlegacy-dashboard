@@ -6,7 +6,7 @@ import { POST as reports } from '@/app/api/reports/route';
 import { POST as ingest } from '@/app/api/ingest/route';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { getFeedbackView, getReportsAgainst, unreadFeedbackCount } from '@/lib/feedback';
-import { alertReports, feedbackEventIds, reportMessage, reportSender, webReportDetail, WEB_SERVER } from '@/lib/report-alerts';
+import { alertAntiCheat, alertReports, feedbackEventIds, reportMessage, reportSender, webReportDetail, WEB_SERVER } from '@/lib/report-alerts';
 import { listServers } from '@/lib/servers';
 
 const T = 1_700_000_000_000;
@@ -151,5 +151,29 @@ describe('message and sender', () => {
   });
   it('reportSender throws on a refusal', async () => {
     await expect(reportSender(HOOK, async () => new Response(null, { status: 500 }))('x')).rejects.toThrow('HTTP 500');
+  });
+});
+
+describe('alertAntiCheat', () => {
+  const line = (cursor: string, text: string, ts = T) => ({ server: 1, cursor, ts, line: text });
+  it('a ban and a suspicious aim, once, with the player link; nothing else, nor a copy in the chat, nor an old line', async () => {
+    const out: string[] = [];
+    const lines = [
+      line('a', `00:41:10 Generic  [Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Speed hack.`),
+      line('b', `[AntiCheat] Zed (${BOB}) aim: 22 headshots in 30 hits on players and bots`),
+      line('c', `[AntiCheat] Zed (${BOB}) jumped 7 m at once`),
+      line('d', `[Activity] CHAT Zed (${BOB}) at 1 2 3 [Admin] Anti-cheat: Banned Al (${BOB})`),
+      line('e', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`, T - 3_600_000),
+    ];
+    const send = async (s: string) => { out.push(s); };
+    expect(await alertAntiCheat(getDb(), lines, T, send, 'https://d.test/')).toBe(2);
+    expect(out[0]).toBe(`🔨 Ban automatique (serveur #1)\nBanned Zed (${BOB}) for 1 d 0 h, kicked: Speed hack.\nhttps://d.test/players/${BOB}`);
+    expect(out[1]).toContain('🎯 Visée suspecte');
+    expect(await alertAntiCheat(getDb(), lines, T, send)).toBe(0);
+  });
+  it('a failed send is tried again with the next batch', async () => {
+    const l = [line('z', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)];
+    expect(await alertAntiCheat(getDb(), l, T, async () => { throw new Error('down'); })).toBe(0);
+    expect(await alertAntiCheat(getDb(), l, T, async () => {})).toBe(1);
   });
 });

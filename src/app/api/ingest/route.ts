@@ -3,7 +3,7 @@ import { checkIngestToken } from '@/lib/auth/ingest-token';
 import { getDb } from '@/lib/db/instance';
 import { applyBatch, type IngestBody } from '@/lib/ingest/apply';
 import { publishBatch, readJsonBody } from '@/lib/ingest/http';
-import { feedbackEventIds, notifyReports } from '@/lib/report-alerts';
+import { feedbackEventIds, notifyAntiCheat, notifyReports } from '@/lib/report-alerts';
 import { v1ServerIds } from '@/lib/servers';
 
 export const dynamic = 'force-dynamic';
@@ -73,5 +73,6 @@ export async function POST(req: Request): Promise<Response> {
 
   publishBatch(body, result);
   void notifyReports(getDb(), feedbackEventIds(getDb(), body.batch)); // staff channel, not awaited: the agent must not wait for Discord
+  void notifyAntiCheat(getDb(), body.batch);
   return Response.json(result);
 }
