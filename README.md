@@ -153,7 +153,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `DISCORD_ALERTS_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | [raid alerts by DM](#-discord) |
 | `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused; deleted after 12 months); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site); `DASHBOARD_URL` is the public address of this dashboard, for the link in that message |
 | `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies; Usage page: anonymous statistics of the players who agreed); otherwise `/api/telemetry` and `/api/usage` answer 404 and the pages do not exist |
-| `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io; with both, the Players page and each player's page can also ban from the whole game, and players seen on its servers who have a VAC ban are banned from it automatically |
+| `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io; with both, the Players page and each player's page can also ban from the whole game |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
 
 ## 🔒 Access

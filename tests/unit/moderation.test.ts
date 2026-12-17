@@ -12,7 +12,7 @@ import { PlayerModeration } from '@/components/PlayerModeration';
 import { announcementEvents, pendingAnnouncements } from '@/lib/announce';
 import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
-import { checkVac, getGameBan, getGameBans, parseGameBans } from '@/lib/game-bans';
+import { getGameBan, getGameBans, parseGameBans } from '@/lib/game-bans';
 import en from '@/lib/i18n/en';
 import { playerModeration, queueModeration, recentModeration, sanctionsBySteamId } from '@/lib/moderation';
 import { cleanReason, moderationText, steamIdIn } from '@/lib/moderation-shared';
@@ -170,20 +170,6 @@ describe('POST /api/game-bans', () => {
     await post({ action: 'unban', steamId: P });
     expect(calls[1].body).toEqual({ action: 'unban', steam_id: P });
     expect((await getGameBans())?.size).toBe(0);
-  });
-  it('sends the players seen since then to be checked for a VAC ban, by 100; false when the site refuses', async () => {
-    const add = db.prepare("INSERT INTO players (steam_id, name, first_seen, last_seen) VALUES (?, 'x', 0, ?)");
-    for (let i = 0; i < 101; i++) add.run(`76561190000000${100 + i}`, 5000);
-    add.run('76561190000000999', 4999);
-    add.run('not-a-steam-id', 5000);
-    let reply = () => Response.json({ bans: [] });
-    const calls = site(() => reply());
-    expect(await checkVac(db, 5000)).toBe(true);
-    const sent = calls.map((c) => (c.body as { steam_ids: string[] }).steam_ids);
-    expect(sent.map((ids) => ids.length)).toEqual([100, 1]);
-    expect(sent.flat()).not.toContain('76561190000000999');
-    reply = () => new Response(null, { status: 503 });
-    expect(await checkVac(db, 5000)).toBe(false);
   });
   it('400 without a duration or on a bad SteamID, 403 from another site, 404 without the token: nothing sent', async () => {
     const calls = site(() => Response.json({ bans: [] }));
