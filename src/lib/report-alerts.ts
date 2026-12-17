@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from './db/client';
 import { isReport, parseFeedbackDetail } from './feedback-detail';
+import { canGameBan, orderGameBan } from './game-bans';
 import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
 
@@ -133,18 +134,38 @@ export function feedbackEventIds(db: Db, lines: IngestLine[]): number[] {
 /** A line the game itself starts with these words; a chat message that copies them is an [Activity] line. */
 const ANTICHEAT = /^(?:\d{2}:\d{2}:\d{2} Generic {2})?(?:\[Admin\] Anti-cheat: (Banned .*)|\[AntiCheat\] (.+ \((\d{17})\) aim: .*))$/;
 
+/** The player and the reason of an automatic ban. The last SteamID of the line: a player can write another one in their name. */
+const BANNED = /^Banned .*\((\d{17})\) for [^()]+, kicked: ([^()]+)\.$/;
+
+/** The ban from the whole game that follows a server's automatic ban, null for any other line. */
+export function antiCheatBan(line: string): { steamId: string; reason: string } | null {
+  const m = BANNED.exec(ANTICHEAT.exec(line)?.[1] ?? '');
+  return m && { steamId: m[1], reason: `Anti-cheat: ${m[2]}` };
+}
+
+/** Bans for good from the whole game. False when the site still refuses after three tries. */
+async function banForGood(steamId: string, reason: string): Promise<boolean> {
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((done) => setTimeout(done, 10_000));
+    if (await orderGameBan({ action: 'ban', steam_id: steamId, until: 0, reason })) return true;
+  }
+  return false;
+}
+
 /** What staff should see at once: a ban the server set by itself, an aim no player has. Null for any other line. */
 export function antiCheatMessage(l: IngestLine, baseUrl: string | undefined): string | null {
   const m = ANTICHEAT.exec(l.line);
   if (!m) return null;
-  const id = m[3] ?? /\((\d{17})\)/.exec(m[1])?.[1];
+  const id = m[3] ?? antiCheatBan(l.line)?.steamId;
   const link = baseUrl && id ? `\n${baseUrl.replace(/\/+$/, '')}/players/${id}` : '';
   return `${m[1] ? '🔨 Ban automatique' : '🎯 Visée suspecte, à regarder'} (serveur #${l.server})\n${ONE_LINE(m[1] ?? m[2]).slice(0, 350)}${link}`;
 }
 
-/** One message per line, once (a re-sent batch finds them claimed) and only the recent ones. A failed send is logged and released. */
+/** One message per line, once (a re-sent batch finds them claimed) and only the recent ones. A failed send is logged and released.
+ * With `ban`, an automatic ban becomes one from the whole game first, and the message says whether the site took it. */
 export async function alertAntiCheat(
   db: Db, lines: IngestLine[], now: number, send: (text: string) => Promise<void>, baseUrl?: string,
+  ban?: (steamId: string, reason: string) => Promise<boolean>,
 ): Promise<number> {
   let sent = 0;
   for (const l of lines) {
@@ -152,8 +173,12 @@ export async function alertAntiCheat(
     if (!text) continue;
     db.exec('CREATE TABLE IF NOT EXISTS anticheat_alerts (server INTEGER NOT NULL, cursor TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (server, cursor))');
     if (db.prepare('INSERT OR IGNORE INTO anticheat_alerts (server, cursor, sent_at) VALUES (?, ?, ?)').run(l.server, l.cursor, now).changes !== 1) continue;
+    const cheater = ban ? antiCheatBan(l.line) : null;
+    const banned = !cheater ? '' : await ban!(cheater.steamId, cheater.reason)
+      ? '\n⛔ Banni définitivement de tout le jeu. Erreur ? Page Joueurs, « Débannir ».'
+      : '\n⚠️ Le site a refusé le ban de tout le jeu : à poser à la main, sinon il revient à la fin du ban du serveur.';
     try {
-      await send(text);
+      await send(text + banned);
       sent++;
     } catch (e) {
       console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e);
@@ -163,12 +188,13 @@ export async function alertAntiCheat(
   return sent;
 }
 
-/** Production wiring, in the reports' channel. Never throws. */
+/** Production wiring: messages in the reports' channel, and on the official dashboard the ban from the whole game, with or without it. Never throws. */
 export async function notifyAntiCheat(db: Db, lines: IngestLine[]): Promise<void> {
   const url = process.env.REPORT_WEBHOOK_URL?.trim();
-  if (!url) return;
+  const ban = canGameBan() ? banForGood : undefined;
+  if (!url && !ban) return;
   try {
-    await alertAntiCheat(db, lines, Date.now(), reportSender(url), process.env.DASHBOARD_URL?.trim());
+    await alertAntiCheat(db, lines, Date.now(), url ? reportSender(url) : async () => {}, process.env.DASHBOARD_URL?.trim(), ban);
   } catch (e) {
     console.error('anti-triche : alerte en échec', e instanceof Error ? e.message : e);
   }
