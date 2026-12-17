@@ -83,6 +83,20 @@ describe('parseLine', () => {
     expect(parseLine(t)).toEqual({ type: 'other', text: t });
   });
 
+  it('leaves the bots without an id (mini-games) as plain lines, and still flags a broken bot line', () => {
+    for (const t of [
+      '[Bot] DEATH Bones (Bones) at 1176 -1038 106 by=Alice type=Bullet',
+      '[Bot] KILL Viper (Viper) at 1168 -1009 108 victim=player Alice (76561198000000005)',
+    ]) expect(parseLine(t)).toEqual({ type: 'other', text: t });
+    expect(parseLine('[Bot] DEATH Moss (Hunter, bot:3) at 1 2 3 by=Alice type=Bullet')).toMatchObject({ kind: 'BOT_DEATH', actorId: 'bot:3' });
+    expect(parseLine('[Bot] DEATH Bones (Bones) at')).toMatchObject({ type: 'unreadable', reason: 'invalid bot line' });
+  });
+
+  it('keeps any plain sentence of the bots readable', () => {
+    const t = '[Bots] old default minimum of 16 removed: two bots log off per player, none is left at 16';
+    expect(parseLine(t)).toEqual({ type: 'other', text: t });
+  });
+
   it('flags broken JSON', () => {
     expect(parseLine('[Players] [{"id":')).toMatchObject({ type: 'unreadable', reason: 'invalid json' });
   });

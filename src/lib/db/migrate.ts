@@ -24,8 +24,10 @@ export function migrate(db: Database): void {
   // a player's page lists their [AntiCheat] lines (queries/logs antiCheatLines): without it, a LIKE over every line of 14 days,
   // ~2-4 s on each page opened; the query repeats this exact term, so SQLite reads only these rows
   db.exec("CREATE INDEX IF NOT EXISTS idx_raw_logs_anticheat ON raw_logs (ts) WHERE line LIKE '%[AntiCheat]%'");
-  // « [Bots] X helps Y: item » lines were stored as unreadable JSON before the parser left them as plain lines.
-  db.exec("UPDATE raw_logs SET unreadable_reason = NULL WHERE unreadable_reason = 'invalid json' AND line LIKE '%[Bots] % helps %'");
+  // Sentences of the bots, and bots without an id (mini-games), were stored as unreadable before the parser left them as plain lines.
+  db.exec(`UPDATE raw_logs SET unreadable_reason = NULL
+    WHERE (unreadable_reason = 'invalid json' AND line LIKE '%[Bots] %' AND line NOT LIKE '%[Bots] [%' AND line NOT LIKE '%[Bots] {%')
+      OR (unreadable_reason = 'invalid bot line' AND line LIKE '%[Bot] % (%) at %' AND line NOT LIKE '%, bot:%')`);
   // Players created before the ping figures.
   const pl = db.prepare("SELECT name FROM pragma_table_info('players')").all() as { name: string }[];
   if (!pl.some((c) => c.name === 'ping_n')) {

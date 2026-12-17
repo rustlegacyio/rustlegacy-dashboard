@@ -6,13 +6,15 @@ const ACTIVITY =
 // BotLog.cs: "[Bot] <KIND> <name> (<profile>, bot:<id>) at <x> <y> <z> <detail>", positions already in metres.
 // Goals and UNSTUCK have the same shape but are too frequent to keep as events; they fall through to "other".
 const BOT = /^\[Bot\] (DEATH|KILL|RESPAWN) (.+?) \([^,()]+, (bot:\d+)\) at (-?\d+) (-?\d+) (-?\d+)(?: (.*))?$/;
+// A bot without an identity (mini-games) has no id to count it by: "<name> (<kit>) at <x> <y> <z>", left as "other" too.
+const BOT_NO_ID = /^\[Bot\] \w+ .+? \([^,()]+\) at -?\d+ -?\d+ -?\d+(?: |$)/;
 const BOT_KIND = { DEATH: 'BOT_DEATH', KILL: 'BOT_KILL', RESPAWN: 'BOT_RESPAWN' } as const;
 const ADMIN =/^\[Admin\] ([^:]+): (.*)$/;
 const SLEEPER =
   /^\[Sleeper\] (.+?) \((\d{17})\) killed the sleeper of (.+?) \((\d{17})\) at (-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/;
 const JSON_LINE = /^\[(Stats|Players|Bots|Structures|Access|Errors)\] (.*)$/;
-// BotHelpGoal.cs: « [Bots] Gizmo helps Bob: Rock x1 », a plain line that shares the [Bots] snapshot prefix.
-const BOT_HELP = /^\[Bots\] [^[{].* helps .+: .+ x\d+$/;
+// « [Bots] Gizmo helps Bob: Rock x1 » and other sentences share the prefix of the [Bots] JSON snapshot.
+const BOTS_TEXT = /^\[Bots\] [^[{]/;
 
 const MAX_JSON_CHARS = 200_000;
 const INCHES_PER_METER = 39.37;
@@ -39,7 +41,7 @@ export function parseLine(raw: string): ParsedLine {
 
   if (/^\[Bot\] (DEATH|KILL|RESPAWN) /.test(text)) {
     const m = BOT.exec(text);
-    if (!m) return { type: 'unreadable', text, reason: 'invalid bot line' };
+    if (!m) return BOT_NO_ID.test(text) ? { type: 'other', text } : { type: 'unreadable', text, reason: 'invalid bot line' };
     const raw = m[7] ?? null;
     // "by=<killer> type=<damage>" and "victim=<who>" become the plain text the feed shows.
     const detail = m[1] === 'DEATH' ? (raw?.replace(/^by=(.*) type=(\S+)$/, '$1, $2') ?? null)
@@ -73,7 +75,7 @@ export function parseLine(raw: string): ParsedLine {
     };
   }
 
-  if (BOT_HELP.test(text)) return { type: 'other', text };
+  if (BOTS_TEXT.test(text)) return { type: 'other', text };
 
   const js = JSON_LINE.exec(text);
   if (js) {
