@@ -325,6 +325,13 @@ function seedUsage(db: Db, nowMs: number): void {
         const game = `${pick(['official', 'official', 'community', 'lobby'])}:${rand() < 0.03 ? 'unknown' : preset}`;
         events.push({ s: after(30), e: 'join', v: game, n: rand() < 0.2 ? 1 : 0 });
         const start = s;
+        const gpu = (['NVIDIA GeForce RTX 3060', 'NVIDIA GeForce RTX 4070', 'NVIDIA GeForce GTX 1660 SUPER', 'AMD Radeon RX 6600', 'Intel UHD Graphics 630'] as const)[Math.floor(frand() * 5)];
+        events.push({ s: 0, e: 'gpu', v: gpu, n: gpu.startsWith('Intel') ? 0 : 8 + 4 * Math.floor(frand() * 2) });
+        events.push({ s: 0, e: 'cpu', v: 'AMD Ryzen 5 5600X 6-Core Processor', n: [4, 8, 12, 16][Math.floor(frand() * 4)] });
+        events.push({ s: 0, e: 'ram', v: 'total', n: [8, 16, 16, 32][Math.floor(frand() * 4)] });
+        events.push({ s: 0, e: 'os', v: frand() < 0.6 ? 'windows11' : 'windows10' });
+        events.push({ s: 0, e: 'screen', v: (['1920x1080', '2560x1440', '3440x1440'] as const)[Math.floor(frand() * 3)], n: [60, 144, 165][Math.floor(frand() * 3)] });
+        events.push({ s: 0, e: 'lang', v: (['en', 'fr', 'de', 'ru', 'pt'] as const)[Math.floor(frand() * 5)] });
         const level = (['potato', 'low', 'medium', 'medium', 'high', 'high', 'ultra', 'custom'] as const)[Math.floor(frand() * 8)];
         const graphics = `${level}:${frand() < 0.5 ? 'enhanced' : 'legacy'}`;
         const base = { potato: 140, low: 110, medium: 80, high: 60, ultra: 45, custom: 70 }[level];
@@ -333,6 +340,9 @@ function seedUsage(db: Db, nowMs: number): void {
           if (rand() > (first ? 0.78 : 0.88)) break;
           events.push({ s: start + n * 60, e: 'played', v: game, n });
           events.push({ s: start + n * 60, e: 'fps', v: graphics, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
+          events.push({ s: start + n * 60, e: 'gpu_ms', v: graphics, n: Math.round(700 / base * (0.6 + frand())) });
+          events.push({ s: start + n * 60, e: 'stutter', v: graphics, n: Math.floor(frand() * 12) });
+          events.push({ s: start + n * 60, e: 'memory', v: 'game', n: 3000 + Math.floor(frand() * 3000) });
         }
       }
       if (events.length) recordUsage(db, { v: 1, session: i.toString(16).padStart(32, '0'), game_version: '2.16.0', first, events }, nowMs - Math.floor(rand() * 40 * DAY));

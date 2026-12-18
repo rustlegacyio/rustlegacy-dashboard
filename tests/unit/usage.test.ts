@@ -29,6 +29,11 @@ describe('the closed list of events', () => {
     for (const v of ['auto:vanilla', 'auto:enhanced', 'badge:vanilla', 'badge:enhanced', 'auto:modded']) expect(ok({ s: 1, e: 'card_open', v }), v).toBe(true);
     expect(ok({ s: 1, e: 'connect', v: 'server' })).toBe(true);
     for (const level of ['potato', 'low', 'medium', 'high', 'ultra', 'custom']) for (const look of ['enhanced', 'legacy']) for (const n of [1, 72, 1000]) expect(ok({ s: 90, e: 'fps', v: `${level}:${look}`, n })).toBe(true);
+    for (const ev of [
+      { s: 0, e: 'gpu', v: 'NVIDIA GeForce RTX 4080 SUPER', n: 16 }, { s: 0, e: 'cpu', v: 'Intel Core i5-9400F CPU 2.90GHz', n: 6 },
+      { s: 0, e: 'ram', v: 'total', n: 32 }, { s: 0, e: 'os', v: 'windows11' }, { s: 0, e: 'screen', v: '2560x1440', n: 165 }, { s: 0, e: 'lang', v: 'pt' },
+      { s: 90, e: 'gpu_ms', v: 'low:legacy', n: 7 }, { s: 90, e: 'stutter', v: 'low:legacy', n: 0 }, { s: 90, e: 'memory', v: 'game', n: 5871 },
+    ]) expect(ok(ev), ev.e).toBe(true);
     // the event as UsageTests serialises it
     expect(ok(JSON.parse('{"s":90,"e":"fps","v":"high:enhanced","n":72}'))).toBe(true);
     for (const v of ['join', 'closed']) for (const n of [0, 13, 3600]) expect(ok({ s: 1, e: 'card_close', v, n }), v).toBe(true);
@@ -60,6 +65,13 @@ describe('the closed list of events', () => {
     ['a frame rate over 1000', { s: 1, e: 'fps', v: 'high:enhanced', n: 1001 }],
     ['a frame rate without its graphics', { s: 1, e: 'fps', n: 60 }],
     ['a graphics card', { s: 1, e: 'fps', v: 'RTX 4080', n: 60 }],
+    ['a model with an @', { s: 0, e: 'cpu', v: 'Intel Core i5 @ 2.90GHz', n: 6 }],
+    ['a model shaped like a SteamID', { s: 0, e: 'gpu', v: 'GPU 76561198000000001', n: 8 }],
+    ['a model over 64 characters', { s: 0, e: 'gpu', v: 'x'.repeat(65), n: 8 }],
+    ['RAM without its value', { s: 0, e: 'ram', n: 32 }],
+    ['an unknown system', { s: 0, e: 'os', v: 'macos' }],
+    ['a screen that is not a size', { s: 0, e: 'screen', v: 'DELL U2720Q', n: 60 }],
+    ['an unknown language', { s: 0, e: 'lang', v: 'nl' }],
   ])('refuses %s', (_, ev) => expect(ok(ev)).toBe(false));
 
   it('refuses a wrong envelope', () => {
@@ -220,9 +232,32 @@ describe('getUsageView', () => {
     recordUsage(db, body([fps(20), fps(40), fps(60), fps(80)]), NOW - HOUR);
     recordUsage(db, body([fps(100), fps(140, 'potato:legacy')], { session: id(2) }), NOW - HOUR);
     expect(view(db).fps).toEqual([
-      { graphics: 'potato:legacy', games: 1, measures: 1, median: 140, p10: 140, under30: 0 },
-      { graphics: 'high:enhanced', games: 2, measures: 5, median: 60, p10: 20, under30: 0.2 },
+      { graphics: 'potato:legacy', games: 1, measures: 1, median: 140, p10: 140, under30: 0, gpuMs: null, stutter: null },
+      { graphics: 'high:enhanced', games: 2, measures: 5, median: 60, p10: 20, under30: 0.2, gpuMs: null, stutter: null },
     ]);
+  });
+
+  it('the PCs: each launch once, the frame rate of each card, groups of RAM and threads', () => {
+    const db = openDb(':memory:');
+    const pc = (gpu: string, ram: number, threads: number, fps: number[]) => [
+      { s: 0, e: 'gpu', v: gpu, n: 8 }, { s: 0, e: 'cpu', v: 'Some CPU', n: threads }, { s: 0, e: 'ram', v: 'total', n: ram },
+      { s: 0, e: 'os', v: 'windows11' }, { s: 0, e: 'screen', v: '1920x1080', n: 144 }, { s: 0, e: 'lang', v: 'fr' },
+      ...fps.map((n, i) => ({ s: 60 + i, e: 'fps', v: 'high:enhanced', n })), { s: 60, e: 'memory', v: 'game', n: 4000 + ram },
+    ];
+    recordUsage(db, body(pc('NVIDIA GeForce RTX 3060', 16, 12, [60, 80])), NOW - HOUR);
+    recordUsage(db, body(pc('NVIDIA GeForce RTX 3060', 32, 16, [100]), { session: id(2) }), NOW - HOUR);
+    recordUsage(db, body(pc('AMD Radeon RX 6600', 8, 4, [40]), { session: id(3) }), NOW - HOUR);
+    const h = view(db).hardware;
+    expect(h.launches).toBe(3);
+    expect(h.gpus).toEqual([
+      { name: 'NVIDIA GeForce RTX 3060', launches: 2, vram: 8, fps: 80 },
+      { name: 'AMD Radeon RX 6600', launches: 1, vram: 8, fps: 40 },
+    ]);
+    expect(h.vendors).toEqual([{ value: 'NVIDIA', n: 2 }, { value: 'AMD', n: 1 }]);
+    expect(h.ram).toEqual([{ value: '≤ 8', n: 1 }, { value: '9–16', n: 1 }, { value: '17–32', n: 1 }]);
+    expect(h.threads).toEqual([{ value: '≤ 4', n: 1 }, { value: '9–12', n: 1 }, { value: '13–16', n: 1 }]);
+    expect(h.refresh).toEqual([{ value: '76–144', n: 3 }]);
+    expect(h.memory).toEqual({ median: 4016, p90: 4016 });
   });
 
   it('the demo data fills the page', () => {
@@ -235,6 +270,7 @@ describe('getUsageView', () => {
     expect(v.games.length).toBeGreaterThanOrEqual(6);
     expect(v.still.length).toBeGreaterThanOrEqual(4);
     expect(v.fps.length).toBeGreaterThanOrEqual(6);
+    expect(v.hardware.gpus.length).toBe(5);
   });
 });
 

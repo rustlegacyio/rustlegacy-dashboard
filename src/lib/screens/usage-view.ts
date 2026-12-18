@@ -30,8 +30,32 @@ export type UsageView = {
   /** What was done at least once: `use` by the sessions in a game, the others by the launches. */
   shares: Record<UsageShare, ({ value: string } & Split)[]>;
   /** Frame rate by graphics setting, over the measures of the games started in the period (one every played mark). */
-  fps: { graphics: string; games: number; measures: number; median: number; p10: number; under30: number }[];
+  fps: { graphics: string; games: number; measures: number; median: number; p10: number; under30: number; gpuMs: number | null; stutter: number | null }[];
+  /** The PCs of the launches in the period, each counted once (a launch sends them once): see `Tally` for the groups. */
+  hardware: {
+    launches: number;
+    /** The most frequent graphics cards, with their memory (GB) and the median frame rate of their games. */
+    gpus: { name: string; launches: number; vram: number | null; fps: number | null }[];
+    vendors: Tally; ram: Tally; threads: Tally; os: Tally; screens: Tally; refresh: Tally; langs: Tally;
+    /** The game's memory (MB) over the measures of the period. */
+    memory: { median: number; p90: number } | null;
+  };
 };
+
+/** Launches per value, most first. */
+export type Tally = { value: string; n: number }[];
+
+const tally = (values: string[]): Tally => {
+  const m = new Map<string, number>();
+  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
+  return [...m].map(([value, n]) => ({ value, n })).sort((a, b) => b.n - a.n || a.value.localeCompare(b.value));
+};
+/** Numbers in groups, smallest first: each falls in the first group whose top is at least it, else the last. Empty groups left out. */
+const grouped = (values: number[], tops: number[], labels: string[]): Tally =>
+  labels.map((value, i) => ({ value, n: values.filter((n) => (i === 0 || n > tops[i - 1]) && (i === tops.length || n <= tops[i])).length })).filter((r) => r.n > 0);
+const vendor = (gpu: string) => (/nvidia|geforce|quadro|rtx|gtx/i.test(gpu) ? 'NVIDIA' : /amd|radeon/i.test(gpu) ? 'AMD' : /intel/i.test(gpu) ? 'Intel' : 'other');
+/** Lowest value at a share of the sorted list (0.1: the slowest tenth starts under it). */
+const at = (sorted: number[], share: number) => sorted[Math.floor((sorted.length - 1) * share)];
 
 /** In a game sooner than this (seconds) with no menu panel opened: the game was reloaded by a join, or launched straight into one. On the
  * first 134 sessions, every join of a server came within 5 s and no game was hosted from the menu before 12 s. */
@@ -91,19 +115,46 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
     return { value, fresh: n(1), others: n(0) };
   });
 
-  const measures = db.prepare(`${PICKED} SELECT u.session, u.v, u.n FROM usage_events u JOIN picked p ON p.session = u.session WHERE u.e = 'fps'`)
-    .all({ since }) as { session: string; v: string; n: number }[];
+  const machine = db.prepare(
+    `${PICKED} SELECT u.session, u.e, u.v, u.n FROM usage_events u JOIN picked p ON p.session = u.session
+     WHERE u.e IN ('fps', 'gpu_ms', 'stutter', 'memory', 'gpu', 'cpu', 'ram', 'os', 'screen', 'lang') ORDER BY u.s, u.rowid`,
+  ).all({ since }) as { session: string; e: string; v: string; n: number }[];
+  const sent = (e: string) => machine.filter((r) => r.e === e);
+  const sorted = (rows: { n: number }[]) => rows.map((r) => r.n).sort((a, b) => a - b);
+  const mid = (rows: { n: number }[]) => (rows.length ? Math.round(median(sorted(rows))!) : null);
   const fps = GRAPHICS.flatMap((graphics) => {
-    const n = measures.filter((r) => r.v === graphics).map((r) => r.n).sort((a, b) => a - b);
-    if (!n.length) return [];
+    const rows = sent('fps').filter((r) => r.v === graphics);
+    if (!rows.length) return [];
+    const n = sorted(rows);
     return [{
-      graphics, games: new Set(measures.filter((r) => r.v === graphics).map((r) => r.session)).size, measures: n.length,
-      median: Math.round(median(n)!), p10: n[Math.floor((n.length - 1) * 0.1)], under30: n.filter((x) => x < 30).length / n.length,
+      graphics, games: new Set(rows.map((r) => r.session)).size, measures: n.length,
+      median: mid(rows)!, p10: at(n, 0.1), under30: n.filter((x) => x < 30).length / n.length,
+      gpuMs: mid(sent('gpu_ms').filter((r) => r.v === graphics)), stutter: mid(sent('stutter').filter((r) => r.v === graphics)),
     }];
   });
+  // one per launch: the first a session sent
+  const once = (e: string) => [...new Map(sent(e).reverse().map((r) => [r.session, r])).values()];
+  const gpus = once('gpu');
+  const memory = sorted(sent('memory'));
 
   return {
     fps,
+    hardware: {
+      launches: new Set([...gpus, ...once('cpu')].map((r) => r.session)).size,
+      gpus: tally(gpus.map((r) => r.v)).slice(0, 15).map(({ value, n }) => {
+        const mine = gpus.filter((r) => r.v === value);
+        const sessions = new Set(mine.map((r) => r.session));
+        return { name: value, launches: n, vram: mid(mine), fps: mid(sent('fps').filter((r) => sessions.has(r.session))) };
+      }),
+      vendors: tally(gpus.map((r) => vendor(r.v))),
+      ram: grouped(once('ram').map((r) => r.n), [8, 16, 32], ['≤ 8', '9–16', '17–32', '> 32']),
+      threads: grouped(once('cpu').map((r) => r.n), [4, 8, 12, 16], ['≤ 4', '5–8', '9–12', '13–16', '> 16']),
+      os: tally(once('os').map((r) => r.v)),
+      screens: tally(once('screen').map((r) => r.v)).slice(0, 8),
+      refresh: grouped(once('screen').filter((r) => r.n > 0).map((r) => r.n), [60, 75, 144, 165], ['≤ 60', '61–75', '76–144', '145–165', '> 165']),
+      langs: tally(once('lang').map((r) => r.v)),
+      memory: memory.length ? { median: Math.round(median(memory)!), p90: at(memory, 0.9) } : null,
+    },
     sessions: split(sessions.filter((r) => r.menu)),
     joined: split(sessions.filter((r) => r.menu && r.entered)),
     inGame: split(sessions.filter((r) => r.game)),

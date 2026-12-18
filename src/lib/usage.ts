@@ -6,6 +6,9 @@ const GAMES = ['official', 'community', 'lobby'].flatMap((kind) => [...PRESETS, 
 /** Minutes in one game that the client reports, once each. */
 export const PLAYED_MARKS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
 /** Options > Graphics level ("custom": changed by hand) and Enhanced Graphics, sent with the frame rate (UsageRules.GraphicsKey). */
+/** Windows of the PC (UsageRules.OsKey) and languages of the game (LangChoice.cs). */
+export const OS = ['windows11', 'windows10', 'other'] as const;
+export const LANGS = ['en', 'de', 'es', 'fr', 'it', 'pt', 'ru'] as const;
 export const GRAPHICS = ['potato', 'low', 'medium', 'high', 'ultra', 'custom'].flatMap((level) => [`${level}:enhanced`, `${level}:legacy`]);
 
 /** Events counted once per session on the Usage page, with every value they can take, in display order. */
@@ -14,10 +17,13 @@ export const USAGE_VALUES = {
   server_tab: ['official', 'community', 'lobbies', 'history'],
   filter: ['all', 'enhanced', 'vanilla', 'modded'],
   card_tab: ['server', 'all', 'compare'],
-  use: ['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team'],
+  use: ['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team', 'gamepad'],
 } as const;
 
 const s = z.number().int().min(0).max(604_800);
+const int = (min: number, max: number) => z.number().int().min(min).max(max);
+// no run of 17 digits: nothing shaped like a SteamID
+const model = z.string().regex(/^[A-Za-z0-9()+.-][A-Za-z0-9 ()+.-]{0,63}$/).refine((v) => !/\d{17}/.test(v));
 const plain = <E extends keyof typeof USAGE_VALUES>(e: E) => z.object({ s, e: z.literal(e), v: z.enum(USAGE_VALUES[e]) }).strict();
 
 /** The closed list of the game's UsageStats.cs: any other name, value or number is refused, so nothing typed by a player can get in. */
@@ -37,6 +43,17 @@ export const usageSchema = z.object({
     z.object({ s, e: z.literal('played'), v: z.enum(GAMES), n: z.literal(PLAYED_MARKS) }).strict(),
     // average frames per second since the previous played mark (from 3.2.1)
     z.object({ s, e: z.literal('fps'), v: z.enum(GRAPHICS), n: z.number().int().min(1).max(1000) }).strict(),
+    // with each fps: average GPU time (ms) and frames over 50 ms per minute, under the same graphics; the game's memory (MB)
+    z.object({ s, e: z.literal('gpu_ms'), v: z.enum(GRAPHICS), n: int(0, 1000) }).strict(),
+    z.object({ s, e: z.literal('stutter'), v: z.enum(GRAPHICS), n: int(0, 100_000) }).strict(),
+    z.object({ s, e: z.literal('memory'), v: z.literal('game'), n: int(0, 1_048_576) }).strict(),
+    // once a launch: the PC's models as their driver names them (UsageRules.HardwareName), never a serial or a device id
+    z.object({ s, e: z.literal('gpu'), v: model, n: int(0, 1024) }).strict(),
+    z.object({ s, e: z.literal('cpu'), v: model, n: int(1, 1024) }).strict(),
+    z.object({ s, e: z.literal('ram'), v: z.literal('total'), n: int(0, 1024) }).strict(),
+    z.object({ s, e: z.literal('os'), v: z.enum(OS) }).strict(),
+    z.object({ s, e: z.literal('screen'), v: z.string().regex(/^[1-9]\d{0,4}x[1-9]\d{0,4}$/), n: int(0, 1000) }).strict(),
+    z.object({ s, e: z.literal('lang'), v: z.enum(LANGS) }).strict(),
   ])).min(1).max(50),
 }).strict();
 export type UsageBody = z.infer<typeof usageSchema>;

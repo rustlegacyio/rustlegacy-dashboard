@@ -12,7 +12,7 @@ import { getT } from '@/lib/i18n/server';
 import { USAGE_DAYS } from '@/lib/retention';
 import { parseScope, scopeHref } from '@/lib/scope';
 import type { SearchParams } from '@/lib/screens/players-params';
-import { getUsageView, type Preset, type Split, USAGE_PERIODS, type UsageShare, type UsageView } from '@/lib/screens/usage-view';
+import { getUsageView, type Preset, type Split, type Tally, USAGE_PERIODS, type UsageShare, type UsageView } from '@/lib/screens/usage-view';
 import { PLAYED_MARKS } from '@/lib/usage';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +26,21 @@ const pct = (t: T, part: number, whole: number) => (whole > 0 ? t.percent(part /
 
 function Group({ preset, fresh, t }: { preset: Preset; fresh: boolean; t: T }) {
   return <>{t.usage.presets[preset]} <span className="text-sm text-muted">{`· ${fresh ? t.usage.fresh : t.usage.others}`}</span></>;
+}
+
+/** One property of the PCs: each group with its share of the launches that sent it. */
+function Counts({ title, rows, unit = '', names = {}, t }: { title: string; rows: Tally; unit?: string; names?: Record<string, string>; t: T }) {
+  const whole = rows.reduce((sum, r) => sum + r.n, 0);
+  return (
+    <DataTable label={title} caption={title} min="min-w-0" head={<><th scope="col" className={th}>{title}</th><th scope="col" className={rightHead}>{t.usage.hwShare}</th></>}>
+      {rows.map((r) => (
+        <tr key={r.value} className="border-t border-line">
+          <th scope="row" className={rowHead}>{`${names[r.value] ?? r.value}${unit}`}</th>
+          <td className={`${td} text-right`}><span className="whitespace-nowrap">{pct(t, r.n, whole)}</span> <span className="text-xs text-muted">{`(${t.num(r.n)})`}</span></td>
+        </tr>
+      ))}
+    </DataTable>
+  );
 }
 
 /** What each group did at least once, as a share of that group: the launches for the menus, the sessions in a game for its features. */
@@ -131,7 +146,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                 min="min-w-[640px]"
                 head={<>
                   <th scope="col" className={th}>{u.fpsGraphics}</th>
-                  {[u.fpsGames, u.fpsMeasures, u.fpsMedian, u.fpsP10, u.fpsUnder30].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
+                  {[u.fpsGames, u.fpsMeasures, u.fpsMedian, u.fpsP10, u.fpsUnder30, u.fpsGpu, u.fpsStutter].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
                 </>}
               >
                 {v.fps.map((r) => {
@@ -144,10 +159,47 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                       <td className={right}>{t.num(r.median)}</td>
                       <td className={right}>{t.num(r.p10)}</td>
                       <td className={right}>{t.percent(r.under30)}</td>
+                      <td className={right}>{r.gpuMs === null ? '—' : t.num(r.gpuMs)}</td>
+                      <td className={right}>{r.stutter === null ? '—' : t.num(r.stutter)}</td>
                     </tr>
                   );
                 })}
               </DataTable>
+            ) : none}
+          </Panel>
+
+          <Panel id="usage-hardware" title={u.hw} icon="system">
+            <p className="text-sm text-muted">{u.hwNote}{v.hardware.memory ? ` ${u.hwMemory(t.num(v.hardware.memory.median), t.num(v.hardware.memory.p90))}` : ''}</p>
+            {v.hardware.launches ? (
+              <div className="flex flex-col gap-6">
+                <DataTable
+                  label={u.hwGpu}
+                  caption={u.hwGpu}
+                  min="min-w-[560px]"
+                  head={<>
+                    <th scope="col" className={th}>{u.hwGpu}</th>
+                    {[u.hwLaunches, u.hwVram, u.fpsMedian].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
+                  </>}
+                >
+                  {v.hardware.gpus.map((r) => (
+                    <tr key={r.name} className="border-t border-line">
+                      <th scope="row" className={rowHead}>{r.name}</th>
+                      <td className={right}>{pct(t, r.launches, v.hardware.launches)} <span className="text-xs text-muted">{`(${t.num(r.launches)})`}</span></td>
+                      <td className={right}>{r.vram === null ? '—' : `${t.num(r.vram)} GB`}</td>
+                      <td className={right}>{r.fps === null ? '—' : t.num(r.fps)}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+                <div className="grid items-start gap-x-10 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
+                  <Counts title={u.hwVendor} rows={v.hardware.vendors} names={{ other: u.hwOther }} t={t} />
+                  <Counts title={u.hwRam} rows={v.hardware.ram} unit=" GB" t={t} />
+                  <Counts title={u.hwThreads} rows={v.hardware.threads} t={t} />
+                  <Counts title={u.hwOs} rows={v.hardware.os} names={{ windows11: 'Windows 11', windows10: 'Windows 10', other: u.hwOther }} t={t} />
+                  <Counts title={u.hwScreen} rows={v.hardware.screens} t={t} />
+                  <Counts title={u.hwRefresh} rows={v.hardware.refresh} unit=" Hz" t={t} />
+                  <Counts title={u.hwLang} rows={v.hardware.langs} names={{ en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', pt: 'Português', ru: 'Русский' }} t={t} />
+                </div>
+              </div>
             ) : none}
           </Panel>
 
