@@ -5,6 +5,8 @@ const PRESETS = ['vanilla', 'enhanced', 'modded'] as const;
 const GAMES = ['official', 'community', 'lobby'].flatMap((kind) => [...PRESETS, 'unknown'].map((preset) => `${kind}:${preset}`));
 /** Minutes in one game that the client reports, once each. */
 export const PLAYED_MARKS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
+/** Options > Graphics level ("custom": changed by hand) and Enhanced Graphics, sent with the frame rate (UsageRules.GraphicsKey). */
+export const GRAPHICS = ['potato', 'low', 'medium', 'high', 'ultra', 'custom'].flatMap((level) => [`${level}:enhanced`, `${level}:legacy`]);
 
 /** Events counted once per session on the Usage page, with every value they can take, in display order. */
 export const USAGE_VALUES = {
@@ -20,8 +22,8 @@ const plain = <E extends keyof typeof USAGE_VALUES>(e: E) => z.object({ s, e: z.
 
 /** The closed list of the game's UsageStats.cs: any other name, value or number is refused, so nothing typed by a player can get in. */
 export const usageSchema = z.object({
-  // version of the question the player answered: 2 also asks for the error reports (errors.ts)
-  v: z.union([z.literal(1), z.literal(2)]),
+  // version of the question the player answered: 2 also asks for the error reports (errors.ts), 3 for the frame rate
+  v: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   session: z.string().regex(/^[0-9a-f]{32}$/),
   game_version: z.string().regex(/^[\w.-]{1,32}$/),
   first: z.boolean(),
@@ -33,6 +35,8 @@ export const usageSchema = z.object({
     z.object({ s, e: z.literal('connect'), v: z.literal('server') }).strict(),
     z.object({ s, e: z.literal('join'), v: z.enum(GAMES), n: z.union([z.literal(0), z.literal(1)]) }).strict(),
     z.object({ s, e: z.literal('played'), v: z.enum(GAMES), n: z.literal(PLAYED_MARKS) }).strict(),
+    // average frames per second since the previous played mark (from 3.2.1)
+    z.object({ s, e: z.literal('fps'), v: z.enum(GRAPHICS), n: z.number().int().min(1).max(1000) }).strict(),
   ])).min(1).max(50),
 }).strict();
 export type UsageBody = z.infer<typeof usageSchema>;

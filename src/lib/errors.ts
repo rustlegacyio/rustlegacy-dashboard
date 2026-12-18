@@ -19,7 +19,7 @@ export type ErrorKind = z.infer<typeof kind>;
 
 /** What a player who agreed sends to /api/usage, apart from the usage events. */
 export const errorReportSchema = z.object({
-  v: z.literal(2),
+  v: z.union([z.literal(2), z.literal(3)]),
   session: z.string().regex(/^[0-9a-f]{32}$/),
   game_version: z.string().regex(/^[\w.-]{1,32}$/),
   errors: z.array(kind).min(1).max(20),

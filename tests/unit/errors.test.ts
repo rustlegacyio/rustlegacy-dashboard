@@ -31,6 +31,7 @@ describe('a player’s error report', () => {
     ['a count of 0', { ...npe, n: 0 }],
   ])('refuses %s', (_, e) => expect(ok(e)).toBe(false));
   it('refuses the first version of the question, which did not ask for it', () => expect(errorReportSchema.safeParse(report([npe], { v: 1 })).success).toBe(false));
+  it('takes the third version, which also asks for the frame rate', () => expect(errorReportSchema.safeParse(report([npe], { v: 3 })).success).toBe(true));
   it('stops at the session cap', () => {
     const db = openDb(':memory:');
     const some = (from: number) => Array.from({ length: 20 }, (_, i) => ({ ...npe, p: `A.M${from + i}` }));

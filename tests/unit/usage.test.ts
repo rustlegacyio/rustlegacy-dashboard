@@ -28,6 +28,9 @@ describe('the closed list of events', () => {
     for (const [e, values] of Object.entries(USAGE_VALUES)) for (const v of values) expect(ok({ s: 0, e, v }), `${e} ${v}`).toBe(true);
     for (const v of ['auto:vanilla', 'auto:enhanced', 'badge:vanilla', 'badge:enhanced', 'auto:modded']) expect(ok({ s: 1, e: 'card_open', v }), v).toBe(true);
     expect(ok({ s: 1, e: 'connect', v: 'server' })).toBe(true);
+    for (const level of ['potato', 'low', 'medium', 'high', 'ultra', 'custom']) for (const look of ['enhanced', 'legacy']) for (const n of [1, 72, 1000]) expect(ok({ s: 90, e: 'fps', v: `${level}:${look}`, n })).toBe(true);
+    // the event as UsageTests serialises it
+    expect(ok(JSON.parse('{"s":90,"e":"fps","v":"high:enhanced","n":72}'))).toBe(true);
     for (const v of ['join', 'closed']) for (const n of [0, 13, 3600]) expect(ok({ s: 1, e: 'card_close', v, n }), v).toBe(true);
     for (const kind of ['official', 'community', 'lobby']) for (const preset of ['vanilla', 'enhanced', 'modded', 'unknown']) {
       for (const n of [0, 1]) expect(ok({ s: 1, e: 'join', v: `${kind}:${preset}`, n })).toBe(true);
@@ -53,11 +56,15 @@ describe('the closed list of events', () => {
     ['a time over 7 days', { s: 604_801, e: 'panel', v: 'browser' }],
     ['a fraction of second', { s: 1.5, e: 'panel', v: 'browser' }],
     ['an extra field', { s: 1, e: 'panel', v: 'browser', name: 'Bob' }],
+    ['a frame rate of 0', { s: 1, e: 'fps', v: 'high:enhanced', n: 0 }],
+    ['a frame rate over 1000', { s: 1, e: 'fps', v: 'high:enhanced', n: 1001 }],
+    ['a frame rate without its graphics', { s: 1, e: 'fps', n: 60 }],
+    ['a graphics card', { s: 1, e: 'fps', v: 'RTX 4080', n: 60 }],
   ])('refuses %s', (_, ev) => expect(ok(ev)).toBe(false));
 
   it('refuses a wrong envelope', () => {
     const bad = (extra: Record<string, unknown>, events: unknown[] = panels(1)) => expect(usageSchema.safeParse(body(events, extra)).success).toBe(false);
-    bad({ v: 3 });
+    bad({ v: 4 });
     bad({ session: 'A'.repeat(32) });
     bad({ session: 'a'.repeat(31) });
     bad({ first: 1 });
@@ -66,6 +73,7 @@ describe('the closed list of events', () => {
     bad({}, []);
     bad({}, panels(51));
     expect(usageSchema.safeParse(body(panels(50))).success).toBe(true);
+    expect(usageSchema.safeParse(body(panels(1), { v: 3 })).success).toBe(true);
   });
 });
 
@@ -206,6 +214,17 @@ describe('getUsageView', () => {
     expect(view(db).still[0]).toEqual({ preset: 'vanilla', fresh: true, games: 2, shares: [0.5, 0, 0, 0, 0, 0, 0, null] });
   });
 
+  it('frame rate by graphics setting: median, slowest tenth, share under 30', () => {
+    const db = openDb(':memory:');
+    const fps = (n: number, v = 'high:enhanced') => ({ s: 60 + n, e: 'fps', v, n });
+    recordUsage(db, body([fps(20), fps(40), fps(60), fps(80)]), NOW - HOUR);
+    recordUsage(db, body([fps(100), fps(140, 'potato:legacy')], { session: id(2) }), NOW - HOUR);
+    expect(view(db).fps).toEqual([
+      { graphics: 'potato:legacy', games: 1, measures: 1, median: 140, p10: 140, under30: 0 },
+      { graphics: 'high:enhanced', games: 2, measures: 5, median: 60, p10: 20, under30: 0.2 },
+    ]);
+  });
+
   it('the demo data fills the page', () => {
     const db = openDb(':memory:');
     seedDemo(db, NOW);
@@ -215,6 +234,7 @@ describe('getUsageView', () => {
     expect(v.cards.length).toBeGreaterThanOrEqual(4);
     expect(v.games.length).toBeGreaterThanOrEqual(6);
     expect(v.still.length).toBeGreaterThanOrEqual(4);
+    expect(v.fps.length).toBeGreaterThanOrEqual(6);
   });
 });
 

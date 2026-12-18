@@ -122,6 +122,35 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
             ) : none}
           </Panel>
 
+          <Panel id="usage-fps" title={u.fps} icon="chart">
+            <p className="text-sm text-muted">{u.fpsNote}</p>
+            {v.fps.length ? (
+              <DataTable
+                label={u.fps}
+                caption={`${u.fps}. ${u.fpsNote}`}
+                min="min-w-[640px]"
+                head={<>
+                  <th scope="col" className={th}>{u.fpsGraphics}</th>
+                  {[u.fpsGames, u.fpsMeasures, u.fpsMedian, u.fpsP10, u.fpsUnder30].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
+                </>}
+              >
+                {v.fps.map((r) => {
+                  const [level, look] = r.graphics.split(':') as [keyof typeof u.fpsLevels, string];
+                  return (
+                    <tr key={r.graphics} className="border-t border-line">
+                      <th scope="row" className={groupHead}>{u.fpsLevels[level]} <span className="text-sm text-muted">{`· ${look === 'enhanced' ? u.fpsEnhanced : u.fpsLegacy}`}</span></th>
+                      <td className={`${right} text-muted`}>{t.num(r.games)}</td>
+                      <td className={`${right} text-muted`}>{t.num(r.measures)}</td>
+                      <td className={right}>{t.num(r.median)}</td>
+                      <td className={right}>{t.num(r.p10)}</td>
+                      <td className={right}>{t.percent(r.under30)}</td>
+                    </tr>
+                  );
+                })}
+              </DataTable>
+            ) : none}
+          </Panel>
+
           <div className="grid items-start gap-5 xl:grid-cols-2">
             <Panel id="usage-card" title={u.card} icon="system">
               <p className="text-sm text-muted">{u.cardNote}</p>

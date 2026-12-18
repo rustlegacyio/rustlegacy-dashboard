@@ -1,5 +1,5 @@
 import type { Db } from '../db/client';
-import { PLAYED_MARKS, USAGE_HOUR, USAGE_VALUES } from '../usage';
+import { GRAPHICS, PLAYED_MARKS, USAGE_HOUR, USAGE_VALUES } from '../usage';
 
 /** « all » is everything kept (USAGE_DAYS). */
 export const USAGE_PERIODS = [
@@ -29,6 +29,8 @@ export type UsageView = {
   still: { preset: Preset; fresh: boolean; games: number; shares: (number | null)[] }[];
   /** What was done at least once: `use` by the sessions in a game, the others by the launches. */
   shares: Record<UsageShare, ({ value: string } & Split)[]>;
+  /** Frame rate by graphics setting, over the measures of the games started in the period (one every played mark). */
+  fps: { graphics: string; games: number; measures: number; median: number; p10: number; under30: number }[];
 };
 
 /** In a game sooner than this (seconds) with no menu panel opened: the game was reloaded by a join, or launched straight into one. On the
@@ -89,7 +91,19 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
     return { value, fresh: n(1), others: n(0) };
   });
 
+  const measures = db.prepare(`${PICKED} SELECT u.session, u.v, u.n FROM usage_events u JOIN picked p ON p.session = u.session WHERE u.e = 'fps'`)
+    .all({ since }) as { session: string; v: string; n: number }[];
+  const fps = GRAPHICS.flatMap((graphics) => {
+    const n = measures.filter((r) => r.v === graphics).map((r) => r.n).sort((a, b) => a - b);
+    if (!n.length) return [];
+    return [{
+      graphics, games: new Set(measures.filter((r) => r.v === graphics).map((r) => r.session)).size, measures: n.length,
+      median: Math.round(median(n)!), p10: n[Math.floor((n.length - 1) * 0.1)], under30: n.filter((x) => x < 30).length / n.length,
+    }];
+  });
+
   return {
+    fps,
     sessions: split(sessions.filter((r) => r.menu)),
     joined: split(sessions.filter((r) => r.menu && r.entered)),
     inGame: split(sessions.filter((r) => r.game)),

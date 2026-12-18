@@ -302,6 +302,8 @@ function seedUsage(db: Db, nowMs: number): void {
   const rand = rng(20261211);
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(rand() * a.length)];
   const some = <T,>(a: readonly T[], chance: number): T[] => a.filter(() => rand() < chance);
+  // its own draws: the frame rate came later, the rest of the demo stays as it was
+  const frand = rng(20261218);
   db.transaction(() => {
     for (let i = 0; i < 900; i++) {
       const first = rand() < 0.35;
@@ -323,10 +325,14 @@ function seedUsage(db: Db, nowMs: number): void {
         const game = `${pick(['official', 'official', 'community', 'lobby'])}:${rand() < 0.03 ? 'unknown' : preset}`;
         events.push({ s: after(30), e: 'join', v: game, n: rand() < 0.2 ? 1 : 0 });
         const start = s;
+        const level = (['potato', 'low', 'medium', 'medium', 'high', 'high', 'ultra', 'custom'] as const)[Math.floor(frand() * 8)];
+        const graphics = `${level}:${frand() < 0.5 ? 'enhanced' : 'legacy'}`;
+        const base = { potato: 140, low: 110, medium: 80, high: 60, ultra: 45, custom: 70 }[level];
         for (const v of some(['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team'] as const, first ? 0.45 : 0.6)) events.push({ s: after(8), e: 'use', v });
         for (const n of PLAYED_MARKS) {
           if (rand() > (first ? 0.78 : 0.88)) break;
           events.push({ s: start + n * 60, e: 'played', v: game, n });
+          events.push({ s: start + n * 60, e: 'fps', v: graphics, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
         }
       }
       if (events.length) recordUsage(db, { v: 1, session: i.toString(16).padStart(32, '0'), game_version: '2.16.0', first, events }, nowMs - Math.floor(rand() * 40 * DAY));
