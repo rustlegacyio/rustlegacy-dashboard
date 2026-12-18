@@ -30,7 +30,9 @@ export type UsageView = {
   /** What was done at least once: `use` by the sessions in a game, the others by the launches. */
   shares: Record<UsageShare, ({ value: string } & Split)[]>;
   /** Frame rate by graphics setting, over the measures of the games started in the period (one every played mark). */
-  fps: { graphics: string; games: number; measures: number; median: number; p10: number; under30: number; gpuMs: number | null; stutter: number | null }[];
+  fps: { graphics: string; games: number; measures: number; median: number; p10: number; under30: number; gpuMs: number | null; stutter: number | null;
+    /** Medians of the 1 % low and of the GPU-bound share (%); means of the time under 30 FPS (%) and of the freezes per hour, mostly 0. */
+    low: number | null; timeUnder30: number | null; freezes: number | null; gpuBound: number | null }[];
   /** The PCs of the sessions in the period. Each session sends its PC once, and joining a server reloads the game into a new session:
    * a player who joins counts about twice. See `Tally` for the groups. */
   hardware: {
@@ -46,6 +48,8 @@ export type UsageView = {
     load: Spread[];
     /** Average ping to the host at each mark (ms), by kind of game. */
     ping: Spread[];
+    /** Medians by kind of game, from the clients whose transport measures them: ping deviation (ms), connection quality (%), KB/s in and out. */
+    net: { kind: GameKind; jitter: number | null; quality: number | null; netIn: number | null; netOut: number | null }[];
     /** Launches that never closed, told by the next one: where they were (`menu` or a game key) and how long that game had lasted. */
     crashes: { launches: number; crashed: number; where: Tally; medianMinutes: number | null };
     /** Each graphics option, each of its values: measures taken with it and their median frame rate. */
@@ -139,13 +143,15 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
 
   const machine = db.prepare(
     `SELECT u.session, u.e, u.v, u.n FROM usage_events u JOIN picked p ON p.session = u.session
-     WHERE u.e IN ('fps', 'gpu_ms', 'stutter', 'memory', 'gpu', 'cpu', 'ram', 'os', 'screen', 'lang', 'load', 'ping', 'crash', 'settings') ORDER BY u.s, u.rowid`,
+     WHERE u.e IN ('fps', 'gpu_ms', 'stutter', 'fps_low', 'under30', 'freeze', 'gpu_bound', 'memory', 'gpu', 'cpu', 'ram', 'os', 'screen', 'lang', 'load', 'ping', 'jitter', 'net_quality', 'net_in', 'net_out', 'crash', 'settings') ORDER BY u.s, u.rowid`,
   ).all() as { session: string; e: string; v: string; n: number }[];
   const byEvent = new Map<string, typeof machine>();
   for (const r of machine) (byEvent.get(r.e) ?? byEvent.set(r.e, []).get(r.e)!).push(r);
   const sent = (e: string) => byEvent.get(e) ?? [];
   const sorted = (rows: { n: number }[]) => rows.map((r) => r.n).sort((a, b) => a - b);
   const mid = (rows: { n: number }[]) => (rows.length ? Math.round(median(sorted(rows))!) : null);
+  const round1 = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
+  const mean = (rows: { n: number }[]) => (rows.length ? rows.reduce((sum, r) => sum + r.n, 0) / rows.length : null);
   const fps = GRAPHICS.flatMap((graphics) => {
     const rows = sent('fps').filter((r) => r.v === graphics);
     if (!rows.length) return [];
@@ -154,6 +160,8 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
       graphics, games: new Set(rows.map((r) => r.session)).size, measures: n.length,
       median: mid(rows)!, p10: at(n, 0.1), under30: n.filter((x) => x < 30).length / n.length,
       gpuMs: mid(sent('gpu_ms').filter((r) => r.v === graphics)), stutter: mid(sent('stutter').filter((r) => r.v === graphics)),
+      low: mid(sent('fps_low').filter((r) => r.v === graphics)), timeUnder30: mean(sent('under30').filter((r) => r.v === graphics)),
+      freezes: round1(mean(sent('freeze').filter((r) => r.v === graphics))), gpuBound: mid(sent('gpu_bound').filter((r) => r.v === graphics)),
     }];
   });
   // one per launch: the first a session sent
@@ -176,6 +184,11 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
     perf: {
       load: spread('load'),
       ping: spread('ping'),
+      net: (['official', 'community', 'lobby'] as const).flatMap((kind) => {
+        const of = (e: string) => mid(sent(e).filter((r) => r.v.startsWith(`${kind}:`)));
+        const r = { kind, jitter: of('jitter'), quality: of('net_quality'), netIn: of('net_in'), netOut: of('net_out') };
+        return [r.jitter, r.quality, r.netIn, r.netOut].some((x) => x !== null) ? [r] : [];
+      }),
       crashes: {
         launches, crashed: sent('crash').length,
         where: tally(sent('crash').map((r) => (r.v === 'menu' ? 'menu' : r.v.split(':')[0]))),

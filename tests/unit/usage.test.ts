@@ -36,6 +36,10 @@ describe('the closed list of events', () => {
       { s: 0, e: 'crash', v: 'lobby:modded', n: 20 }, { s: 90, e: 'settings', v: 'r40g100d1s4a1b1o1h1e0l1', n: 72 },
       { s: 90, e: 'gpu_ms', v: 'low:legacy', n: 7 }, { s: 90, e: 'stutter', v: 'low:legacy', n: 0 }, { s: 90, e: 'memory', v: 'game', n: 5871 },
     ]) expect(ok(ev), ev.e).toBe(true);
+    for (const [e, v, lo, hi] of [
+      ['fps_low', 'ultra:enhanced', 1, 1000], ['under30', 'custom:legacy', 0, 100], ['freeze', 'potato:enhanced', 0, 100_000], ['gpu_bound', 'high:legacy', 0, 100],
+      ['jitter', 'official:vanilla', 0, 5000], ['net_quality', 'community:modded', 0, 100], ['net_in', 'lobby:enhanced', 0, 100_000], ['net_out', 'official:unknown', 0, 100_000],
+    ] as const) for (const n of [lo, hi]) expect(ok({ s: 90, e, v, n }), `${e} ${n}`).toBe(true);
     // the event as UsageTests serialises it
     expect(ok(JSON.parse('{"s":90,"e":"fps","v":"high:enhanced","n":72}'))).toBe(true);
     for (const v of ['join', 'closed']) for (const n of [0, 13, 3600]) expect(ok({ s: 1, e: 'card_close', v, n }), v).toBe(true);
@@ -67,6 +71,16 @@ describe('the closed list of events', () => {
     ['a frame rate over 1000', { s: 1, e: 'fps', v: 'high:enhanced', n: 1001 }],
     ['a frame rate without its graphics', { s: 1, e: 'fps', n: 60 }],
     ['a graphics card', { s: 1, e: 'fps', v: 'RTX 4080', n: 60 }],
+    ['a 1 % low of 0', { s: 90, e: 'fps_low', v: 'high:enhanced', n: 0 }],
+    ['time under 30 FPS over 100 %', { s: 90, e: 'under30', v: 'high:enhanced', n: 101 }],
+    ['a GPU-bound share over 100 %', { s: 90, e: 'gpu_bound', v: 'high:enhanced', n: 101 }],
+    ['freezes over 100 000 an hour', { s: 90, e: 'freeze', v: 'high:enhanced', n: 100_001 }],
+    ['a jitter over 5 s', { s: 90, e: 'jitter', v: 'official:vanilla', n: 5001 }],
+    ['a connection quality over 100 %', { s: 90, e: 'net_quality', v: 'official:vanilla', n: 101 }],
+    ['a negative download', { s: 90, e: 'net_in', v: 'official:vanilla', n: -1 }],
+    ['an upload in fractions', { s: 90, e: 'net_out', v: 'official:vanilla', n: 1.5 }],
+    ['a jitter under a graphics key', { s: 90, e: 'jitter', v: 'high:enhanced', n: 10 }],
+    ['a 1 % low under a game key', { s: 90, e: 'fps_low', v: 'official:vanilla', n: 30 }],
     ['a model with an @', { s: 0, e: 'cpu', v: 'Intel Core i5 @ 2.90GHz', n: 6 }],
     ['a model shaped like a SteamID', { s: 0, e: 'gpu', v: 'GPU 76561198000000001', n: 8 }],
     ['a model over 64 characters', { s: 0, e: 'gpu', v: 'x'.repeat(65), n: 8 }],
@@ -238,9 +252,25 @@ describe('getUsageView', () => {
     recordUsage(db, body([fps(20), fps(40), fps(60), fps(80)]), NOW - HOUR);
     recordUsage(db, body([fps(100), fps(140, 'potato:legacy')], { session: id(2) }), NOW - HOUR);
     expect(view(db).fps).toEqual([
-      { graphics: 'potato:legacy', games: 1, measures: 1, median: 140, p10: 140, under30: 0, gpuMs: null, stutter: null },
-      { graphics: 'high:enhanced', games: 2, measures: 5, median: 60, p10: 20, under30: 0.2, gpuMs: null, stutter: null },
+      { graphics: 'potato:legacy', games: 1, measures: 1, median: 140, p10: 140, under30: 0, gpuMs: null, stutter: null, low: null, timeUnder30: null, freezes: null, gpuBound: null },
+      { graphics: 'high:enhanced', games: 2, measures: 5, median: 60, p10: 20, under30: 0.2, gpuMs: null, stutter: null, low: null, timeUnder30: null, freezes: null, gpuBound: null },
     ]);
+  });
+
+  it('frame details: median 1 % low and GPU-bound share, mean time under 30 FPS and freezes; network medians by kind of game', () => {
+    const db = openDb(':memory:');
+    const at = (s: number, e: string, v: string, n: number) => ({ s, e, v, n });
+    const g = 'high:enhanced';
+    recordUsage(db, body([
+      at(60, 'fps', g, 60), at(60, 'fps_low', g, 20), at(60, 'under30', g, 0), at(60, 'freeze', g, 0), at(60, 'gpu_bound', g, 40),
+      at(120, 'fps', g, 50), at(120, 'fps_low', g, 30), at(120, 'under30', g, 3), at(120, 'freeze', g, 0), at(120, 'gpu_bound', g, 50),
+      at(300, 'fps', g, 40), at(300, 'fps_low', g, 10), at(300, 'under30', g, 0), at(300, 'freeze', g, 1), at(300, 'gpu_bound', g, 90),
+      at(60, 'ping', 'official:vanilla', 40), at(60, 'jitter', 'official:vanilla', 4), at(60, 'net_quality', 'official:vanilla', 98),
+      at(60, 'net_in', 'official:vanilla', 50), at(60, 'net_out', 'official:vanilla', 6),
+    ]), NOW - HOUR);
+    const v = view(db);
+    expect(v.fps[0]).toMatchObject({ graphics: g, low: 20, timeUnder30: 1, freezes: 0.3, gpuBound: 50 });
+    expect(v.perf.net).toEqual([{ kind: 'official', jitter: 4, quality: 98, netIn: 50, netOut: 6 }]);
   });
 
   it('the PCs: each launch once, the frame rate of each card, groups of RAM and threads', () => {

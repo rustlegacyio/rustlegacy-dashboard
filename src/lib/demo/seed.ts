@@ -304,6 +304,8 @@ function seedUsage(db: Db, nowMs: number): void {
   const some = <T,>(a: readonly T[], chance: number): T[] => a.filter(() => rand() < chance);
   // its own draws: the frame rate came later, the rest of the demo stays as it was
   const frand = rng(20261218);
+  // and the frame details and network that came after it
+  const drand = rng(20261219);
   db.transaction(() => {
     for (let i = 0; i < 900; i++) {
       const first = rand() < 0.35;
@@ -343,12 +345,25 @@ function seedUsage(db: Db, nowMs: number): void {
         for (const n of PLAYED_MARKS) {
           if (rand() > (first ? 0.78 : 0.88)) break;
           events.push({ s: start + n * 60, e: 'played', v: game, n });
-          events.push({ s: start + n * 60, e: 'fps', v: graphics, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
+          const fps = Math.max(5, Math.round(base * (0.5 + frand())));
+          events.push({ s: start + n * 60, e: 'fps', v: graphics, n: fps });
           if (details) events.push({ s: start + n * 60, e: 'gpu_ms', v: graphics, n: Math.round(700 / base * (0.6 + frand())) });
           if (details) events.push({ s: start + n * 60, e: 'stutter', v: graphics, n: Math.floor(frand() * 12) });
           if (details) events.push({ s: start + n * 60, e: 'memory', v: 'game', n: 3000 + Math.floor(frand() * 3000) });
           if (details) events.push({ s: start + n * 60, e: 'settings', v: `r${[20, 40, 100][Math.floor(frand() * 3)]}g100d1s${1 + Math.floor(frand() * 5)}a1b${frand() < 0.5 ? 1 : 0}o1h1e${level === 'potato' || level === 'low' ? 0 : 1}l1`, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
           if (details && !game.startsWith('lobby')) events.push({ s: start + n * 60, e: 'ping', v: game, n: 20 + Math.floor(frand() * 120) });
+          if (details) {
+            events.push({ s: start + n * 60, e: 'fps_low', v: graphics, n: Math.max(1, Math.round(fps * (0.35 + 0.3 * drand()))) });
+            events.push({ s: start + n * 60, e: 'under30', v: graphics, n: fps < 40 ? Math.round(10 + drand() * 40) : Math.floor(drand() * 5) });
+            events.push({ s: start + n * 60, e: 'freeze', v: graphics, n: drand() < 0.7 ? 0 : Math.floor(drand() * 30) });
+            events.push({ s: start + n * 60, e: 'gpu_bound', v: graphics, n: Math.round({ potato: 15, low: 25, medium: 45, high: 65, ultra: 80, custom: 50 }[level] + (drand() - 0.5) * 30) });
+          }
+          if (details && !game.startsWith('lobby')) {
+            events.push({ s: start + n * 60, e: 'jitter', v: game, n: 2 + Math.floor(drand() * 25) });
+            events.push({ s: start + n * 60, e: 'net_quality', v: game, n: 92 + Math.floor(drand() * 9) });
+            events.push({ s: start + n * 60, e: 'net_in', v: game, n: 20 + Math.floor(drand() * 80) });
+            events.push({ s: start + n * 60, e: 'net_out', v: game, n: 3 + Math.floor(drand() * 10) });
+          }
         }
       }
       if (events.length) recordUsage(db, { v: 1, session: i.toString(16).padStart(32, '0'), game_version: '2.16.0', first, events }, nowMs - Math.floor(rand() * 40 * DAY));

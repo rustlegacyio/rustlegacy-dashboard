@@ -49,6 +49,12 @@ export const usageSchema = z.object({
     z.object({ s, e: z.literal('gpu_ms'), v: z.enum(GRAPHICS), n: int(0, 1000) }).strict(),
     z.object({ s, e: z.literal('stutter'), v: z.enum(GRAPHICS), n: int(0, 100_000) }).strict(),
     z.object({ s, e: z.literal('memory'), v: z.literal('game'), n: int(0, 1_048_576) }).strict(),
+    // with each fps (from 3.3): FPS over the slowest 1 % of frames, % of the time in frames over 33.3 ms, frames over 250 ms per hour,
+    // % of frames whose GPU time is at least 90 % of the frame
+    z.object({ s, e: z.literal('fps_low'), v: z.enum(GRAPHICS), n: int(1, 1000) }).strict(),
+    z.object({ s, e: z.literal('under30'), v: z.enum(GRAPHICS), n: int(0, 100) }).strict(),
+    z.object({ s, e: z.literal('freeze'), v: z.enum(GRAPHICS), n: int(0, 100_000) }).strict(),
+    z.object({ s, e: z.literal('gpu_bound'), v: z.enum(GRAPHICS), n: int(0, 100) }).strict(),
     // once a launch: the PC's models as their driver names them (UsageRules.HardwareName), never a serial or a device id
     z.object({ s, e: z.literal('gpu'), v: model, n: int(0, 1024) }).strict(),
     z.object({ s, e: z.literal('cpu'), v: model, n: int(1, 1024) }).strict(),
@@ -59,6 +65,11 @@ export const usageSchema = z.object({
     // seconds from the click on a server to being in it; the average ping to the host at each mark (ms)
     z.object({ s, e: z.literal('load'), v: z.enum(GAMES), n: int(1, 900) }).strict(),
     z.object({ s, e: z.literal('ping'), v: z.enum(GAMES), n: int(1, 5000) }).strict(),
+    // with ping, from a client whose transport measures them: ping deviation (ms), Steam connection quality (%), KB/s in and out
+    z.object({ s, e: z.literal('jitter'), v: z.enum(GAMES), n: int(0, 5000) }).strict(),
+    z.object({ s, e: z.literal('net_quality'), v: z.enum(GAMES), n: int(0, 100) }).strict(),
+    z.object({ s, e: z.literal('net_in'), v: z.enum(GAMES), n: int(0, 100_000) }).strict(),
+    z.object({ s, e: z.literal('net_out'), v: z.enum(GAMES), n: int(0, 100_000) }).strict(),
     // the previous launch never closed: where it was, and the last played mark it reached (0 in the menu)
     z.object({ s, e: z.literal('crash'), v: z.enum(['menu', ...GAMES]), n: z.union([z.literal(0), z.literal(PLAYED_MARKS)]) }).strict(),
     // the graphics options (UsageRules.SettingsKey) with the frame rate they gave
@@ -67,10 +78,11 @@ export const usageSchema = z.object({
 }).strict();
 export type UsageBody = z.infer<typeof usageSchema>;
 
-export const MAX_SESSION_EVENTS = 400;
-/** The endpoint has no token: past this many events in 24 h, everything is refused. About 90 events for a player's visit (menu, then two
- * hours on a server) since the frame rate and the PC came in: some 4 500 visits a day, 40 MB at most. */
-export const MAX_DAY_EVENTS = 400_000;
+/** A two-hour game sends about 160 events (14 at each of the 8 marks, the PC, the menus): room for several games in one session. */
+export const MAX_SESSION_EVENTS = 800;
+/** The endpoint has no token: past this many events in 24 h, everything is refused. About 170 events for a player's visit (menu, then two
+ * hours on a server) since the frame details and the network came in: some 4 700 visits a day, 80 MB at most. */
+export const MAX_DAY_EVENTS = 800_000;
 const DAY = 86_400_000;
 /** Events are dated to the hour only: an exact time could be matched with the JOIN lines of the official servers, which hold a SteamID. */
 export const USAGE_HOUR = 3_600_000;

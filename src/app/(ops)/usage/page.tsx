@@ -140,10 +140,10 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
               <DataTable
                 label={u.fps}
                 caption={`${u.fps}. ${u.fpsNote}`}
-                min="min-w-[640px]"
+                min="min-w-[960px]"
                 head={<>
                   <th scope="col" className={th}>{u.fpsGraphics}</th>
-                  {[u.fpsGames, u.fpsMeasures, u.fpsMedian, u.fpsP10, u.fpsUnder30, u.fpsGpu, u.fpsStutter].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
+                  {[u.fpsGames, u.fpsMeasures, u.fpsMedian, u.fpsP10, u.fpsUnder30, u.fpsLow, u.fpsTimeUnder30, u.fpsGpu, u.fpsGpuBound, u.fpsStutter, u.fpsFreezes].map((h, i) => <th key={i} scope="col" className={rightHead}>{h}</th>)}
                 </>}
               >
                 {v.fps.map((r) => {
@@ -156,8 +156,12 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                       <td className={right}>{t.num(r.median)}</td>
                       <td className={right}>{t.num(r.p10)}</td>
                       <td className={right}>{t.percent(r.under30)}</td>
+                      <td className={right}>{r.low === null ? '—' : t.num(r.low)}</td>
+                      <td className={right}>{r.timeUnder30 === null ? '—' : t.percent(r.timeUnder30 / 100)}</td>
                       <td className={right}>{r.gpuMs === null ? '—' : t.num(r.gpuMs)}</td>
+                      <td className={right}>{r.gpuBound === null ? '—' : t.percent(r.gpuBound / 100)}</td>
                       <td className={right}>{r.stutter === null ? '—' : t.num(r.stutter)}</td>
+                      <td className={right}>{r.freezes === null ? '—' : t.num(r.freezes)}</td>
                     </tr>
                   );
                 })}
@@ -168,20 +172,21 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           <div className="grid items-start gap-5 xl:grid-cols-2">
             <Panel id="usage-connection" title={u.loadTitle} icon="join">
               <p className="text-sm text-muted">{u.loadNote}</p>
-              {v.perf.load.length + v.perf.ping.length ? (
+              {v.perf.load.length + v.perf.ping.length + v.perf.net.length ? (
                 <DataTable
                   label={u.loadTitle}
                   caption={`${u.loadTitle}. ${u.loadNote}`}
-                  min="min-w-[480px]"
+                  min="min-w-[800px]"
                   head={<>
                     <th scope="col" className={th}>{u.kind}</th>
-                    {[u.loadCol, u.loadP90, u.pingCol, u.pingP90].map((h, i) => <th key={i} scope="col" className={rightHead}>{h}</th>)}
+                    {[u.loadCol, u.loadP90, u.pingCol, u.pingP90, u.jitterCol, u.qualityCol, u.netInCol, u.netOutCol].map((h, i) => <th key={i} scope="col" className={rightHead}>{h}</th>)}
                   </>}
                 >
                   {(['official', 'community', 'lobby'] as const).map((kind) => {
                     const load = v.perf.load.find((r) => r.kind === kind);
                     const ping = v.perf.ping.find((r) => r.kind === kind);
-                    if (!load && !ping) return null;
+                    const net = v.perf.net.find((r) => r.kind === kind);
+                    if (!load && !ping && !net) return null;
                     return (
                       <tr key={kind} className="border-t border-line">
                         <th scope="row" className={rowHead}>{u.kinds[kind]}</th>
@@ -189,6 +194,10 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                         <td className={right}>{load ? t.duration(load.p90) : '—'}</td>
                         <td className={right}>{ping ? `${t.num(ping.median)} ms` : '—'}</td>
                         <td className={right}>{ping ? `${t.num(ping.p90)} ms` : '—'}</td>
+                        <td className={right}>{net?.jitter == null ? '—' : `${t.num(net.jitter)} ms`}</td>
+                        <td className={right}>{net?.quality == null ? '—' : t.percent(net.quality / 100)}</td>
+                        <td className={right}>{net?.netIn == null ? '—' : `${t.num(net.netIn)} KB/s`}</td>
+                        <td className={right}>{net?.netOut == null ? '—' : `${t.num(net.netOut)} KB/s`}</td>
                       </tr>
                     );
                   })}
