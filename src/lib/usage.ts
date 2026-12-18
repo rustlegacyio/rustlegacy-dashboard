@@ -7,6 +7,8 @@ const GAMES = ['official', 'community', 'lobby'].flatMap((kind) => [...PRESETS, 
 export const PLAYED_MARKS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
 /** Options > Graphics level ("custom": changed by hand) and Enhanced Graphics, sent with the frame rate (UsageRules.GraphicsKey). */
 /** Windows of the PC (UsageRules.OsKey) and languages of the game (LangChoice.cs). */
+/** UsageRules.SettingsKey: render and grass distance (%), displacement, shadows (0-5), anti-aliasing, bloom, occlusion, sun shafts, Enhanced, Legacy lighting. */
+export const SETTINGS_KEY = /^r(\d{1,3})g(\d{1,3})d([01])s([0-5])a([01])b([01])o([01])h([01])e([01])l([01])$/;
 export const OS = ['windows11', 'windows10', 'other'] as const;
 export const LANGS = ['en', 'de', 'es', 'fr', 'it', 'pt', 'ru'] as const;
 export const GRAPHICS = ['potato', 'low', 'medium', 'high', 'ultra', 'custom'].flatMap((level) => [`${level}:enhanced`, `${level}:legacy`]);
@@ -54,6 +56,13 @@ export const usageSchema = z.object({
     z.object({ s, e: z.literal('os'), v: z.enum(OS) }).strict(),
     z.object({ s, e: z.literal('screen'), v: z.string().regex(/^[1-9]\d{0,4}x[1-9]\d{0,4}$/), n: int(0, 1000) }).strict(),
     z.object({ s, e: z.literal('lang'), v: z.enum(LANGS) }).strict(),
+    // seconds from the click on a server to being in it; the average ping to the host at each mark (ms)
+    z.object({ s, e: z.literal('load'), v: z.enum(GAMES), n: int(1, 900) }).strict(),
+    z.object({ s, e: z.literal('ping'), v: z.enum(GAMES), n: int(1, 5000) }).strict(),
+    // the previous launch never closed: where it was, and the last played mark it reached (0 in the menu)
+    z.object({ s, e: z.literal('crash'), v: z.enum(['menu', ...GAMES]), n: z.union([z.literal(0), z.literal(PLAYED_MARKS)]) }).strict(),
+    // the graphics options (UsageRules.SettingsKey) with the frame rate they gave
+    z.object({ s, e: z.literal('settings'), v: z.string().regex(SETTINGS_KEY), n: int(1, 1000) }).strict(),
   ])).min(1).max(50),
 }).strict();
 export type UsageBody = z.infer<typeof usageSchema>;

@@ -1,5 +1,5 @@
 import type { Db } from '../db/client';
-import { GRAPHICS, PLAYED_MARKS, USAGE_HOUR, USAGE_VALUES } from '../usage';
+import { GRAPHICS, PLAYED_MARKS, SETTINGS_KEY, USAGE_HOUR, USAGE_VALUES } from '../usage';
 
 /** « all » is everything kept (USAGE_DAYS). */
 export const USAGE_PERIODS = [
@@ -40,7 +40,22 @@ export type UsageView = {
     /** The game's memory (MB) over the measures of the period. */
     memory: { median: number; p90: number } | null;
   };
+  perf: {
+    /** Seconds from the click on a server to being in it, by kind of game. */
+    load: Spread[];
+    /** Average ping to the host at each mark (ms), by kind of game. */
+    ping: Spread[];
+    /** Launches that never closed, told by the next one: where they were (`menu` or a game key) and how long that game had lasted. */
+    crashes: { launches: number; crashed: number; where: Tally; medianMinutes: number | null };
+    /** Each graphics option, each of its values: measures taken with it and their median frame rate. */
+    settings: { option: SettingOption; value: string; measures: number; fps: number }[];
+  };
 };
+
+export type Spread = { kind: GameKind; n: number; median: number; p90: number };
+/** In the order of the groups of UsageRules.SettingsKey. */
+export const SETTING_OPTIONS = ['render', 'grass', 'displacement', 'shadows', 'antiAliasing', 'bloom', 'occlusion', 'sunShafts', 'enhanced', 'legacyLighting'] as const;
+export type SettingOption = (typeof SETTING_OPTIONS)[number];
 
 /** Launches per value, most first. */
 export type Tally = { value: string; n: number }[];
@@ -61,22 +76,27 @@ const at = (sorted: number[], share: number) => sorted[Math.floor((sorted.length
  * first 134 sessions, every join of a server came within 5 s and no game was hosted from the menu before 12 s. */
 const ARRIVED_S = 10;
 
-// A session belongs to the period it started in: its later events never come without their beginning.
-const PICKED = `WITH picked AS (
-  SELECT session, MAX(first) AS first, MAX(e = 'join') AS game, MAX(e IN ('join', 'connect')) AS entered,
-    IFNULL(MIN(CASE WHEN e = 'join' THEN s END), ${ARRIVED_S}) >= ${ARRIVED_S}
-      OR IFNULL(MIN(CASE WHEN e = 'panel' THEN s END) <= MIN(CASE WHEN e = 'join' THEN s END), 0) AS menu
-  FROM usage_events u
-  WHERE ts >= @since AND NOT EXISTS (SELECT 1 FROM usage_events b WHERE b.session = u.session AND b.ts < @since)
-  GROUP BY session
-)`;
+// A session belongs to the period it started in: its later events never come without their beginning. Worked out once per view into a
+// temporary table that every query joins (as a CTE, each query computed it again: 3 s apiece on 320 000 events).
+function pick(db: Db, since: number): void {
+  db.exec('CREATE TEMP TABLE IF NOT EXISTS picked (session TEXT PRIMARY KEY, first INTEGER, game INTEGER, entered INTEGER, menu INTEGER)');
+  db.exec('DELETE FROM temp.picked');
+  db.prepare(
+    `INSERT INTO temp.picked
+     SELECT session, MAX(first), MAX(e = 'join'), MAX(e IN ('join', 'connect')),
+       IFNULL(MIN(CASE WHEN e = 'join' THEN s END), ${ARRIVED_S}) >= ${ARRIVED_S}
+         OR IFNULL(MIN(CASE WHEN e = 'panel' THEN s END) <= MIN(CASE WHEN e = 'join' THEN s END), 0)
+     FROM usage_events WHERE session IN (SELECT session FROM usage_events WHERE ts >= @since)
+     GROUP BY session HAVING MIN(ts) >= @since`,
+  ).run({ since });
+}
 
 type Span = { session: string; first: number; v: string; startN: number | null; ts: number; endV: string | null; endN: number | null };
 
 /** Each `start` event with what the `end` events of the same session say until the next start (their highest number). */
-function spans(db: Db, since: number, start: string, end: string): Span[] {
+function spans(db: Db, start: string, end: string): Span[] {
   return db.prepare(
-    `${PICKED}, runs AS (
+    `WITH runs AS (
        SELECT u.session, p.first, u.ts, u.e, u.v, u.n,
          SUM(u.e = @start) OVER (PARTITION BY u.session ORDER BY u.s, u.rowid) AS run
        FROM usage_events u JOIN picked p ON p.session = u.session WHERE u.e IN (@start, @end)
@@ -84,7 +104,7 @@ function spans(db: Db, since: number, start: string, end: string): Span[] {
      SELECT session, first, MAX(CASE WHEN e = @start THEN v END) AS v, MAX(CASE WHEN e = @start THEN n END) AS startN,
        MIN(ts) AS ts, MAX(CASE WHEN e = @end THEN v END) AS endV, MAX(CASE WHEN e = @end THEN n END) AS endN
      FROM runs WHERE run > 0 GROUP BY session, run`,
-  ).all({ since, start, end }) as Span[];
+  ).all({ start, end }) as Span[];
 }
 
 function median(values: number[]): number | null {
@@ -99,27 +119,30 @@ const split = (rows: { first: number }[]): Split =>
 
 export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView {
   const since = Math.max(0, sinceMs);
-  const sessions = db.prepare(`${PICKED} SELECT first, game, entered, menu FROM picked`).all({ since }) as { first: number; game: number; entered: number; menu: number }[];
-  const opened = spans(db, since, 'card_open', 'card_close').map((r) => ({ ...r, how: r.v.split(':')[0], preset: r.v.split(':')[1] as Preset }));
-  const played = spans(db, since, 'join', 'played').map((r) => ({ ...r, kind: r.v.split(':')[0] as GameKind, preset: r.v.split(':')[1] as Preset }));
+  pick(db, since);
+  const sessions = db.prepare(`SELECT first, game, entered, menu FROM picked`).all() as { first: number; game: number; entered: number; menu: number }[];
+  const opened = spans(db, 'card_open', 'card_close').map((r) => ({ ...r, how: r.v.split(':')[0], preset: r.v.split(':')[1] as Preset }));
+  const played = spans(db, 'join', 'played').map((r) => ({ ...r, kind: r.v.split(':')[0] as GameKind, preset: r.v.split(':')[1] as Preset }));
   const groups = (['vanilla', 'enhanced', 'modded', 'unknown'] as const).flatMap((preset) => [true, false].map((fresh) => ({ preset, fresh })));
   const of = <R extends { first: number; preset: Preset }>(rows: R[], g: { preset: Preset; fresh: boolean }) =>
     rows.filter((r) => r.preset === g.preset && Boolean(r.first) === g.fresh);
 
   const counted = db.prepare(
-    `${PICKED} SELECT u.e, u.v, p.first, COUNT(DISTINCT u.session) AS n FROM usage_events u JOIN picked p ON p.session = u.session
+    `SELECT u.e, u.v, p.first, COUNT(DISTINCT u.session) AS n FROM usage_events u JOIN picked p ON p.session = u.session
      WHERE u.e IN (${Object.keys(USAGE_VALUES).map((e) => `'${e}'`).join(', ')}) AND CASE WHEN u.e = 'use' THEN p.game ELSE p.menu END GROUP BY u.e, u.v, p.first`,
-  ).all({ since }) as { e: string; v: string; first: number; n: number }[];
+  ).all() as { e: string; v: string; first: number; n: number }[];
   const shareOf = (e: UsageShare) => USAGE_VALUES[e].map((value) => {
     const n = (first: number) => counted.find((r) => r.e === e && r.v === value && r.first === first)?.n ?? 0;
     return { value, fresh: n(1), others: n(0) };
   });
 
   const machine = db.prepare(
-    `${PICKED} SELECT u.session, u.e, u.v, u.n FROM usage_events u JOIN picked p ON p.session = u.session
-     WHERE u.e IN ('fps', 'gpu_ms', 'stutter', 'memory', 'gpu', 'cpu', 'ram', 'os', 'screen', 'lang') ORDER BY u.s, u.rowid`,
-  ).all({ since }) as { session: string; e: string; v: string; n: number }[];
-  const sent = (e: string) => machine.filter((r) => r.e === e);
+    `SELECT u.session, u.e, u.v, u.n FROM usage_events u JOIN picked p ON p.session = u.session
+     WHERE u.e IN ('fps', 'gpu_ms', 'stutter', 'memory', 'gpu', 'cpu', 'ram', 'os', 'screen', 'lang', 'load', 'ping', 'crash', 'settings') ORDER BY u.s, u.rowid`,
+  ).all() as { session: string; e: string; v: string; n: number }[];
+  const byEvent = new Map<string, typeof machine>();
+  for (const r of machine) (byEvent.get(r.e) ?? byEvent.set(r.e, []).get(r.e)!).push(r);
+  const sent = (e: string) => byEvent.get(e) ?? [];
   const sorted = (rows: { n: number }[]) => rows.map((r) => r.n).sort((a, b) => a - b);
   const mid = (rows: { n: number }[]) => (rows.length ? Math.round(median(sorted(rows))!) : null);
   const fps = GRAPHICS.flatMap((graphics) => {
@@ -133,14 +156,40 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
     }];
   });
   // one per launch: the first a session sent
-  const once = (e: string) => [...new Map(sent(e).reverse().map((r) => [r.session, r])).values()];
+  const once = (e: string) => [...new Map([...sent(e)].reverse().map((r) => [r.session, r])).values()];
   const gpus = once('gpu');
   const memory = sorted(sent('memory'));
 
+  const spread = (e: string): Spread[] => (['official', 'community', 'lobby'] as const).flatMap((kind) => {
+    const n = sorted(sent(e).filter((r) => r.v.startsWith(`${kind}:`)));
+    return n.length ? [{ kind, n: n.length, median: Math.round(median(n)!), p90: at(n, 0.9) }] : [];
+  });
+  const settings = sent('settings').flatMap((r) => {
+    const m = SETTINGS_KEY.exec(r.v);
+    return m ? SETTING_OPTIONS.map((option, i) => ({ option, value: m[i + 1], fps: r.n })) : [];
+  });
+  const launches = new Set([...gpus, ...once('cpu')].map((r) => r.session)).size;
+
   return {
     fps,
+    perf: {
+      load: spread('load'),
+      ping: spread('ping'),
+      crashes: {
+        launches, crashed: sent('crash').length,
+        where: tally(sent('crash').map((r) => (r.v === 'menu' ? 'menu' : r.v.split(':')[0]))),
+        medianMinutes: mid(sent('crash').filter((r) => r.v !== 'menu')),
+      },
+      settings: SETTING_OPTIONS.flatMap((option) => {
+        const mine = settings.filter((r) => r.option === option);
+        return [...new Set(mine.map((r) => r.value))].sort((a, b) => Number(a) - Number(b)).map((value) => {
+          const fps = mine.filter((r) => r.value === value).map((r) => r.fps).sort((a, b) => a - b);
+          return { option, value, measures: fps.length, fps: Math.round(median(fps)!) };
+        });
+      }),
+    },
     hardware: {
-      launches: new Set([...gpus, ...once('cpu')].map((r) => r.session)).size,
+      launches,
       gpus: tally(gpus.map((r) => r.v)).slice(0, 15).map(({ value, n }) => {
         const mine = gpus.filter((r) => r.v === value);
         const sessions = new Set(mine.map((r) => r.session));

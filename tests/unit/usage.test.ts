@@ -32,6 +32,8 @@ describe('the closed list of events', () => {
     for (const ev of [
       { s: 0, e: 'gpu', v: 'NVIDIA GeForce RTX 4080 SUPER', n: 16 }, { s: 0, e: 'cpu', v: 'Intel Core i5-9400F CPU 2.90GHz', n: 6 },
       { s: 0, e: 'ram', v: 'total', n: 32 }, { s: 0, e: 'os', v: 'windows11' }, { s: 0, e: 'screen', v: '2560x1440', n: 165 }, { s: 0, e: 'lang', v: 'pt' },
+      { s: 30, e: 'load', v: 'official:enhanced', n: 57 }, { s: 90, e: 'ping', v: 'official:vanilla', n: 42 }, { s: 0, e: 'crash', v: 'menu', n: 0 },
+      { s: 0, e: 'crash', v: 'lobby:modded', n: 20 }, { s: 90, e: 'settings', v: 'r40g100d1s4a1b1o1h1e0l1', n: 72 },
       { s: 90, e: 'gpu_ms', v: 'low:legacy', n: 7 }, { s: 90, e: 'stutter', v: 'low:legacy', n: 0 }, { s: 90, e: 'memory', v: 'game', n: 5871 },
     ]) expect(ok(ev), ev.e).toBe(true);
     // the event as UsageTests serialises it
@@ -69,6 +71,10 @@ describe('the closed list of events', () => {
     ['a model shaped like a SteamID', { s: 0, e: 'gpu', v: 'GPU 76561198000000001', n: 8 }],
     ['a model over 64 characters', { s: 0, e: 'gpu', v: 'x'.repeat(65), n: 8 }],
     ['RAM without its value', { s: 0, e: 'ram', n: 32 }],
+    ['a loading over 15 min', { s: 30, e: 'load', v: 'official:enhanced', n: 901 }],
+    ['a crash at a mark that is not one', { s: 0, e: 'crash', v: 'menu', n: 3 }],
+    ['settings with a shadow level of 6', { s: 90, e: 'settings', v: 'r40g100d1s6a1b1o1h1e0l1', n: 60 }],
+    ['settings with a name in them', { s: 90, e: 'settings', v: 'Bob', n: 60 }],
     ['an unknown system', { s: 0, e: 'os', v: 'macos' }],
     ['a screen that is not a size', { s: 0, e: 'screen', v: 'DELL U2720Q', n: 60 }],
     ['an unknown language', { s: 0, e: 'lang', v: 'nl' }],
@@ -260,6 +266,23 @@ describe('getUsageView', () => {
     expect(h.memory).toEqual({ median: 4016, p90: 4016 });
   });
 
+  it('performance: loading and ping by kind, crashes per launch, each option with its frame rate', () => {
+    const db = openDb(':memory:');
+    const pc = { s: 0, e: 'gpu', v: 'NVIDIA GeForce RTX 3060', n: 8 };
+    recordUsage(db, body([pc, { s: 0, e: 'crash', v: 'official:enhanced', n: 20 }, { s: 30, e: 'load', v: 'official:enhanced', n: 40 },
+      { s: 90, e: 'ping', v: 'official:enhanced', n: 50 }, { s: 90, e: 'settings', v: 'r40g100d1s4a1b1o1h1e0l1', n: 60 }]), NOW - HOUR);
+    recordUsage(db, body([pc, { s: 30, e: 'load', v: 'official:enhanced', n: 80 }, { s: 90, e: 'ping', v: 'community:vanilla', n: 90 },
+      { s: 90, e: 'settings', v: 'r100g100d1s5a1b1o1h1e1l1', n: 40 }], { session: id(2) }), NOW - HOUR);
+    const p = view(db).perf;
+    expect(p.load).toEqual([{ kind: 'official', n: 2, median: 60, p90: 40 }]);
+    expect(p.ping.map((r) => r.kind)).toEqual(['official', 'community']);
+    expect(p.crashes).toEqual({ launches: 2, crashed: 1, where: [{ value: 'official', n: 1 }], medianMinutes: 20 });
+    expect(p.settings.filter((r) => r.option === 'render')).toEqual([
+      { option: 'render', value: '40', measures: 1, fps: 60 }, { option: 'render', value: '100', measures: 1, fps: 40 },
+    ]);
+    expect(p.settings.filter((r) => r.option === 'grass')).toEqual([{ option: 'grass', value: '100', measures: 2, fps: 50 }]);
+  });
+
   it('the demo data fills the page', () => {
     const db = openDb(':memory:');
     seedDemo(db, NOW);
@@ -271,6 +294,8 @@ describe('getUsageView', () => {
     expect(v.still.length).toBeGreaterThanOrEqual(4);
     expect(v.fps.length).toBeGreaterThanOrEqual(6);
     expect(v.hardware.gpus.length).toBe(5);
+    expect(v.perf.load.length).toBe(2);
+    expect(v.perf.settings.length).toBeGreaterThan(10);
   });
 });
 

@@ -12,7 +12,7 @@ import { getT } from '@/lib/i18n/server';
 import { USAGE_DAYS } from '@/lib/retention';
 import { parseScope, scopeHref } from '@/lib/scope';
 import type { SearchParams } from '@/lib/screens/players-params';
-import { getUsageView, type Preset, type Split, type Tally, USAGE_PERIODS, type UsageShare, type UsageView } from '@/lib/screens/usage-view';
+import { getUsageView, type Preset, type SettingOption, type Split, type Tally, USAGE_PERIODS, type UsageShare, type UsageView } from '@/lib/screens/usage-view';
 import { PLAYED_MARKS } from '@/lib/usage';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +26,13 @@ const pct = (t: T, part: number, whole: number) => (whole > 0 ? t.percent(part /
 
 function Group({ preset, fresh, t }: { preset: Preset; fresh: boolean; t: T }) {
   return <>{t.usage.presets[preset]} <span className="text-sm text-muted">{`· ${fresh ? t.usage.fresh : t.usage.others}`}</span></>;
+}
+
+/** A value of a graphics option as Options shows it: a percent, Off/On, or a shadow quality. */
+function settingValue(option: SettingOption, value: string, u: T['usage']): string {
+  if (option === 'render' || option === 'grass') return `${value} %`;
+  if (option === 'shadows') return u.setShadows[Number(value)] ?? value;
+  return value === '1' ? u.setOn : u.setOff;
 }
 
 /** One property of the PCs: each group with its share of the launches that sent it. */
@@ -78,6 +85,8 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   if (process.env.TELEMETRY_ENABLED !== '1') notFound();
   const sp = await searchParams;
   const period = USAGE_PERIODS.find((p) => p.value === sp.period) ?? USAGE_PERIODS[1];
+  const tab = sp.tab === 'perf' ? 'perf' : 'players';
+  const query = (p: string, tb: string) => `period=${p}${tb === 'perf' ? '&tab=perf' : ''}`;
   const nowMs = Date.now();
   const t = await getT();
   const u = t.usage;
@@ -86,17 +95,29 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const joined = v.joined.fresh + v.joined.others;
   const empty = sessions + v.inGame.fresh + v.inGame.others === 0;
   const none = <p className="text-sm text-muted">{u.none}</p>;
+  const official = (rows: { kind: string; median: number }[]) => rows.find((r) => r.kind === 'official')?.median ?? null;
   const share = (label: string, part: number, whole: number) =>
     ({ label, value: pct(t, part, whole), sub: u.outOf(t.num(part), t.num(whole)), empty: '' });
   return (
     <>
       <PageHead title={t.screens['/usage']} icon="clock" sub={u.help(USAGE_DAYS)}>
+        <nav aria-label={u.tab} className="flex items-center gap-2">
+          <ul className={segGroup}>
+            {(['players', 'perf'] as const).map((tb) => (
+              <li key={tb}>
+                <Link href={scopeHref('/usage', query(period.value, tb), parseScope(sp))} aria-current={tb === tab ? 'page' : undefined} className={segClass(tb === tab)} scroll={false}>
+                  {tb === 'perf' ? u.tabPerf : u.tabPlayers}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
         <nav aria-label={t.common.period} className="flex items-center gap-2">
           <span className="text-sm font-bold text-muted">{t.common.period}</span>
           <ul className={segGroup}>
             {USAGE_PERIODS.map((p) => (
               <li key={p.value}>
-                <Link href={scopeHref('/usage', `period=${p.value}`, parseScope(sp))} aria-current={p === period ? 'true' : undefined} className={segClass(p === period)} scroll={false}>
+                <Link href={scopeHref('/usage', query(p.value, tab), parseScope(sp))} aria-current={p === period ? 'true' : undefined} className={segClass(p === period)} scroll={false}>
                   {t.periods[p.value]}
                 </Link>
               </li>
@@ -104,38 +125,14 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           </ul>
         </nav>
       </PageHead>
-      {empty ? <EmptyState title={u.emptyTitle} reason={u.emptyReason} /> : (
+      {empty ? <EmptyState title={u.emptyTitle} reason={u.emptyReason} /> : tab === 'perf' ? (
         <>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiTile kpi={{ label: u.sessions, value: t.num(sessions), sub: u.sessionsSub, empty: '' }} icon="start" />
-            <KpiTile kpi={share(u.firstLaunches, v.sessions.fresh, sessions)} icon="players" />
-            <KpiTile kpi={share(u.joined, joined, sessions)} icon="join" />
-            <KpiTile kpi={share(u.joinedFresh, v.joined.fresh, v.sessions.fresh)} icon="join" />
+            <KpiTile kpi={{ label: u.hwMeasured, value: t.num(v.perf.crashes.launches), sub: u.hwMeasuredSub, empty: '' }} icon="system" />
+            <KpiTile kpi={share(u.crashKpi, v.perf.crashes.crashed, v.perf.crashes.launches)} icon="warn" />
+            <KpiTile kpi={{ label: u.loadKpi, value: official(v.perf.load) === null ? '—' : t.duration(official(v.perf.load)!), sub: u.officialSub, empty: '' }} icon="join" />
+            <KpiTile kpi={{ label: u.pingKpi, value: official(v.perf.ping) === null ? '—' : `${t.num(official(v.perf.ping)!)} ms`, sub: u.officialSub, empty: '' }} icon="join" />
           </dl>
-
-          <Panel id="usage-still" title={u.still} icon="clock">
-            <p className="text-sm text-muted">{u.stillNote}</p>
-            {v.still.length ? (
-              <DataTable
-                label={u.still}
-                caption={`${u.still}. ${u.stillNote}`}
-                min="min-w-[900px]"
-                head={<>
-                  <th scope="col" className={th}>{u.preset}</th>
-                  <th scope="col" className={rightHead}>{u.gamesCount}</th>
-                  {PLAYED_MARKS.map((m) => <th key={m} scope="col" className={rightHead}>{t.duration(m * 60)}</th>)}
-                </>}
-              >
-                {v.still.map((r) => (
-                  <tr key={`${r.preset}${r.fresh}`} className="border-t border-line">
-                    <th scope="row" className={groupHead}><Group preset={r.preset} fresh={r.fresh} t={t} /></th>
-                    <td className={`${right} text-muted`}>{t.num(r.games)}</td>
-                    {r.shares.map((x, i) => <td key={PLAYED_MARKS[i]} className={right}>{x === null ? '—' : t.percent(x)}</td>)}
-                  </tr>
-                ))}
-              </DataTable>
-            ) : none}
-          </Panel>
 
           <Panel id="usage-fps" title={u.fps} icon="chart">
             <p className="text-sm text-muted">{u.fpsNote}</p>
@@ -167,6 +164,66 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
               </DataTable>
             ) : none}
           </Panel>
+
+          <div className="grid items-start gap-5 xl:grid-cols-2">
+            <Panel id="usage-connection" title={u.loadTitle} icon="join">
+              <p className="text-sm text-muted">{u.loadNote}</p>
+              {v.perf.load.length + v.perf.ping.length ? (
+                <DataTable
+                  label={u.loadTitle}
+                  caption={`${u.loadTitle}. ${u.loadNote}`}
+                  min="min-w-[480px]"
+                  head={<>
+                    <th scope="col" className={th}>{u.kind}</th>
+                    {[u.loadCol, u.loadP90, u.pingCol, u.pingP90].map((h, i) => <th key={i} scope="col" className={rightHead}>{h}</th>)}
+                  </>}
+                >
+                  {(['official', 'community', 'lobby'] as const).map((kind) => {
+                    const load = v.perf.load.find((r) => r.kind === kind);
+                    const ping = v.perf.ping.find((r) => r.kind === kind);
+                    if (!load && !ping) return null;
+                    return (
+                      <tr key={kind} className="border-t border-line">
+                        <th scope="row" className={rowHead}>{u.kinds[kind]}</th>
+                        <td className={right}>{load ? t.duration(load.median) : '—'}</td>
+                        <td className={right}>{load ? t.duration(load.p90) : '—'}</td>
+                        <td className={right}>{ping ? `${t.num(ping.median)} ms` : '—'}</td>
+                        <td className={right}>{ping ? `${t.num(ping.p90)} ms` : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </DataTable>
+              ) : none}
+              {v.perf.crashes.crashed ? (
+                <p className="text-sm text-muted">{u.crashWhere(v.perf.crashes.where.map((r) => `${r.value === 'menu' ? u.crashMenu : u.kinds[r.value as keyof typeof u.kinds]} ${t.num(r.n)}`).join(' · '), v.perf.crashes.medianMinutes === null ? '—' : t.duration(v.perf.crashes.medianMinutes * 60))}</p>
+              ) : null}
+            </Panel>
+            <Panel id="usage-settings" title={u.setTitle} icon="system">
+              <p className="text-sm text-muted">{u.setNote}</p>
+              {v.perf.settings.length ? (
+                <DataTable
+                  label={u.setTitle}
+                  caption={`${u.setTitle}. ${u.setNote}`}
+                  min="min-w-[420px]"
+                  head={<>
+                    <th scope="col" className={th}>{u.setOption}</th>
+                    <th scope="col" className={th}>{u.setValue}</th>
+                    {[u.fpsMeasures, u.fpsMedian].map((h) => <th key={h} scope="col" className={rightHead}>{h}</th>)}
+                  </>}
+                >
+                  {v.perf.settings.map((r, i) => (
+                    <tr key={`${r.option}${r.value}`} className={i === 0 || v.perf.settings[i - 1].option !== r.option ? 'border-t border-line' : ''}>
+                      <th scope="row" className={rowHead}>{i === 0 || v.perf.settings[i - 1].option !== r.option ? u.setOptions[r.option] : ''}</th>
+                      <td className="py-2 pr-3">{settingValue(r.option, r.value, u)}</td>
+                      <td className={`${right} text-muted`}>{t.num(r.measures)}</td>
+                      <td className={right}>{t.num(r.fps)}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              ) : none}
+            </Panel>
+          </div>
+
 
           <Panel id="usage-hardware" title={u.hw} icon="system">
             <p className="text-sm text-muted">{u.hwNote}{v.hardware.memory ? ` ${u.hwMemory(t.num(v.hardware.memory.median), t.num(v.hardware.memory.p90))}` : ''}</p>
@@ -200,6 +257,39 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                   <Counts title={u.hwLang} rows={v.hardware.langs} names={{ en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', pt: 'Português', ru: 'Русский' }} t={t} />
                 </div>
               </div>
+            ) : none}
+          </Panel>
+        </>
+      ) : (
+        <>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiTile kpi={{ label: u.sessions, value: t.num(sessions), sub: u.sessionsSub, empty: '' }} icon="start" />
+            <KpiTile kpi={share(u.firstLaunches, v.sessions.fresh, sessions)} icon="players" />
+            <KpiTile kpi={share(u.joined, joined, sessions)} icon="join" />
+            <KpiTile kpi={share(u.joinedFresh, v.joined.fresh, v.sessions.fresh)} icon="join" />
+          </dl>
+
+          <Panel id="usage-still" title={u.still} icon="clock">
+            <p className="text-sm text-muted">{u.stillNote}</p>
+            {v.still.length ? (
+              <DataTable
+                label={u.still}
+                caption={`${u.still}. ${u.stillNote}`}
+                min="min-w-[900px]"
+                head={<>
+                  <th scope="col" className={th}>{u.preset}</th>
+                  <th scope="col" className={rightHead}>{u.gamesCount}</th>
+                  {PLAYED_MARKS.map((m) => <th key={m} scope="col" className={rightHead}>{t.duration(m * 60)}</th>)}
+                </>}
+              >
+                {v.still.map((r) => (
+                  <tr key={`${r.preset}${r.fresh}`} className="border-t border-line">
+                    <th scope="row" className={groupHead}><Group preset={r.preset} fresh={r.fresh} t={t} /></th>
+                    <td className={`${right} text-muted`}>{t.num(r.games)}</td>
+                    {r.shares.map((x, i) => <td key={PLAYED_MARKS[i]} className={right}>{x === null ? '—' : t.percent(x)}</td>)}
+                  </tr>
+                ))}
+              </DataTable>
             ) : none}
           </Panel>
 

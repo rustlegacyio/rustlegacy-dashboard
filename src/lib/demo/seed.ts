@@ -325,6 +325,8 @@ function seedUsage(db: Db, nowMs: number): void {
         const game = `${pick(['official', 'official', 'community', 'lobby'])}:${rand() < 0.03 ? 'unknown' : preset}`;
         events.push({ s: after(30), e: 'join', v: game, n: rand() < 0.2 ? 1 : 0 });
         const start = s;
+        if (!game.startsWith('lobby')) events.push({ s: start, e: 'load', v: game, n: 20 + Math.floor(frand() * 120) });
+        if (frand() < 0.04) events.push({ s: 0, e: 'crash', v: frand() < 0.3 ? 'menu' : game, n: frand() < 0.3 ? 0 : 10 });
         const gpu = (['NVIDIA GeForce RTX 3060', 'NVIDIA GeForce RTX 4070', 'NVIDIA GeForce GTX 1660 SUPER', 'AMD Radeon RX 6600', 'Intel UHD Graphics 630'] as const)[Math.floor(frand() * 5)];
         events.push({ s: 0, e: 'gpu', v: gpu, n: gpu.startsWith('Intel') ? 0 : 8 + 4 * Math.floor(frand() * 2) });
         events.push({ s: 0, e: 'cpu', v: 'AMD Ryzen 5 5600X 6-Core Processor', n: [4, 8, 12, 16][Math.floor(frand() * 4)] });
@@ -343,6 +345,8 @@ function seedUsage(db: Db, nowMs: number): void {
           events.push({ s: start + n * 60, e: 'gpu_ms', v: graphics, n: Math.round(700 / base * (0.6 + frand())) });
           events.push({ s: start + n * 60, e: 'stutter', v: graphics, n: Math.floor(frand() * 12) });
           events.push({ s: start + n * 60, e: 'memory', v: 'game', n: 3000 + Math.floor(frand() * 3000) });
+          events.push({ s: start + n * 60, e: 'settings', v: `r${[20, 40, 100][Math.floor(frand() * 3)]}g100d1s${1 + Math.floor(frand() * 5)}a1b${frand() < 0.5 ? 1 : 0}o1h1e${level === 'potato' || level === 'low' ? 0 : 1}l1`, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
+          if (!game.startsWith('lobby')) events.push({ s: start + n * 60, e: 'ping', v: game, n: 20 + Math.floor(frand() * 120) });
         }
       }
       if (events.length) recordUsage(db, { v: 1, session: i.toString(16).padStart(32, '0'), game_version: '2.16.0', first, events }, nowMs - Math.floor(rand() * 40 * DAY));
