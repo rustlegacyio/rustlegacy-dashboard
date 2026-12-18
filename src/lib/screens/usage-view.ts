@@ -31,7 +31,8 @@ export type UsageView = {
   shares: Record<UsageShare, ({ value: string } & Split)[]>;
   /** Frame rate by graphics setting, over the measures of the games started in the period (one every played mark). */
   fps: { graphics: string; games: number; measures: number; median: number; p10: number; under30: number; gpuMs: number | null; stutter: number | null }[];
-  /** The PCs of the launches in the period, each counted once (a launch sends them once): see `Tally` for the groups. */
+  /** The PCs of the sessions in the period. Each session sends its PC once, and joining a server reloads the game into a new session:
+   * a player who joins counts about twice. See `Tally` for the groups. */
   hardware: {
     launches: number;
     /** The most frequent graphics cards, with their memory (GB) and the median frame rate of their games. */

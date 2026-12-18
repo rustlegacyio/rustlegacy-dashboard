@@ -336,17 +336,19 @@ function seedUsage(db: Db, nowMs: number): void {
         events.push({ s: 0, e: 'lang', v: (['en', 'fr', 'de', 'ru', 'pt'] as const)[Math.floor(frand() * 5)] });
         const level = (['potato', 'low', 'medium', 'medium', 'high', 'high', 'ultra', 'custom'] as const)[Math.floor(frand() * 8)];
         const graphics = `${level}:${frand() < 0.5 ? 'enhanced' : 'legacy'}`;
+        // the per-mark details on a third of the games: enough for the page, and the demo stays quick to build
+        const details = frand() < 0.33;
         const base = { potato: 140, low: 110, medium: 80, high: 60, ultra: 45, custom: 70 }[level];
         for (const v of some(['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team'] as const, first ? 0.45 : 0.6)) events.push({ s: after(8), e: 'use', v });
         for (const n of PLAYED_MARKS) {
           if (rand() > (first ? 0.78 : 0.88)) break;
           events.push({ s: start + n * 60, e: 'played', v: game, n });
           events.push({ s: start + n * 60, e: 'fps', v: graphics, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
-          events.push({ s: start + n * 60, e: 'gpu_ms', v: graphics, n: Math.round(700 / base * (0.6 + frand())) });
-          events.push({ s: start + n * 60, e: 'stutter', v: graphics, n: Math.floor(frand() * 12) });
-          events.push({ s: start + n * 60, e: 'memory', v: 'game', n: 3000 + Math.floor(frand() * 3000) });
-          events.push({ s: start + n * 60, e: 'settings', v: `r${[20, 40, 100][Math.floor(frand() * 3)]}g100d1s${1 + Math.floor(frand() * 5)}a1b${frand() < 0.5 ? 1 : 0}o1h1e${level === 'potato' || level === 'low' ? 0 : 1}l1`, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
-          if (!game.startsWith('lobby')) events.push({ s: start + n * 60, e: 'ping', v: game, n: 20 + Math.floor(frand() * 120) });
+          if (details) events.push({ s: start + n * 60, e: 'gpu_ms', v: graphics, n: Math.round(700 / base * (0.6 + frand())) });
+          if (details) events.push({ s: start + n * 60, e: 'stutter', v: graphics, n: Math.floor(frand() * 12) });
+          if (details) events.push({ s: start + n * 60, e: 'memory', v: 'game', n: 3000 + Math.floor(frand() * 3000) });
+          if (details) events.push({ s: start + n * 60, e: 'settings', v: `r${[20, 40, 100][Math.floor(frand() * 3)]}g100d1s${1 + Math.floor(frand() * 5)}a1b${frand() < 0.5 ? 1 : 0}o1h1e${level === 'potato' || level === 'low' ? 0 : 1}l1`, n: Math.max(5, Math.round(base * (0.5 + frand()))) });
+          if (details && !game.startsWith('lobby')) events.push({ s: start + n * 60, e: 'ping', v: game, n: 20 + Math.floor(frand() * 120) });
         }
       }
       if (events.length) recordUsage(db, { v: 1, session: i.toString(16).padStart(32, '0'), game_version: '2.16.0', first, events }, nowMs - Math.floor(rand() * 40 * DAY));

@@ -68,8 +68,9 @@ export const usageSchema = z.object({
 export type UsageBody = z.infer<typeof usageSchema>;
 
 export const MAX_SESSION_EVENTS = 400;
-/** The endpoint has no token: past this many events in 24 h, everything is refused. */
-export const MAX_DAY_EVENTS = 100_000;
+/** The endpoint has no token: past this many events in 24 h, everything is refused. About 90 events for a player's visit (menu, then two
+ * hours on a server) since the frame rate and the PC came in: some 4 500 visits a day, 40 MB at most. */
+export const MAX_DAY_EVENTS = 400_000;
 const DAY = 86_400_000;
 /** Events are dated to the hour only: an exact time could be matched with the JOIN lines of the official servers, which hold a SteamID. */
 export const USAGE_HOUR = 3_600_000;
