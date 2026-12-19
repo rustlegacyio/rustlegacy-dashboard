@@ -17,7 +17,7 @@ const ADMIN_314 = [
   `deleted Torch x1 from Al`, 'removed every vehicle (3)', 'radiation set to 0', 'airdrop at 1 2 3 m', 'Santa suit on', `unbanned Pat (${P})`,
 ];
 // Every reason RustPlayer.AutoBan is called with (3.1.4 and after), in its own line, unchanged since.
-const AUTO = ['Going through walls', 'Speed hack', 'Aimbot', 'Changing the size of the body'];
+const AUTO = ['Going through walls', 'Speed hack', 'Fly hack', 'Aimbot', 'Changing the size of the body'];
 const auto = (reason: string, length = '1 d 0 h', name = 'Pat') => `[Admin] Anti-cheat: Banned ${name} (${P}) for ${length}, kicked: ${reason}.`;
 
 describe('[Admin] lines of the official servers', () => {

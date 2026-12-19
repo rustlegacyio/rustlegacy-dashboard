@@ -145,7 +145,7 @@ const ANTICHEAT = /^(?:\d{2}:\d{2}:\d{2} Generic {2})?(?:\[Admin\] Anti-cheat: (
  * Only the line the game's own automatic ban writes (RustPlayer.AutoBan): one of its fixed reasons, its duration format, « kicked ».
  * Any other ban line is taken for an admin's and stays a ban of that server.
  */
-const BANNED = /^Banned .*\((\d{17})\) for (?:forever|\d+ d \d+ h|\d+ h \d+ min|\d+ min), kicked: (Going through walls|Speed hack|Aimbot|Changing the size of the body)\.$/;
+const BANNED = /^Banned .*\((\d{17})\) for (?:forever|\d+ d \d+ h|\d+ h \d+ min|\d+ min), kicked: (Going through walls|Speed hack|Fly hack|Aimbot|Changing the size of the body)\.$/;
 
 /** The ban from the whole game that follows a server's automatic ban, null for any other line. */
 export function antiCheatBan(line: string): { steamId: string; reason: string } | null {
