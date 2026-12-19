@@ -27,12 +27,14 @@ export function parseGameBans(data: unknown, nowMs: number): Map<string, GameBan
   return out;
 }
 
-/** Official servers down on purpose, back around `until` (ms), when the notice ends by itself; `text` as typed. */
-export type Notice = { until: number; text: string | null };
+/** Official servers down on purpose, back around `until` (ms), when the notice ends by itself; `text` as typed; `servers`: the names of the only ones down, null for all. */
+export type Notice = { until: number; text: string | null; servers: string[] | null };
 
 function parseReply(data: unknown, nowMs: number) {
-  const { until, text } = ((data as { notice?: unknown } | null)?.notice ?? {}) as Record<string, unknown>;
-  const notice: Notice | null = typeof until === 'number' ? { until: until * 1000, text: typeof text === 'string' ? text : null } : null;
+  const { until, text, servers } = ((data as { notice?: unknown } | null)?.notice ?? {}) as Record<string, unknown>;
+  const names = Array.isArray(servers) ? servers.map((s) => (s as { name?: unknown })?.name).filter((n): n is string => typeof n === 'string') : [];
+  const notice: Notice | null = typeof until === 'number'
+    ? { until: until * 1000, text: typeof text === 'string' ? text : null, servers: names.length > 0 ? names : null } : null;
   return { at: nowMs, bans: parseGameBans(data, nowMs), notice };
 }
 
@@ -75,7 +77,7 @@ export async function getGameBan(steamId: string, nowMs = Date.now()): Promise<G
 
 /** One order as the site takes it: `until` in Unix seconds; 0 = permanent for a ban, no more notice for a notice. */
 export type GameBanOrder = { action: 'ban'; steam_id: string; until: number; reason?: string } | { action: 'unban'; steam_id: string }
-  | { action: 'notice'; until: number; text?: string };
+  | { action: 'notice'; until: number; text?: string; servers?: { id: number; name: string }[] };
 
 /** Sets or lifts a ban, or the notice, on rustlegacy.io, whose reply is the new list: the pages show it at once. False when the site did not do it. */
 export async function orderGameBan(order: GameBanOrder): Promise<boolean> {

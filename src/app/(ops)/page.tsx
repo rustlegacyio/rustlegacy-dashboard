@@ -69,7 +69,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
 
       {official ? (
         <Panel id="notice-title" title={t.notice.title} icon="announce">
-          <NoticeForm notice={notice} />
+          <NoticeForm notice={notice} servers={registry.filter((s) => s.archivedAt === null).map(({ id, name }) => ({ id, name }))} />
         </Panel>
       ) : null}
 
