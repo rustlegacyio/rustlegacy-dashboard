@@ -16,6 +16,7 @@ const CHIP: Record<string, { chip: ChipKey; label: string }> = {
   LEAVE: { chip: 'leave', label: 'LEAVE' },
   ADMIN: { chip: 'admin', label: 'ADMIN' },
   CHAT: { chip: 'chat', label: 'CHAT' },
+  COMMAND: { chip: 'chat', label: 'CMD' },
   SERVER_START: { chip: 'other', label: 'START' },
   BOT_RESPAWN: { chip: 'other', label: 'RESPAWN' },
   ANNOUNCE: { chip: 'admin', label: 'ANNOUNCE' },
@@ -48,6 +49,7 @@ export function describeEvent(e: Pick<EventRow, 'kind' | 'actorName' | 'detail'>
     }
     case 'ADMIN': text = d ? v.said(who, d) : v.admin(who); break;
     case 'CHAT': text = d ? v.said(who, d) : v.wrote(who); break;
+    case 'COMMAND': text = v.command(who, d || '…'); break;
     case 'FEEDBACK': {
       const f = parseFeedbackDetail(d);
       text = f.text ? v.feedback(who, t.feedback.types[f.type], f.text) : v.feedbackAny(who);

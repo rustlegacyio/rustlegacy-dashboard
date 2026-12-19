@@ -69,7 +69,7 @@ const fr = {
   kinds: {
     JOIN: 'Connexions', LEAVE: 'Déconnexions', KILL: 'Kills', DEATH: 'Morts', PLACE: 'Constructions', CHAT: 'Messages du chat',
     WHISPER: 'Messages privés (/w)', REPLY: 'Réponses privées (/r)', ADMIN: 'Commandes admin', SLEEPER_KILL: 'Sleepers tués',
-    BOT_KILL: 'Kills de bots', BOT_DEATH: 'Morts de bots', BOT_RESPAWN: 'Réapparitions de bots', SERVER_START: 'Démarrages serveur',
+    BOT_KILL: 'Kills de bots', BOT_DEATH: 'Morts de bots', BOT_RESPAWN: 'Réapparitions de bots', SERVER_START: 'Démarrages serveur', COMMAND: 'Commandes des joueurs',
   },
   groups: { players: 'Joueurs', fights: 'Combats', builds: 'Constructions', chat: 'Chat et admin', server: 'Serveur' },
   /** One-line sentences of the activity feed; `d` is the event's detail. */
@@ -85,6 +85,7 @@ const fr = {
     sleeper: (who: string, victim: string) => `${who} a tué le sleeper de ${victim}`,
     sleeperAny: (who: string) => `${who} a tué un sleeper`,
     said: (who: string, d: string) => `${who} : ${d}`,
+    command: (who: string, d: string) => `${who} a tapé ${d}`,
     admin: (who: string) => `${who} : commande admin`,
     wrote: (who: string) => `${who} a écrit un message`,
     serverStart: 'Serveur démarré',
@@ -143,13 +144,13 @@ const fr = {
   },
   chat: {
     title: 'Discussion',
-    aside: (n: number, filtered: boolean) => `${n} derniers messages${filtered ? ' filtrés' : ' · chat, /w, /r, bots et annonces'}`,
+    aside: (n: number, filtered: boolean) => `${n} derniers messages${filtered ? ' filtrés' : ' · chat, /w, /r, annonces, admin et commandes'}`,
     order: 'Ordre des messages',
     orders: { desc: 'Récents en haut', asc: 'Anciens en haut' },
     author: 'Auteur des messages',
-    froms: { all: 'Tous', players: 'Joueurs', bots: 'Bots', admin: 'Dashboard' },
+    froms: { all: 'Tous', players: 'Joueurs', bots: 'Bots', admin: 'Admin' },
     type: 'Type de messages',
-    types: { all: 'Tout', public: 'Public', private: 'Privé (/w, /r)' },
+    types: { all: 'Tout', public: 'Public', private: 'Privé (/w, /r)', actions: 'Admin et commandes' },
     search: 'Rechercher dans le chat',
     searchLabel: 'Nom ou texte du message (Entrée pour chercher)',
     searchPlaceholder: 'Nom ou texte, puis Entrée',

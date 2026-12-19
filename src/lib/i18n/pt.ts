@@ -68,7 +68,7 @@ const pt: T = {
   kinds: {
     JOIN: 'Conexões', LEAVE: 'Desconexões', KILL: 'Kills', DEATH: 'Mortes', PLACE: 'Construções', CHAT: 'Mensagens do chat',
     WHISPER: 'Mensagens privadas (/w)', REPLY: 'Respostas privadas (/r)', ADMIN: 'Comandos de admin', SLEEPER_KILL: 'Sleepers mortos',
-    BOT_KILL: 'Kills de bots', BOT_DEATH: 'Mortes de bots', BOT_RESPAWN: 'Respawns de bots', SERVER_START: 'Inícios do servidor',
+    BOT_KILL: 'Kills de bots', BOT_DEATH: 'Mortes de bots', BOT_RESPAWN: 'Respawns de bots', SERVER_START: 'Inícios do servidor', COMMAND: 'Comandos dos jogadores',
   },
   groups: { players: 'Jogadores', fights: 'Combates', builds: 'Construções', chat: 'Chat e admin', server: 'Servidor' },
   events: {
@@ -83,6 +83,7 @@ const pt: T = {
     sleeper: (who, victim) => `${who} matou o sleeper de ${victim}`,
     sleeperAny: (who) => `${who} matou um sleeper`,
     said: (who, d) => `${who}: ${d}`,
+    command: (who, d) => `${who} escreveu ${d}`,
     admin: (who) => `${who}: comando de admin`,
     wrote: (who) => `${who} escreveu uma mensagem`,
     serverStart: 'Servidor iniciado',
@@ -141,13 +142,13 @@ const pt: T = {
   },
   chat: {
     title: 'Conversa',
-    aside: (n, filtered) => `Últimas ${n} mensagens${filtered ? ' filtradas' : ' · chat, /w, /r, bots e anúncios'}`,
+    aside: (n, filtered) => `Últimas ${n} mensagens${filtered ? ' filtradas' : ' · chat, /w, /r, anúncios, admin e comandos'}`,
     order: 'Ordem das mensagens',
     orders: { desc: 'Recentes no topo', asc: 'Antigas no topo' },
     author: 'Autor das mensagens',
-    froms: { all: 'Todos', players: 'Jogadores', bots: 'Bots', admin: 'Dashboard' },
+    froms: { all: 'Todos', players: 'Jogadores', bots: 'Bots', admin: 'Admin' },
     type: 'Tipo de mensagens',
-    types: { all: 'Tudo', public: 'Público', private: 'Privado (/w, /r)' },
+    types: { all: 'Tudo', public: 'Público', private: 'Privado (/w, /r)', actions: 'Admin e comandos' },
     search: 'Buscar no chat',
     searchLabel: 'Nome ou texto da mensagem (Enter para buscar)',
     searchPlaceholder: 'Nome ou texto, depois Enter',

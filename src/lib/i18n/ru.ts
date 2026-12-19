@@ -68,7 +68,7 @@ const ru: T = {
   kinds: {
     JOIN: 'Подключения', LEAVE: 'Отключения', KILL: 'Убийства', DEATH: 'Смерти', PLACE: 'Постройки', CHAT: 'Сообщения чата',
     WHISPER: 'Личные сообщения (/w)', REPLY: 'Личные ответы (/r)', ADMIN: 'Команды админа', SLEEPER_KILL: 'Убитые спящие',
-    BOT_KILL: 'Убийства ботами', BOT_DEATH: 'Смерти ботов', BOT_RESPAWN: 'Возрождения ботов', SERVER_START: 'Запуски сервера',
+    BOT_KILL: 'Убийства ботами', BOT_DEATH: 'Смерти ботов', BOT_RESPAWN: 'Возрождения ботов', SERVER_START: 'Запуски сервера', COMMAND: 'Команды игроков',
   },
   groups: { players: 'Игроки', fights: 'Бои', builds: 'Постройки', chat: 'Чат и админ', server: 'Сервер' },
   events: {
@@ -83,6 +83,7 @@ const ru: T = {
     sleeper: (who, victim) => `${who} убил спящего ${victim}`,
     sleeperAny: (who) => `${who} убил спящего`,
     said: (who, d) => `${who}: ${d}`,
+    command: (who, d) => `${who} ввёл ${d}`,
     admin: (who) => `${who}: команда админа`,
     wrote: (who) => `${who} написал сообщение`,
     serverStart: 'Сервер запущен',
@@ -141,13 +142,13 @@ const ru: T = {
   },
   chat: {
     title: 'Переписка',
-    aside: (n, filtered) => `Последние сообщения: ${n}${filtered ? ', с фильтром' : ' · чат, /w, /r, боты и объявления'}`,
+    aside: (n, filtered) => `Последние сообщения: ${n}${filtered ? ', с фильтром' : ' · чат, /w, /r, объявления, админ и команды'}`,
     order: 'Порядок сообщений',
     orders: { desc: 'Новые сверху', asc: 'Старые сверху' },
     author: 'Автор сообщений',
-    froms: { all: 'Все', players: 'Игроки', bots: 'Боты', admin: 'Панель' },
+    froms: { all: 'Все', players: 'Игроки', bots: 'Боты', admin: 'Админ' },
     type: 'Тип сообщений',
-    types: { all: 'Все', public: 'Общие', private: 'Личные (/w, /r)' },
+    types: { all: 'Все', public: 'Общие', private: 'Личные (/w, /r)', actions: 'Админ и команды' },
     search: 'Поиск по чату',
     searchLabel: 'Имя или текст сообщения (Enter для поиска)',
     searchPlaceholder: 'Имя или текст, затем Enter',

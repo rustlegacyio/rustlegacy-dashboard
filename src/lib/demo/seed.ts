@@ -188,6 +188,14 @@ export function seedDemo(db: Db, nowMs: number): void {
   say(1, 11, 2, 'friendly? dont shoot');
   say(2, 55, 1, 'raid on the north base, need help');
   say(1, 10, 3, `@${PLAYERS[0].name} I have one, 50 wood?`);
+  // a ban and the commands players type: what the Chat page shows under « Admin et commandes »
+  add(2, nowMs - 18 * MIN, `[Admin] ${PLAYERS[0].name} (${PLAYERS[0].id}): Banned ${PLAYERS[8].name} (${PLAYERS[8].id}) for 1 day, kicked: Cheating.`);
+  const command = (server: ServerId, agoMin: number, a: number, text: string) => {
+    const p = PLAYERS[a];
+    add(server, nowMs - agoMin * MIN, `[Activity] COMMAND ${p.name} (${p.id}) at 120 -80 30 ${text}`);
+  };
+  command(1, 14, 2, '/kit starter');
+  command(2, 60, 1, '/home set north');
   const whisper = (server: ServerId, agoMin: number, a: number, b: number, text: string, kind = 'WHISPER') => {
     const from = PLAYERS[a];
     const to = PLAYERS[b];

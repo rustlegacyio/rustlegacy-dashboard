@@ -67,7 +67,7 @@ const es: T = {
   kinds: {
     JOIN: 'Conexiones', LEAVE: 'Desconexiones', KILL: 'Kills', DEATH: 'Muertes', PLACE: 'Construcciones', CHAT: 'Mensajes del chat',
     WHISPER: 'Mensajes privados (/w)', REPLY: 'Respuestas privadas (/r)', ADMIN: 'Comandos de admin', SLEEPER_KILL: 'Sleepers asesinados',
-    BOT_KILL: 'Kills de bots', BOT_DEATH: 'Muertes de bots', BOT_RESPAWN: 'Reapariciones de bots', SERVER_START: 'Arranques del servidor',
+    BOT_KILL: 'Kills de bots', BOT_DEATH: 'Muertes de bots', BOT_RESPAWN: 'Reapariciones de bots', SERVER_START: 'Arranques del servidor', COMMAND: 'Comandos de jugadores',
   },
   groups: { players: 'Jugadores', fights: 'Combates', builds: 'Construcciones', chat: 'Chat y admin', server: 'Servidor' },
   events: {
@@ -82,6 +82,7 @@ const es: T = {
     sleeper: (who, victim) => `${who} ha matado al sleeper de ${victim}`,
     sleeperAny: (who) => `${who} ha matado a un sleeper`,
     said: (who, d) => `${who}: ${d}`,
+    command: (who, d) => `${who} ha escrito ${d}`,
     admin: (who) => `${who}: comando de admin`,
     wrote: (who) => `${who} ha escrito un mensaje`,
     serverStart: 'Servidor iniciado',
@@ -140,13 +141,13 @@ const es: T = {
   },
   chat: {
     title: 'Conversación',
-    aside: (n, filtered) => `Últimos ${n} mensajes${filtered ? ' filtrados' : ' · chat, /w, /r, bots y anuncios'}`,
+    aside: (n, filtered) => `Últimos ${n} mensajes${filtered ? ' filtrados' : ' · chat, /w, /r, anuncios, admin y comandos'}`,
     order: 'Orden de los mensajes',
     orders: { desc: 'Recientes arriba', asc: 'Antiguos arriba' },
     author: 'Autor de los mensajes',
-    froms: { all: 'Todos', players: 'Jugadores', bots: 'Bots', admin: 'Dashboard' },
+    froms: { all: 'Todos', players: 'Jugadores', bots: 'Bots', admin: 'Admin' },
     type: 'Tipo de mensajes',
-    types: { all: 'Todo', public: 'Público', private: 'Privado (/w, /r)' },
+    types: { all: 'Todo', public: 'Público', private: 'Privado (/w, /r)', actions: 'Admin y comandos' },
     search: 'Buscar en el chat',
     searchLabel: 'Nombre o texto del mensaje (Intro para buscar)',
     searchPlaceholder: 'Nombre o texto, luego Intro',

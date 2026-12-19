@@ -86,6 +86,34 @@ describe('chat view', () => {
     expect(kinds({ q: '100%' })).toEqual([]); // LIKE metacharacters are literal
     expect(parseChatFilter({ from: 'x', type: ['public'], q: '  a  ' })).toEqual({ from: 'all', type: 'all', q: 'a' });
   });
+  it('shows the admin actions and the commands players type, and isolates them', () => {
+    applyBatch(db, {
+      agent_version: 't', batch: [
+        { server: 1, ts: T0 - 70, cursor: 'a1', line: `[Admin] RedFive (${ALICE}): Banned Bob (${BOB}) for 1 day: Cheating.` },
+        { server: 1, ts: T0 - 65, cursor: 'a2', line: `[Activity] COMMAND Alice (${ALICE}) /kit starter` },
+        { server: 1, ts: T0 - 60, cursor: 'a3', line: `[Activity] CHAT Alice (${ALICE}) salut` },
+      ],
+    }, T0);
+    createAnnouncements(db, 'restart à 5 h', [1], T0 - 20);
+    const kinds = (sp: Record<string, string>) => getChatView(db, [1], T0, fr, parseChatFilter(sp)).lines.map((l) => l.kind);
+    expect(kinds({})).toEqual(['ADMIN', 'COMMAND', 'CHAT', 'ANNOUNCE']);
+    expect(kinds({ type: 'actions' })).toEqual(['ADMIN', 'COMMAND']); // no announcement among the actions
+    expect(kinds({ type: 'public' })).toEqual(['CHAT', 'ANNOUNCE']);
+    expect(kinds({ from: 'players' })).toEqual(['COMMAND', 'CHAT']); // an [Admin] line has no actor_id, it is not a player's
+    expect(kinds({ from: 'admin' })).toEqual(['ADMIN', 'ANNOUNCE']);
+    expect(kinds({ from: 'bots' })).toEqual([]);
+    expect(kinds({ q: 'Cheating' })).toEqual(['ADMIN']);
+    // the ban line keeps its author and its text, and offers no « ban this author » link (no SteamID of its own)
+    const ban = getChatView(db, [1], T0, fr, parseChatFilter({ type: 'actions' })).lines[0];
+    expect(ban).toMatchObject({ author: `RedFive (${ALICE})`, authorId: null, to: null });
+    expect(ban.message[0].text).toBe(`Banned Bob (${BOB}) for 1 day: Cheating.`);
+    expect(parseChatFilter({ type: 'actions' }).type).toBe('actions');
+  });
+  it('labels a typed command in the feeds', () => {
+    expect(describeEvent({ kind: 'COMMAND', actorName: 'Alice', detail: '/kit starter' }, fr)).toMatchObject({
+      label: 'CMD', text: 'Alice a tapé /kit starter',
+    });
+  });
   it('/r answers the player who last whispered to Admin', () => {
     db.prepare('INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?,?,?,?,?,?,?)')
       .run(1, T0 - 30, 'WHISPER', BOB, 'Bob', 'to=Admin (dashboard) :: aide', 'k1');

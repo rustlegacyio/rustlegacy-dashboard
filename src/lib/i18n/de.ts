@@ -67,7 +67,7 @@ const de: T = {
   kinds: {
     JOIN: 'Verbindungen', LEAVE: 'Trennungen', KILL: 'Kills', DEATH: 'Tode', PLACE: 'Bauten', CHAT: 'Chatnachrichten',
     WHISPER: 'Privatnachrichten (/w)', REPLY: 'Private Antworten (/r)', ADMIN: 'Admin-Befehle', SLEEPER_KILL: 'Getötete Sleeper',
-    BOT_KILL: 'Bot-Kills', BOT_DEATH: 'Bot-Tode', BOT_RESPAWN: 'Bot-Respawns', SERVER_START: 'Serverstarts',
+    BOT_KILL: 'Bot-Kills', BOT_DEATH: 'Bot-Tode', BOT_RESPAWN: 'Bot-Respawns', SERVER_START: 'Serverstarts', COMMAND: 'Spielerbefehle',
   },
   groups: { players: 'Spieler', fights: 'Kämpfe', builds: 'Bauten', chat: 'Chat und Admin', server: 'Server' },
   events: {
@@ -82,6 +82,7 @@ const de: T = {
     sleeper: (who, victim) => `${who} hat den Sleeper von ${victim} getötet`,
     sleeperAny: (who) => `${who} hat einen Sleeper getötet`,
     said: (who, d) => `${who}: ${d}`,
+    command: (who, d) => `${who} hat ${d} eingegeben`,
     admin: (who) => `${who}: Admin-Befehl`,
     wrote: (who) => `${who} hat eine Nachricht geschrieben`,
     serverStart: 'Server gestartet',
@@ -140,13 +141,13 @@ const de: T = {
   },
   chat: {
     title: 'Unterhaltung',
-    aside: (n, filtered) => `Letzte ${n} Nachrichten${filtered ? ', gefiltert' : ' · Chat, /w, /r, Bots und Ankündigungen'}`,
+    aside: (n, filtered) => `Letzte ${n} Nachrichten${filtered ? ', gefiltert' : ' · Chat, /w, /r, Ankündigungen, Admin und Befehle'}`,
     order: 'Reihenfolge der Nachrichten',
     orders: { desc: 'Neueste oben', asc: 'Älteste oben' },
     author: 'Absender der Nachrichten',
-    froms: { all: 'Alle', players: 'Spieler', bots: 'Bots', admin: 'Dashboard' },
+    froms: { all: 'Alle', players: 'Spieler', bots: 'Bots', admin: 'Admin' },
     type: 'Art der Nachrichten',
-    types: { all: 'Alle', public: 'Öffentlich', private: 'Privat (/w, /r)' },
+    types: { all: 'Alle', public: 'Öffentlich', private: 'Privat (/w, /r)', actions: 'Admin und Befehle' },
     search: 'Im Chat suchen',
     searchLabel: 'Name oder Nachrichtentext (Eingabe zum Suchen)',
     searchPlaceholder: 'Name oder Text, dann Eingabe',

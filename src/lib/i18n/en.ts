@@ -68,7 +68,7 @@ const en: T = {
   kinds: {
     JOIN: 'Connections', LEAVE: 'Disconnections', KILL: 'Kills', DEATH: 'Deaths', PLACE: 'Building', CHAT: 'Chat messages',
     WHISPER: 'Private messages (/w)', REPLY: 'Private replies (/r)', ADMIN: 'Admin commands', SLEEPER_KILL: 'Sleepers killed',
-    BOT_KILL: 'Bot kills', BOT_DEATH: 'Bot deaths', BOT_RESPAWN: 'Bot respawns', SERVER_START: 'Server starts',
+    BOT_KILL: 'Bot kills', BOT_DEATH: 'Bot deaths', BOT_RESPAWN: 'Bot respawns', SERVER_START: 'Server starts', COMMAND: 'Player commands',
   },
   groups: { players: 'Players', fights: 'Fights', builds: 'Building', chat: 'Chat and admin', server: 'Server' },
   events: {
@@ -83,6 +83,7 @@ const en: T = {
     sleeper: (who, victim) => `${who} killed ${victim}'s sleeper`,
     sleeperAny: (who) => `${who} killed a sleeper`,
     said: (who, d) => `${who}: ${d}`,
+    command: (who, d) => `${who} typed ${d}`,
     admin: (who) => `${who}: admin command`,
     wrote: (who) => `${who} wrote a message`,
     serverStart: 'Server started',
@@ -141,13 +142,13 @@ const en: T = {
   },
   chat: {
     title: 'Conversation',
-    aside: (n, filtered) => `Last ${n} messages${filtered ? ', filtered' : ' · chat, /w, /r, bots and announcements'}`,
+    aside: (n, filtered) => `Last ${n} messages${filtered ? ', filtered' : ' · chat, /w, /r, announcements, admin and commands'}`,
     order: 'Message order',
     orders: { desc: 'Newest on top', asc: 'Oldest on top' },
     author: 'Message author',
-    froms: { all: 'All', players: 'Players', bots: 'Bots', admin: 'Dashboard' },
+    froms: { all: 'All', players: 'Players', bots: 'Bots', admin: 'Admin' },
     type: 'Message type',
-    types: { all: 'All', public: 'Public', private: 'Private (/w, /r)' },
+    types: { all: 'All', public: 'Public', private: 'Private (/w, /r)', actions: 'Admin and commands' },
     search: 'Search the chat',
     searchLabel: 'Name or message text (Enter to search)',
     searchPlaceholder: 'Name or text, then Enter',
