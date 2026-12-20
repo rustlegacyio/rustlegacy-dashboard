@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { isBlankName } from '@/lib/player-name';
 import { useState } from 'react';
 import type { BanRow } from '@/lib/bans';
 import { control, smallButton, type Status, useModeration } from './BanForm';
@@ -66,7 +67,7 @@ export function BansList({ rows, ready, canGameBan }: { rows: BanRow[]; ready: n
               <li key={r.steamId} className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-1.5 border-t border-line py-2.5">
                 <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
                   <p className="flex flex-wrap items-baseline gap-x-3">
-                    {r.name ? <Link href={`/players/${r.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{r.name}</Link> : null}
+                    <Link href={`/players/${r.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{isBlankName(r.name) ? r.steamId : r.name}</Link>
                     <span className="num text-xs text-muted">{r.steamId}</span>
                   </p>
                   {r.game ? (

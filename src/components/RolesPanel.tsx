@@ -7,6 +7,7 @@ import { type Role, steamIdIn } from '@/lib/moderation-shared';
 import type { AccessAdmin } from '@/lib/queries/access';
 import { control, keyButton, smallButton, type Status, useModeration } from './BanForm';
 import { useT } from './LangProvider';
+import { isBlankName } from '@/lib/player-name';
 
 /**
  * Admins and moderators of each server, as it last reported them, with « Remove » and a form to give a role. A server whose
@@ -72,7 +73,7 @@ function People({ title, people, hint, remove, busy = false }: {
         <ul>
           {people.map((p) => (
             <li key={p.id} className="flex min-h-10 flex-wrap items-center gap-x-3 border-t border-line">
-              {p.name ? <Link href={`/players/${p.id}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{p.name}</Link> : null}
+              <Link href={`/players/${p.id}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{isBlankName(p.name) ? p.id : p.name}</Link>
               <span className="num text-xs text-muted">{p.id}</span>
               {remove ? <button type="button" disabled={busy} className={`${smallButton} ml-auto`} onClick={() => remove(p)}>{t.roles.remove}</button> : null}
             </li>

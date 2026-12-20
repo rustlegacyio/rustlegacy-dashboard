@@ -1,8 +1,9 @@
 import type { ParsedLine } from './types';
+import { shownName } from '../player-name';
 
 const PREFIX = /^\d{2}:\d{2}:\d{2} Generic {2}/;
 const ACTIVITY =
-  /^\[Activity\] (\w+) (.+?) \((\d{17}|bot:\d+)\)(?: at (-?\d+) (-?\d+) (-?\d+))?(?: (.*))?$/;
+  /^\[Activity\] (\w+) (.*?) \((\d{17}|bot:\d+)\)(?: at (-?\d+) (-?\d+) (-?\d+))?(?: (.*))?$/;
 // BotLog.cs: "[Bot] <KIND> <name> (<profile>, bot:<id>) at <x> <y> <z> <detail>", positions already in metres.
 // Goals and UNSTUCK have the same shape but are too frequent to keep as events; they fall through to "other".
 const BOT = /^\[Bot\] (DEATH|KILL|RESPAWN) (.+?) \([^,()]+, (bot:\d+)\) at (-?\d+) (-?\d+) (-?\d+)(?: (.*))?$/;
@@ -30,7 +31,7 @@ export function parseLine(raw: string): ParsedLine {
     return {
       type: 'activity',
       kind: m[1],
-      actorName: m[2],
+      actorName: shownName(m[2], m[3])!,
       actorId: m[3],
       x: m[4] === undefined ? null : Number(m[4]),
       y: m[5] === undefined ? null : Number(m[5]),

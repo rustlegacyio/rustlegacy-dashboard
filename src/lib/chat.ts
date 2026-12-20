@@ -2,6 +2,7 @@ import type { Db } from './db/client';
 import { announcementEvents } from './announce';
 import type { T } from './i18n';
 import { parseWhisper } from './activity-text';
+import { isBlankName } from './player-name';
 import { BOT_EVENT_SQL, EVENT_COLUMNS, type EventRow, PLAYER_EVENT_SQL, toEventRow } from './queries/activity';
 import { escapeLike, inServers } from './queries/util';
 import { getOnline, type OnlinePlayer } from './queries/online';
@@ -126,7 +127,7 @@ export function getChatView(db: Db, servers: number[], nowMs: number, t: T, f: C
   // shortcut: every known name is loaded for the @ links; fine for a few thousand players, index by prefix past that.
   const names = new Map(
     (db.prepare('SELECT steam_id, name FROM players ORDER BY last_seen ASC').all() as { steam_id: string; name: string }[])
-      .filter((p) => p.name.trim())
+      .filter((p) => !isBlankName(p.name))
       .map((p) => [p.name.trim().toLowerCase(), p.steam_id]),
   );
   const events = [

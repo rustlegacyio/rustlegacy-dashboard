@@ -55,6 +55,15 @@ describe('parseLine', () => {
     });
   });
 
+  it('shows the SteamID for a name that draws nothing (empty, Hangul filler, zero-width)', () => {
+    for (const blank of ['', '\u3164', '\u200B\u200D', '\u2800 \u3164']) {
+      expect(parseLine(`[Activity] JOIN ${blank} (76561198000000009) at 1 2 3`)).toMatchObject({
+        type: 'activity', kind: 'JOIN', actorName: '76561198000000009', actorId: '76561198000000009', x: 1,
+      });
+    }
+    expect(parseLine('[Activity] JOIN \u3164Bob (76561198000000009)')).toMatchObject({ actorName: '\u3164Bob' });
+  });
+
   it('reads Sleeper lines, converting inches to metres', () => {
     expect(parseLine(fx('[Sleeper]'))).toEqual({
       type: 'activity', kind: 'SLEEPER_KILL', actorName: 'Alice', actorId: '76561198000000005',

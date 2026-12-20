@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { FeedbackItem } from '@/lib/feedback';
 import { isReport } from '@/lib/feedback-detail';
+import { shownName } from '@/lib/player-name';
 import type { T } from '@/lib/i18n';
 import { banHref } from '@/lib/moderation-shared';
 import { WEB_SERVER } from '@/lib/report-alerts';
@@ -38,7 +39,7 @@ export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; fi
             {f.target ? (
               <span className="min-w-0 flex-none">
                 <span aria-hidden="true">→ </span><span className="sr-only">{t.feedback.target} </span>
-                <Link href={`/players/${f.target.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{f.target.name || f.target.steamId}</Link>
+                <Link href={`/players/${f.target.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{shownName(f.target.name, f.target.steamId)}</Link>
               </span>
             ) : null}
             {f.version ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.version} </span>v{f.version}{f.mode ? ` ${f.mode[0].toUpperCase()}${f.mode.slice(1)}` : ''}</span> : null}
@@ -47,7 +48,7 @@ export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; fi
             <span className="ml-auto flex flex-none items-center gap-3">
               {f.target && isReport(f.type) && !f.read ? (
                 <Link href={banHref(f.target.steamId, `report:${f.id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
-                  {t.bans.open}<span className="sr-only"> {f.target.name || f.target.steamId}</span>
+                  {t.bans.open}<span className="sr-only"> {shownName(f.target.name, f.target.steamId)}</span>
                 </Link>
               ) : null}
               <FeedbackReadButton id={f.id} read={f.read} />

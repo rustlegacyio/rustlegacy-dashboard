@@ -2,6 +2,7 @@ import type { Db } from '../db/client';
 import type { ServerId } from '../parse/types';
 import { allServerIds } from '../servers';
 import { isRecord, numOrNull, safeParse, strOrNull } from './util';
+import { isBlankName, shownName } from '../player-name';
 
 export type OnlinePlayer = {
   steamId: string; name: string; server: ServerId; sinceMs: number; x: number | null; y: number | null;
@@ -41,7 +42,8 @@ function fromSnapshot(db: Db, server: ServerId, ts: number, json: string): Onlin
   const dbName = db.prepare('SELECT name FROM players WHERE steam_id = ?');
   return entries.map((e) => {
     const session = open.get(e.id, server) as { joined_at: number } | undefined;
-    const name = e.name ?? (dbName.get(e.id) as { name: string } | undefined)?.name ?? e.id;
+    const stored = (dbName.get(e.id) as { name: string } | undefined)?.name;
+    const name = isBlankName(e.name) ? shownName(stored, e.id)! : e.name!;
     return { steamId: e.id, name, server, sinceMs: session?.joined_at ?? ts, x: e.x, y: e.y, ping: e.ping };
   });
 }

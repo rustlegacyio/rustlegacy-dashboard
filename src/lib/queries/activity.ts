@@ -1,6 +1,7 @@
 import type { Db } from '../db/client';
 import type { ServerId } from '../parse/types';
 import { clampInt, finiteOrUndef, inServers } from './util';
+import { shownName } from '../player-name';
 
 export type EventRow = {
   id: number; server: ServerId; ts: number; kind: string;
@@ -17,7 +18,7 @@ export const EVENT_COLUMNS = 'id, server, ts, kind, actor_id, actor_name, x, y, 
 
 export function toEventRow(r: Raw): EventRow {
   return {
-    id: r.id, server: r.server, ts: r.ts, kind: r.kind, actorId: r.actor_id, actorName: r.actor_name,
+    id: r.id, server: r.server, ts: r.ts, kind: r.kind, actorId: r.actor_id, actorName: r.actor_id ? shownName(r.actor_name, r.actor_id) : r.actor_name,
     x: r.x, y: r.y, z: r.z, detail: r.detail,
   };
 }

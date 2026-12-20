@@ -2,6 +2,7 @@ import type { Db } from '../db/client';
 import type { ServerId } from '../parse/types';
 import { type EventRow, EVENT_COLUMNS, toEventRow } from './activity';
 import { clampInt, escapeLike } from './util';
+import { shownName } from '../player-name';
 
 export type PlayerRow = {
   steamId: string; name: string; firstSeen: number; lastSeen: number;
@@ -32,7 +33,7 @@ type Raw = {
   kills: number; deaths: number; builds: number; playtime_s: number;
 };
 const toPlayer = (r: Raw): PlayerRow => ({
-  steamId: r.steam_id, name: r.name, firstSeen: r.first_seen, lastSeen: r.last_seen,
+  steamId: r.steam_id, name: shownName(r.name, r.steam_id)!, firstSeen: r.first_seen, lastSeen: r.last_seen,
   kills: r.kills, deaths: r.deaths, builds: r.builds, playtimeS: r.playtime_s,
 });
 
