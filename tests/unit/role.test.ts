@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isOpenPath, parseSettings, roleOf, viewerMay } from '../../src/lib/auth/role';
+import { parseSettings } from '../../src/lib/auth/access-env';
+import { isOpenPath, roleOf, viewerMay } from '../../src/lib/auth/role';
 
 const TEAM = 'team.cloudflareaccess.com';
 const env = { ACCESS_TEAM: TEAM, ACCESS_AUD: 'old-app, new-app', DASHBOARD_ADMINS: 'boss@example.com' };

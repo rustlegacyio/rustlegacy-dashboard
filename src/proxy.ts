@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { accessEnv, isOpenPath, ROLE_HEADER, roleOf, viewerMay } from '@/lib/auth/role';
+import { accessEnv } from '@/lib/auth/access-env';
+import { isOpenPath, ROLE_HEADER, roleOf, viewerMay } from '@/lib/auth/role';
 
 /**
  * The one door: every page and API call gets its role here, from the signed Access token. A viewer only reads the pages
