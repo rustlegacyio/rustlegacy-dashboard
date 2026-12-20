@@ -69,6 +69,25 @@ export function getReportsAgainst(db: Db, steamId: string, limit = 20): Feedback
   return rows.map(toFeedbackItem).filter((f) => f.target?.steamId === steamId);
 }
 
+/** The reports naming each of `steamIds` (every server), newest first, at most `perPlayer` each: one pass over the reports for the page. */
+export function getReportsAgainstAll(db: Db, steamIds: string[], perPlayer = 50): Map<string, FeedbackItem[]> {
+  const out = new Map<string, FeedbackItem[]>(steamIds.map((id) => [id, []]));
+  if (steamIds.length === 0) return out;
+  const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
+  const rows = db
+    .prepare(
+      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
+       WHERE e.kind = 'FEEDBACK' AND e.detail LIKE 'type=% target=% (%) :: %' ORDER BY e.id DESC`,
+    )
+    .all() as FeedbackRow[];
+  for (const row of rows) {
+    const f = toFeedbackItem(row);
+    const list = f.target ? out.get(f.target.steamId) : undefined;
+    if (list && list.length < perPlayer) list.push(f);
+  }
+  return out;
+}
+
 /** FEEDBACK events not marked read yet (`servers` absent: every server). */
 export function unreadFeedbackCount(db: Db, servers?: number[]): number {
   const s = servers === undefined ? { sql: '1', params: [] as number[] } : inServers(servers, 'e.server');

@@ -1,5 +1,5 @@
 import type { Db } from './db/client';
-import { parseFeedbackDetail, setFeedbackRead } from './feedback';
+import { getReportsAgainst, parseFeedbackDetail, setFeedbackRead } from './feedback';
 import { type GameBan, type GameBanOrder, orderGameBan } from './game-bans';
 import { playerModeration, queueModeration, type ServerModeration, versionAtLeast } from './moderation';
 import {
@@ -114,7 +114,11 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
       r.steamId, r.action, r.scope, servers.join(','), ban ? minutes : null, ban ? reason || null : null,
       evidence?.text ?? null, evidence?.href ?? null, evidence?.reportId ?? null, r.actor ?? null, nowMs,
     );
-    if (evidence?.reportId) setFeedbackRead(db, evidence.reportId, true, nowMs);
+    if (evidence?.reportId) {
+      setFeedbackRead(db, evidence.reportId, true, nowMs);
+      // a ban from a report closes the whole case: the other reports about that player (a team's, older ones) with it
+      for (const f of getReportsAgainst(db, r.steamId, 200)) if (!f.read) setFeedbackRead(db, f.id, true, nowMs);
+    }
   })();
   return { ok: true, servers };
 }

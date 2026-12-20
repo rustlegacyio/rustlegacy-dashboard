@@ -223,11 +223,13 @@ describe('bans from the dashboard (POST /api/moderation)', () => {
       .run(ready, Date.now(), Q, `type=behaviour v=3.1.4 target=Pat (${target}) :: insults everyone`, `r${target}`).lastInsertRowid);
     const mine = report(P);
     const other = report(Q);
+    const teammate = Number(live.prepare(`INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?, ?, 'FEEDBACK', 'x', 'Rep2', ?, 'team')`)
+      .run(ready, Date.now(), `type=cheat v=3.1.4 target=Pat (${P}) :: aimbot`).lastInsertRowid);
     expect(resolveEvidence(live, `report:${other}`, P)).toBeNull();
     expect(resolveEvidence(live, `report:${mine}`, P)).toMatchObject({ kind: 'report', server: ready, text: 'insults everyone', href: `/feedback#report-${mine}` });
     expect((await post({ action: 'ban', steamId: P, scope: 'server', servers: [ready], minutes: 1440, reason: 'Toxic behaviour', from: `report:${mine}` })).status).toBe(200);
     expect(playerSanctions(live, P)[0]).toMatchObject({ scope: 'server', servers: [ready], reportId: mine, evidence: 'insults everyone' });
-    expect(getReportsAgainst(live, P)[0].read).toBe(true);
+    expect(getReportsAgainst(live, P).map((f) => [f.id, f.read])).toEqual([[teammate, true], [mine, true]]); // the whole case is closed
     expect((await post({ action: 'ban', steamId: P, scope: 'server', servers: [ready], minutes: 60, reason: 'x', from: `report:${other}` })).status).toBe(200);
     expect(getReportsAgainst(live, Q)[0].read).toBe(false);
   });

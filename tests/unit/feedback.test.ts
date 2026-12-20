@@ -7,7 +7,7 @@ import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { applyBatch } from '@/lib/ingest/apply';
 import { splitLinks } from '@/lib/feedback-detail';
-import { getFeedbackView, getReportsAgainst, groupFeedback, parseFeedbackDetail, parseFeedbackFilter, reportedTogether, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
+import { getFeedbackView, getReportsAgainst, getReportsAgainstAll, groupFeedback, parseFeedbackDetail, parseFeedbackFilter, reportedTogether, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
 import { ANTICHEAT_SQL, antiCheatLines } from '@/lib/queries/logs';
 import { getPlayerView } from '@/lib/screens/views';
 import { LANGS, dict } from '@/lib/i18n';
@@ -162,6 +162,11 @@ describe('cheat reports and anti-cheat warnings', () => {
     expect(getReportsAgainst(db, CAROL).map((r) => r.text)).toEqual([`she said (${BOB}) :: hi`]);
     expect(getReportsAgainst(db, '1 OR 1=1')).toEqual([]);
     expect(getFeedbackView(db, [1, 2], { type: 'cheat', state: 'all' }).items).toHaveLength(2);
+    // the page's one pass gives the same lists
+    const all = getReportsAgainstAll(db, [BOB, CAROL, ALICE]);
+    expect(all.get(BOB)).toEqual(reports);
+    expect(all.get(CAROL)).toEqual(getReportsAgainst(db, CAROL));
+    expect(all.get(ALICE)).toEqual([]);
   });
   it('keeps the [AntiCheat] warnings naming a player, newest first, on their page', () => {
     applyBatch(db, { agent_version: 't', batch: [

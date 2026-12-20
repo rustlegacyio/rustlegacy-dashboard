@@ -151,6 +151,7 @@ describe('alertReports', () => {
 describe('one message per reported player', () => {
   const CAROL = '76561198000000003';
   const ZED = '76561198000000009';
+  const ZED_TEAM = '76561198000000004';
   const report = (db: ReturnType<typeof getDb>, by: string, name: string, target: string, ts: number, text = 'aimbot', server = 1) =>
     Number(db.prepare("INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?, ?, 'FEEDBACK', ?, ?, ?, ?)")
       .run(server, ts, by, name, `type=cheat v=3.4.0 mode=enhanced target=Zed (${target}) :: ${text}`, `c${ts}${by}`).lastInsertRowid);
@@ -192,6 +193,20 @@ describe('one message per reported player', () => {
     expect(posted).toHaveLength(2);
     expect(err).toHaveBeenCalled();
     err.mockRestore();
+    // the next report about him takes both down
+    const removed: string[] = [];
+    await alertReports(db, [report(db, ZED_TEAM, 'Mo', ZED, T)], T, { send: async () => '79', remove: async (id) => { removed.push(id); } });
+    expect(removed.sort()).toEqual(['77', '78']);
+  });
+
+  it('a team reporting him in one batch makes one message', async () => {
+    const db = getDb();
+    const posted: string[] = [];
+    const team = [report(db, '76561198000000001', 'Alice', ZED, T - 3000), report(db, CAROL, 'Carol', ZED, T - 2000), report(db, ZED_TEAM, 'Mo', ZED, T - 1000)];
+    expect(await alertReports(db, team, T, { send: async (t) => { posted.push(t); return '1'; }, remove: async () => {} })).toBe(3);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toContain('signalé 3 fois par 3 joueurs');
+    expect(posted[0]).toContain('👥 3 joueurs en moins de 30 min');
   });
 
   it('the message fits Discord with fifty long reports, and says how many it left out', () => {

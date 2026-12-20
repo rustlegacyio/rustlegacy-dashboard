@@ -184,7 +184,9 @@ export async function alertReports(
   db: Db, events: number[], now: number, channel: ReportChannel | ((text: string) => Promise<string | void>), baseUrl?: string,
 ): Promise<number> {
   const { send, remove } = typeof channel === 'function' ? { send: channel, remove: undefined } : channel;
-  let sent = 0;
+  // claimed reports, those naming a player gathered by player: a team's reports in one batch make one message, not one each
+  const alone: Found[] = [];
+  const byTarget = new Map<string, Found[]>();
   for (const id of events) {
     const f = db
       .prepare("SELECT id, ts, server, actor_name AS actorName, detail FROM events WHERE id = ? AND kind = 'FEEDBACK'")
@@ -193,20 +195,40 @@ export async function alertReports(
     const d = parseFeedbackDetail(f.detail);
     if (f.server !== WEB_SERVER && !isReport(d.type)) continue;
     if (!claim(db, f.id, now)) continue;
-    const target = d.target && isReport(d.type) ? d.target.steamId : null;
-    const history = target ? getReportsAgainst(db, target, 50) : [];
+    if (d.target && isReport(d.type)) byTarget.set(d.target.steamId, [...(byTarget.get(d.target.steamId) ?? []), f]);
+    else alone.push(f);
+  }
+  const release = (fs: Found[]) => { for (const f of fs) db.prepare('DELETE FROM report_alerts WHERE event_id = ?').run(f.id); };
+  let sent = 0;
+  for (const f of alone) {
     try {
-      const shown = target ? shownMessages(db, target) : [];
-      const messageId = await send(history.length ? groupMessage(history, baseUrl) : reportMessage(f, baseUrl));
+      await send(reportMessage(f, baseUrl));
       sent++;
-      if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, f.id);
-      for (const old of shown) {
-        if (remove) await remove(old.messageId).catch((e) => console.error('signalements : ancien message pas retiré', e instanceof Error ? e.message : e));
-        db.prepare('UPDATE report_alerts SET message_id = NULL WHERE event_id = ?').run(old.eventId);
-      }
     } catch (e) {
       console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
-      db.prepare('DELETE FROM report_alerts WHERE event_id = ?').run(f.id);
+      release([f]);
+    }
+  }
+  for (const [target, fs] of byTarget) {
+    const shown = shownMessages(db, target);
+    try {
+      const messageId = await send(groupMessage(getReportsAgainst(db, target, 50), baseUrl));
+      sent += fs.length;
+      const newest = Math.max(...fs.map((f) => f.id));
+      if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, newest);
+    } catch (e) {
+      console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
+      release(fs);
+      continue;
+    }
+    for (const old of shown) {
+      try {
+        if (remove) await remove(old.messageId);
+        db.prepare('UPDATE report_alerts SET message_id = NULL WHERE event_id = ?').run(old.eventId);
+      } catch (e) {
+        // kept: the next report about him tries again
+        console.error('signalements : ancien message pas retiré', e instanceof Error ? e.message : e);
+      }
     }
   }
   return sent;

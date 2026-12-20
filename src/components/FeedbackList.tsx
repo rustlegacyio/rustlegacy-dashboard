@@ -42,9 +42,9 @@ function PlayerReports({ g, t }: { g: ReportGroup; t: T }) {
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
         <span className="text-xs font-bold text-muted">{t.feedback.target}</span>
         <Link href={`/players/${g.target.steamId}`} className={`min-w-0 text-lg font-bold text-text ${nameLink}`}>{name}</Link>
-        <span className="font-bold text-text">{t.feedback.reported(g.reports.length, g.reporters)}</span>
+        <span className="min-w-0 font-bold text-text">{t.feedback.reported(g.reports.length, g.reporters)}</span>
         {types.map((k) => <KindChip key={k} chip="death" label={t.feedback.types[k]} className="flex-none" />)}
-        {g.together > 1 ? <span className="flex-none text-sm font-bold text-warn">{t.feedback.together(g.together)}</span> : null}
+        {g.together > 1 ? <span className="min-w-0 text-sm font-bold text-warn">{t.feedback.together(g.together)}</span> : null}
         {unread.length ? <span className="num flex-none text-xs font-bold">{t.feedback.unreadBadge(unread.length)}</span> : null}
         <span className="ml-auto flex flex-none items-center gap-3">
           {unread.length ? (
