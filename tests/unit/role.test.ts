@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isOpenPath, roleOf, viewerMay } from '../../src/lib/auth/role';
+import { isOpenPath, parseSettings, roleOf, viewerMay } from '../../src/lib/auth/role';
 
 const TEAM = 'team.cloudflareaccess.com';
 const env = { ACCESS_TEAM: TEAM, ACCESS_AUD: 'old-app, new-app', DASHBOARD_ADMINS: 'boss@example.com' };
@@ -81,5 +81,13 @@ describe('viewerMay', () => {
   it('open paths are exactly the ones that check their own token', () => {
     for (const p of ['/api/v2/ingest', '/api/ingest', '/api/agent/announcements', '/api/discord/kofi', '/api/telemetry', '/api/usage', '/api/reports', '/api/health']) expect(isOpenPath(p), p).toBe(true);
     for (const p of ['/api/moderation', '/api/servers', '/api/ingestx', '/api/chat', '/']) expect(isOpenPath(p), p).toBe(false);
+  });
+});
+
+describe('parseSettings (DATA_DIR/access.env)', () => {
+  it('reads the three keys, trims, ignores the rest', () => {
+    expect(parseSettings('ACCESS_TEAM= t.cloudflareaccess.com \r\n# note\nACCESS_AUD=a,b\nOTHER=x\nDASHBOARD_ADMINS=a@b.c')).toEqual({
+      ACCESS_TEAM: 't.cloudflareaccess.com', ACCESS_AUD: 'a,b', DASHBOARD_ADMINS: 'a@b.c',
+    });
   });
 });
