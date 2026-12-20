@@ -75,9 +75,9 @@ describe('viewerMay', () => {
     for (const r of all) for (const m of r.methods.filter((x) => x !== 'GET')) expect(viewerMay(m, r.path), `${m} ${r.path}`).toBe(false);
     expect(viewerMay('POST', '/players')).toBe(false);
   });
-  it('reads the moderation pages, not the machine, servers, logs or errors', () => {
-    for (const p of ['/', '/players', '/players/76561198000000001', '/activity', '/chat', '/feedback', '/moderation', '/bots', '/map']) expect(viewerMay('GET', p), p).toBe(true);
-    for (const p of ['/machine', '/servers', '/logs', '/errors', '/stats', '/community', '/usage', '/playersx', '/api/servers']) expect(viewerMay('GET', p), p).toBe(false);
+  it('reads the moderation pages, not the map, machine, servers, logs or errors', () => {
+    for (const p of ['/', '/players', '/players/76561198000000001', '/activity', '/chat', '/feedback', '/moderation', '/bots']) expect(viewerMay('GET', p), p).toBe(true);
+    for (const p of ['/map', '/machine', '/servers', '/logs', '/errors', '/stats', '/community', '/usage', '/playersx', '/api/servers']) expect(viewerMay('GET', p), p).toBe(false);
   });
   it('open paths are exactly the ones that check their own token', () => {
     for (const p of ['/api/v2/ingest', '/api/ingest', '/api/agent/announcements', '/api/discord/kofi', '/api/telemetry', '/api/usage', '/api/reports', '/api/health']) expect(isOpenPath(p), p).toBe(true);

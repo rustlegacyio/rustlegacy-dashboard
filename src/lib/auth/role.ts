@@ -10,8 +10,11 @@ export const ROLE_HEADER = 'x-dashboard-role';
 const OPEN_API = ['/api/v2/ingest', '/api/ingest', '/api/agent/', '/api/discord/', '/api/telemetry', '/api/usage', '/api/reports', '/api/health'];
 export const isOpenPath = (path: string) => OPEN_API.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`));
 
-/** Pages a viewer may open (and their sub-pages); everything else answers 403. Logs (raw lines, whispers) stay admin only. */
-export const VIEWER_PAGES = ['/', '/players', '/activity', '/chat', '/feedback', '/moderation', '/bots', '/map'];
+/**
+ * Pages a viewer may open (and their sub-pages); everything else answers 403. Logs (raw lines, whispers) stay admin only, and the
+ * map (every base and player at once) too while a moderator may play on the servers they read.
+ */
+export const VIEWER_PAGES = ['/', '/players', '/activity', '/chat', '/feedback', '/moderation', '/bots'];
 /** Read-only endpoints a viewer's pages call. */
 const VIEWER_API = ['/api/live', '/api/sbox/live'];
 /** Kinds a viewer never sees: private messages between players (and to or from the staff). */
