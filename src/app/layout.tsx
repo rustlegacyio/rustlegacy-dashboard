@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { JetBrains_Mono, Roboto_Condensed } from 'next/font/google';
 import { LangProvider } from '@/components/LangProvider';
+import { currentRole } from '@/lib/auth/current-role';
 import { getLang, getT } from '@/lib/i18n/server';
 import { MODE_SCRIPT } from '@/lib/mode';
 import './globals.css';
@@ -29,7 +30,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Sets data-theme before first paint (no flash of the wrong mode). */}
         <script dangerouslySetInnerHTML={{ __html: MODE_SCRIPT }} />
       </head>
-      <body>
+      {/* data-role=viewer hides every [data-admin] control (globals.css); the proxy refuses those writes anyway */}
+      <body data-role={await currentRole()}>
         <LangProvider lang={lang}>{children}</LangProvider>
       </body>
     </html>

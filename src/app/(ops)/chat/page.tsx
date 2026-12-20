@@ -6,6 +6,7 @@ import { Panel } from '@/components/Panel';
 import { segClass, segGroup } from '@/components/tab-class';
 import { type ChatFilter, getChatView, parseChatFilter } from '@/lib/chat';
 import { Icon } from '@/components/Icon';
+import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
 import { liveServers, parseScope, scopeEntries, scopeTargetLabel } from '@/lib/scope';
@@ -27,7 +28,8 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const servers = liveServers(scope, registry);
   const order = sp.order === 'asc' ? 'asc' : 'desc';
   const to = typeof sp.to === 'string' && STEAM_ID.test(sp.to) ? sp.to : undefined;
-  const filter = parseChatFilter(sp);
+  const admin = (await currentRole()) === 'admin';
+  const filter = { ...parseChatFilter(sp), noWhispers: !admin };
   const t = await getT();
   const v = getChatView(getDb(), servers, Date.now(), t, filter);
   const href = (p: { order?: string; to?: string } & Partial<ChatFilter>) => {
@@ -47,7 +49,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
     <>
       <PageHead title={t.screens['/chat']} icon="chat" />
       <Panel id="chat-title" title={t.chat.title} icon="chat" aside={t.chat.aside(v.lines.length, filter.from !== 'all' || filter.type !== 'all' || filter.q !== '')}>
-        <ChatInput key={to ?? ''} online={v.online} servers={servers} label={scopeTargetLabel(scope, registry, t)} lastPartner={v.lastPartner} prefill={target ? `/w ${target.name} ` : undefined} />
+        {admin ? <ChatInput key={to ?? ''} online={v.online} servers={servers} label={scopeTargetLabel(scope, registry, t)} lastPartner={v.lastPartner} prefill={target ? `/w ${target.name} ` : undefined} /> : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
           <ul className={segGroup} aria-label={t.chat.order}>
             {ORDERS.map((o) => (
@@ -68,7 +70,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
             ))}
           </ul>
           <ul className={segGroup} aria-label={t.chat.type}>
-            {TYPES.map((o) => (
+            {TYPES.filter((o) => admin || o !== 'private').map((o) => (
               <li key={o}>
                 <Link href={href({ type: o })} scroll={false} aria-current={filter.type === o ? 'true' : undefined} className={segClass(filter.type === o)}>
                   {t.chat.types[o]}

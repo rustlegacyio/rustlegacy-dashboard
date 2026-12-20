@@ -9,6 +9,7 @@ import { getOnline, type OnlinePlayer } from './queries/online';
 import type { ServerId } from './parse/types';
 
 export const CHAT_KINDS = ['CHAT', 'WHISPER', 'REPLY'];
+const WHISPER_KINDS = ['WHISPER', 'REPLY'];
 /** What is done rather than said: the game's « [Admin] » lines (bans, kicks, mutes, gifts, wipes) and the commands players type. */
 export const ACTION_KINDS = ['ADMIN', 'COMMAND'];
 export const CHAT_SIZE = 200;
@@ -17,7 +18,11 @@ export const CHAT_SIZE = 200;
  * Chat filters. `from`: the author (a player, the staff; « bots » = bot lines and players' whispers to bots, Bots page only,
  * never mixed in « all »); `type`: public chat, /w /r, or the admin actions and commands; `q`: in the name or text.
  */
-export type ChatFilter = { from: 'all' | 'players' | 'bots' | 'admin'; type: 'all' | 'public' | 'private' | 'actions'; q: string };
+export type ChatFilter = {
+  from: 'all' | 'players' | 'bots' | 'admin'; type: 'all' | 'public' | 'private' | 'actions'; q: string;
+  /** read-only role: no whisper, whoever wrote it */
+  noWhispers?: boolean;
+};
 export const NO_CHAT_FILTER: ChatFilter = { from: 'all', type: 'all', q: '' };
 const MAX_Q_LEN = 64;
 
@@ -30,8 +35,9 @@ export function parseChatFilter(sp: Record<string, string | string[] | undefined
 
 /** The last chat events matching `f`, newest first. */
 function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
-  const kinds = f.type === 'public' ? ['CHAT'] : f.type === 'private' ? ['WHISPER', 'REPLY']
-    : f.type === 'actions' ? ACTION_KINDS : [...CHAT_KINDS, ...ACTION_KINDS];
+  const kinds = (f.type === 'public' ? ['CHAT'] : f.type === 'private' ? ['WHISPER', 'REPLY']
+    : f.type === 'actions' ? ACTION_KINDS : [...CHAT_KINDS, ...ACTION_KINDS]).filter((k) => !f.noWhispers || !WHISPER_KINDS.includes(k));
+  if (!kinds.length) return [];
   const s = inServers(servers);
   const where = [s.sql, `kind IN (${kinds.map(() => '?').join(', ')})`];
   const args: (string | number)[] = [...s.params, ...kinds];
@@ -56,7 +62,7 @@ function dashboardEvents(db: Db, servers: number[], nowMs: number, f: ChatFilter
   const q = f.q.toLowerCase();
   return announcementEvents(db, servers, CHAT_SIZE, nowMs, t).filter(
     (e) =>
-      (f.type === 'all' || (f.type === 'private') === (e.kind === 'WHISPER')) &&
+      (f.type === 'all' || (f.type === 'private') === (e.kind === 'WHISPER')) && !(f.noWhispers && e.kind === 'WHISPER') &&
       (!q || `${e.actorName ?? ''} ${e.detail ?? ''}`.toLowerCase().includes(q)),
   );
 }

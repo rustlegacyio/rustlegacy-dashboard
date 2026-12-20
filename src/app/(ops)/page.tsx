@@ -8,6 +8,8 @@ import { OnlineList } from '@/components/OnlineList';
 import { Panel } from '@/components/Panel';
 import { PlayersChart } from '@/components/PlayersChart';
 import { ServerStates } from '@/components/ServerStates';
+import { currentRole } from '@/lib/auth/current-role';
+import { VIEWER_HIDDEN_KINDS } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getNotice } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
@@ -20,6 +22,7 @@ export const dynamic = 'force-dynamic';
 export default async function LivePage({ searchParams }: { searchParams: Promise<{ server?: string | string[]; region?: string | string[] }> }) {
   const scope = parseScope(await searchParams);
   const official = canGameBan();
+  const admin = (await currentRole()) === 'admin';
   const [t, notice] = await Promise.all([getT(), official ? getNotice() : null]);
   const registry = listServers(getDb());
   const servers = liveServers(scope, registry);
@@ -63,17 +66,19 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         <OnlineList players={v.online} known={known} servers={servers} names={names} t={t} />
       </div>
 
-      <Panel id="announce-title" title={t.live.announce} icon="announce" aside={scopeTargetLabel(scope, registry, t)}>
-        <AnnounceForm servers={servers} label={scopeTargetLabel(scope, registry, t)} />
-      </Panel>
+      {admin ? (
+        <Panel id="announce-title" title={t.live.announce} icon="announce" aside={scopeTargetLabel(scope, registry, t)}>
+          <AnnounceForm servers={servers} label={scopeTargetLabel(scope, registry, t)} />
+        </Panel>
+      ) : null}
 
-      {official ? (
+      {official && admin ? (
         <Panel id="notice-title" title={t.notice.title} icon="announce">
           <NoticeForm notice={notice} servers={registry.filter((s) => s.archivedAt === null).map(({ id, name }) => ({ id, name }))} />
         </Panel>
       ) : null}
 
-      <ActivityFeed events={v.activity} t={t} />
+      <ActivityFeed events={admin ? v.activity : v.activity.filter((e) => !VIEWER_HIDDEN_KINDS.includes(e.kind))} t={t} />
     </>
   );
 }

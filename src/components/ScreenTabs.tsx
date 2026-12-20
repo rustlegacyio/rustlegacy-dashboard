@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { scopeHref } from '@/lib/scope';
+import { VIEWER_PAGES } from '@/lib/auth/role';
 import { SCREENS } from '@/lib/screens';
 import { Icon, type IconName } from './Icon';
 import { useT } from './LangProvider';
@@ -24,7 +25,7 @@ export function ScreenTabs({ feedbackUnread = 0, community = false }: { feedback
         {SCREENS.filter((s) => community || (s.href !== '/community' && s.href !== '/usage')).map((s) => {
           const active = s.href === '/' ? pathname === '/' : pathname.startsWith(s.href);
           return (
-            <li key={s.href}>
+            <li key={s.href} data-admin={VIEWER_PAGES.includes(s.href) ? undefined : ''}>
               {s.enabled ? (
                 <Link href={scopeHref(s.href, '', scope)} aria-current={active ? 'page' : undefined} className={`${tabClass(active)} gap-2`}>
                   <Icon name={SCREEN_ICONS[s.href]} className={active ? '' : 'text-muted'} />

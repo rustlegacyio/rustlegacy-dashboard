@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlayerCard } from '@/components/PlayerCard';
 import { banEvidence } from '@/lib/bans';
+import { currentRole } from '@/lib/auth/current-role';
+import { VIEWER_HIDDEN_KINDS } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBan } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
@@ -15,11 +17,13 @@ export default async function PlayerPage({ params, searchParams }: {
   params: Promise<{ steamId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const db = getDb();
-  const view = getPlayerView(db, (await params).steamId);
-  if (!view) notFound();
+  const found = getPlayerView(db, (await params).steamId);
+  if (!found) notFound();
+  const admin = (await currentRole()) === 'admin';
+  const view = admin ? found : { ...found, events: found.events.filter((e) => !VIEWER_HIDDEN_KINDS.includes(e.kind)) };
   const from = (await searchParams).ban;
   const [t, country, gameBan] = await Promise.all([getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId)]);
-  const ban = typeof from === 'string' ? banEvidence(db, view.player.steamId, from, view.moderation, view.sessions[0]?.server ?? null) : null;
+  const ban = admin && typeof from === 'string' ? banEvidence(db, view.player.steamId, from, view.moderation, view.sessions[0]?.server ?? null) : null;
   return (
     <>
       <Link href="/players" className="font-bold text-sm text-muted hover:text-text">{t.player.allPlayers}</Link>

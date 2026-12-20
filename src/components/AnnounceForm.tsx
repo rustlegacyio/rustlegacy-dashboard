@@ -42,7 +42,7 @@ export function AnnounceForm({ servers, label }: { servers: number[]; label: str
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+    <form data-admin onSubmit={submit} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <div className="flex flex-col gap-1">
         <label htmlFor="announce-text" className="font-bold text-sm text-muted">{t.send.message}</label>
         <input

@@ -56,7 +56,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan =
 
   const detail = (x: AccessBan) => [x.reason, x.by ? t.admin.by(x.by) : null].filter(Boolean).join(' · ');
   const lift = (label: string, body: object, question: string) => (
-    <button type="button" disabled={busy} className={smallButton} onClick={() => void order(body, question)}>{label}</button>
+    <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void order(body, question)}>{label}</button>
   );
 
   return (
@@ -71,7 +71,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan =
         </p>
         {gameBan && canGameBan ? lift(b.unban, { action: 'unban', scope: 'game' }, b.confirmUnbanGame(name)) : null}
         {open ? null : (
-          <button type="button" className={`${keyButton} ml-auto`} onClick={() => setOpen(true)}>{b.open}</button>
+          <button data-admin type="button" className={`${keyButton} ml-auto`} onClick={() => setOpen(true)}>{b.open}</button>
         )}
       </div>
 
@@ -134,7 +134,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan =
       ) : (
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">{m.other}</summary>
-          <form onSubmit={submit} className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] md:items-end">
+          <form data-admin onSubmit={submit} className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] md:items-end">
             <div className="flex flex-col gap-1">
               <label htmlFor="mod-action" className="font-bold text-sm text-muted">{m.action}</label>
               <select id="mod-action" className={control} value={action} onChange={(e) => setAction(e.target.value as OtherAction)}>

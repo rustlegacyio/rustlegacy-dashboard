@@ -88,7 +88,7 @@ export function BansList({ rows, ready, canGameBan }: { rows: BanRow[]; ready: n
                     </p>
                   ))}
                 </div>
-                {lift ? <button type="button" disabled={busy} className={smallButton} onClick={() => void unban(r)} aria-label={`${b.unban} ${r.name ?? r.steamId}`}>{b.unban}</button> : null}
+                {lift ? <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void unban(r)} aria-label={`${b.unban} ${r.name ?? r.steamId}`}>{b.unban}</button> : null}
               </li>
             );
           })}

@@ -31,7 +31,7 @@ export function DiscordErase({ steamId }: { steamId: string }) {
   }
 
   return (
-    <span className="flex flex-none items-center gap-2">
+    <span data-admin className="flex flex-none items-center gap-2">
       <button
         type="button" onClick={erase} disabled={busy}
         className="min-h-9 border border-muted px-3 text-[13px] font-bold text-text hover:bg-line disabled:opacity-50"

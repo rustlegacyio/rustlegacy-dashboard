@@ -157,6 +157,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `REPORT_TOKEN`, `REPORT_WEBHOOK_URL`, `DASHBOARD_URL` | `DASHBOARD_URL` is the public address of this dashboard, for the links in the Discord alerts; the other two are for the official dashboard only: `REPORT_TOKEN` opens `POST /api/reports` (reports from the website, Bearer token; unset = refused; deleted after 12 months); `REPORT_WEBHOOK_URL` is a private staff Discord webhook told of each new report about a player (in game or from the site) |
 | `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies; Usage page: anonymous statistics of the players who agreed); otherwise `/api/telemetry` and `/api/usage` answer 404 and the pages do not exist |
 | `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io; with both, the ban form can also ban from the whole game (the ban is also ordered to every server, so a connected player is kicked within seconds), and a player one of its servers bans by itself (anti-cheat) is banned from it for good |
+| `ACCESS_TEAM`, `ACCESS_AUD`, `DASHBOARD_ADMINS` | [roles](#-access): your Access team domain (`x.cloudflareaccess.com`), the AUD tag of each Access application in front of the dashboard (comma-separated), the admins' e-mail addresses; unset = everyone who reaches the dashboard is admin |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
 
 ## 🔒 Access
@@ -164,6 +165,12 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 The app has no login: put an authenticating proxy in front of it. The official dashboard uses Cloudflare Zero Trust
 (Access) through a Cloudflare tunnel, so its origin has no open port. If the origin's port is reachable from the
 Internet without the proxy, the whole dashboard is public.
+
+**Roles (optional, Cloudflare Access only).** With `ACCESS_TEAM` and `ACCESS_AUD` set, the dashboard checks the signed
+`Cf-Access-Jwt-Assertion` token on every request (no token: 401). An address of `DASHBOARD_ADMINS` is admin; anyone else your Access
+policies let in reads only: Live, Players, Activity, Chat, Feedback, Moderation, Bots and Map, without whispers and without any
+button that sends or changes something (every write answers 403, `src/proxy.ts`). The official dashboard lets its Discord
+moderators in that way.
 
 These paths must bypass the proxy's login (they check their own token, or none):
 

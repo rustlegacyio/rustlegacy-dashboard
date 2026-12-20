@@ -263,3 +263,6 @@ body {
   50% { opacity: 0.45; }
 }
 .skeleton { animation: skeleton 1.2s ease-in-out infinite; }
+
+/* Read-only role (moderators): controls that write are hidden; src/proxy.ts refuses them anyway. */
+[data-role="viewer"] [data-admin] { display: none !important; }

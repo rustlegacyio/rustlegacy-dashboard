@@ -30,7 +30,7 @@ export function FeedbackReadButton({ id, read }: { id: number; read: boolean }) 
   }
 
   return (
-    <span className="flex flex-none items-center gap-2">
+    <span data-admin className="flex flex-none items-center gap-2">
       {failed ? <span role="alert" className="text-xs text-critical">{t.feedback.failed}</span> : null}
       <button
         type="button" onClick={toggle} disabled={busy}

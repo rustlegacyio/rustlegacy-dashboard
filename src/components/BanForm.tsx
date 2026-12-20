@@ -84,7 +84,7 @@ export function BanForm({ steamId, name, servers, evidence, defaultServer, canGa
 
   const radio = 'flex min-h-11 cursor-pointer items-start gap-2 border border-line bg-bar px-3 py-2.5 has-[:checked]:border-accent-bright';
   return (
-    <form id="ban" onSubmit={submit} aria-labelledby="ban-title" className="flex scroll-mt-4 flex-col gap-4 border-l-4 border-accent-bright bg-bar/40 p-4">
+    <form data-admin id="ban" onSubmit={submit} aria-labelledby="ban-title" className="flex scroll-mt-4 flex-col gap-4 border-l-4 border-accent-bright bg-bar/40 p-4">
       <h3 id="ban-title" className="text-lg font-bold">
         {b.title(name ?? steamId)} <span className="num text-xs font-normal text-muted">{steamId}</span>
       </h3>

@@ -5,6 +5,7 @@ import { Panel } from '@/components/Panel';
 import { RolesPanel } from '@/components/RolesPanel';
 import { SuspectsList } from '@/components/Suspicion';
 import { listAllBans, serverRoles } from '@/lib/bans';
+import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBans } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
@@ -37,7 +38,7 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
       <PageHead title={t.screens['/moderation']} icon="admin" />
       <Panel id="bans-title" title={b.listTitle} icon="admin" aside={b.count(rows.length)}>
         {game === undefined ? <p className="text-sm text-warn">{t.mod.gameBanUnknown}</p> : null}
-        <form action="/moderation" method="get" className="flex flex-wrap items-end gap-2">
+        <form data-admin action="/moderation" method="get" className="flex flex-wrap items-end gap-2">
           <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1 md:max-w-md">
             <label htmlFor="ban-id" className="text-sm font-bold text-muted">{b.banId}</label>
             <input id="ban-id" name="ban" className={control} defaultValue={typed} autoComplete="off" aria-invalid={typed !== '' && !steamId} />
@@ -58,9 +59,11 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
           <SuspectsList rows={suspects} t={t} />
         </Panel>
       ) : null}
-      <Panel id="roles-title" title={t.roles.title} icon="players">
-        <RolesPanel servers={serverRoles(db, nowMs)} />
-      </Panel>
+      {(await currentRole()) === 'admin' ? (
+        <Panel id="roles-title" title={t.roles.title} icon="players">
+          <RolesPanel servers={serverRoles(db, nowMs)} />
+        </Panel>
+      ) : null}
     </>
   );
 }

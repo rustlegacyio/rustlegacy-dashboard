@@ -120,7 +120,7 @@ export function ChatInput({ online, servers, label, lastPartner, prefill }: {
 
   const listId = 'chat-suggestions';
   return (
-    <form id="reply" onSubmit={submit} className="flex flex-col gap-2">
+    <form data-admin id="reply" onSubmit={submit} className="flex flex-col gap-2">
       <label htmlFor="chat-text" className="sr-only">{t.send.asAdmin}</label>
       <div className="flex gap-2">
         <input

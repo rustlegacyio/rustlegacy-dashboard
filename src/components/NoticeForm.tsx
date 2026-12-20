@@ -44,7 +44,7 @@ export function NoticeForm({ notice, servers }: { notice: Notice | null | undefi
   }
 
   return (
-    <form onSubmit={publish} className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
+    <form data-admin onSubmit={publish} className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
       <div className="flex flex-wrap items-center gap-3 text-sm sm:col-span-3">
         <p className={notice === undefined ? 'text-warn' : notice ? 'font-bold' : 'text-muted'}>
           {notice === undefined ? n.unknown : notice ? `${n.live(t.dateTime(notice.until))}${notice.servers ? ` · ${n.down}${notice.servers.join(', ')}` : ''}${notice.text ? ` · ${notice.text}` : ''}` : n.none}
