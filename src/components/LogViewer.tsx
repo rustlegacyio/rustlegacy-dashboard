@@ -63,7 +63,7 @@ function Line({ row, q, t }: { row: LogRow; q: string; t: T }) {
         <span className="num min-w-0 basis-full break-all text-[13px] sm:basis-0 sm:flex-1"><Marked text={text} q={q} /></span>
       )}
       {ids.map((id) => (
-        <Link key={id} href={banHref(id, `log:${row.server}:${row.ts}`)} className="flex-none text-xs font-bold underline underline-offset-2">
+        <Link data-admin key={id} href={banHref(id, `log:${row.server}:${row.ts}`)} className="flex-none text-xs font-bold underline underline-offset-2">
           {t.bans.open}<span className="num font-normal text-muted"> …{id.slice(-4)}</span><span className="sr-only"> {id}</span>
         </Link>
       ))}

@@ -37,7 +37,7 @@ export function PlayerRecord({ steamId, items, nowMs, t }: { steamId: string; it
           );
           side = (
             <>
-              {f.read ? <span className="text-xs text-muted">{t.feedback.isRead}</span> : <Link href={banHref(steamId, `report:${f.id}`)} className={link}>{t.bans.open}</Link>}
+              {f.read ? <span className="text-xs text-muted">{t.feedback.isRead}</span> : <Link data-admin href={banHref(steamId, `report:${f.id}`)} className={link}>{t.bans.open}</Link>}
               <FeedbackReadButton id={f.id} read={f.read} />
             </>
           );
@@ -46,7 +46,7 @@ export function PlayerRecord({ steamId, items, nowMs, t }: { steamId: string; it
           label = 'ANTI-CHEAT';
           where = `#${it.server}`;
           body = <span className="break-words">{it.line.slice(it.line.indexOf('[AntiCheat]') + '[AntiCheat]'.length).trim()}</span>;
-          side = <Link href={banHref(steamId, `log:${it.server}:${it.ts}`)} className={link}>{t.bans.open}</Link>;
+          side = <Link data-admin href={banHref(steamId, `log:${it.server}:${it.ts}`)} className={link}>{t.bans.open}</Link>;
         } else if (it.kind === 'sanction') {
           const s = it.sanction;
           chip = s.action === 'ban' ? 'admin' : 'join';

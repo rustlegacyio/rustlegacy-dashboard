@@ -47,7 +47,7 @@ export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; fi
             <span className="flex-none text-xs font-bold">{f.read ? t.feedback.isRead : t.feedback.isUnread}</span>
             <span className="ml-auto flex flex-none items-center gap-3">
               {f.target && isReport(f.type) && !f.read ? (
-                <Link href={banHref(f.target.steamId, `report:${f.id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
+                <Link data-admin href={banHref(f.target.steamId, `report:${f.id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
                   {t.bans.open}<span className="sr-only"> {shownName(f.target.name, f.target.steamId)}</span>
                 </Link>
               ) : null}

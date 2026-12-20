@@ -64,12 +64,12 @@ export function ChatLog({ lines, newestFirst, online, replyHref, filtered = fals
               </span>
               <span className="num ml-auto flex flex-none items-baseline gap-3 text-xs text-muted sm:ml-0">
                 {l.authorId && online.has(l.authorId) ? (
-                  <Link href={replyHref(l.authorId)} scroll={false} className="font-bold text-text underline underline-offset-2">
+                  <Link data-admin href={replyHref(l.authorId)} scroll={false} className="font-bold text-text underline underline-offset-2">
                     {t.chatLog.reply}<span className="sr-only">{t.chatLog.replyTo(l.author)}</span>
                   </Link>
                 ) : null}
                 {l.authorId && STEAM_ID.test(l.authorId) ? (
-                  <Link href={banHref(l.authorId, `chat:${l.id}`)} className="font-bold text-text underline underline-offset-2">
+                  <Link data-admin href={banHref(l.authorId, `chat:${l.id}`)} className="font-bold text-text underline underline-offset-2">
                     {t.bans.open}<span className="sr-only"> {l.author}</span>
                   </Link>
                 ) : null}
