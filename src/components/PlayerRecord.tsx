@@ -18,7 +18,7 @@ export function PlayerRecord({ steamId, items, nowMs, t }: { steamId: string; it
   const minutes = (m: number | null) => (m === 0 ? t.bans.permanent : m === null ? '' : t.duration(m * 60));
   return (
     <ol aria-label={r.title}>
-      {items.map((it) => {
+      {items.map((it, i) => {
         let chip: Parameters<typeof KindChip>[0]['chip'] = 'admin';
         let label = '';
         let where = '';
@@ -91,7 +91,7 @@ export function PlayerRecord({ steamId, items, nowMs, t }: { steamId: string; it
           side = <span className="text-xs text-muted">{it.ban.by ? t.admin.by(it.ban.by) : r.inGame}</span>;
         }
         return (
-          <li key={`${it.kind}-${it.ts}-${where}-${label}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-2">
+          <li key={`${it.kind}-${it.ts}-${where}-${label}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-2">
             <time dateTime={new Date(it.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(it.ts)}</time>
             <KindChip chip={chip} label={label} className="flex-none" />
             <span className="num flex-none text-xs text-muted">{where}</span>

@@ -5,7 +5,8 @@ import { playerModeration, recentModeration, type Sanctions, sanctionsBySteamId,
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
 import { getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
-import { antiCheatLines } from '../queries/logs';
+import { allAntiCheatLines, antiCheatLines } from '../queries/logs';
+import { envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst } from '../feedback';
 import { escapeLike } from '../queries/util';
 import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-params';
@@ -44,7 +45,12 @@ export type PlayerView = PlayerProfile & {
   moderation: ServerModeration[];
   /** Reports naming this player, the game's [AntiCheat] warnings about them, and the sanctions, newest first. */
   record: RecordItem[];
+  /** Score of the last 7 days (null without ANTICHEAT_RULES or without a counted line) and the lines of weight 0 left out of the record. */
+  suspicion: Suspicion | null; hiddenLines: number;
 };
+
+const WEEK_MS = 7 * 86_400_000;
+const RECORD_LINES = 20;
 
 /** null for a malformed or unknown SteamID: the page answers with the 404 « Joueur introuvable ». */
 export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): PlayerView | null {
@@ -53,11 +59,16 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   if (!profile) return null;
   const me = getOnline(db, nowMs).find((o) => o.steamId === steamId);
   const moderation = playerModeration(db, steamId, nowMs);
+  const rules = envRules();
+  // with rules, read deeper: the 20 latest lines can all be weight 0 and hide the ones that count
+  const lines = antiCheatLines(db, steamId, nowMs, rules.length ? 2000 : RECORD_LINES);
+  const shown = lines.filter((l) => worthShowing(l.line, rules));
+  const suspicion = rules.length ? scorePlayers(lines.filter((l) => l.ts >= nowMs - WEEK_MS), rules).find((s) => s.steamId === steamId) ?? null : null;
   const record = buildRecord({
-    reports: getReportsAgainst(db, steamId), antiCheat: antiCheatLines(db, steamId, nowMs), sanctions: playerSanctions(db, steamId),
+    reports: getReportsAgainst(db, steamId), antiCheat: shown.slice(0, RECORD_LINES), sanctions: playerSanctions(db, steamId),
     orders: recentModeration(db, steamId, 100), servers: moderation,
   });
-  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record };
+  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length };
 }
 
 export type ActivityView = { events: EventRow[]; nextBeforeId: number | null; playerNotFound: boolean };
@@ -87,4 +98,11 @@ export function getActivityView(db: Db, p: ActivityParams): ActivityView {
     nextBeforeId: found.length > ACTIVITY_PAGE_SIZE ? events[events.length - 1].id : null,
     playerNotFound: false,
   };
+}
+
+/** Players not in `banned` whose score over the last 7 days reaches `min`, highest first; null without ANTICHEAT_RULES. */
+export function getSuspects(db: Db, nowMs: number, banned: Set<string>, min = 8, limit = 30): Suspicion[] | null {
+  const rules = envRules();
+  if (!rules.length) return null;
+  return scorePlayers(allAntiCheatLines(db, nowMs - WEEK_MS), rules).filter((s) => s.score >= min && !banned.has(s.steamId)).slice(0, limit);
 }

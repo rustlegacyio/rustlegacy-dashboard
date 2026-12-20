@@ -3,6 +3,7 @@ import { BansList } from '@/components/BansList';
 import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
 import { RolesPanel } from '@/components/RolesPanel';
+import { SuspectsList } from '@/components/Suspicion';
 import { listAllBans, serverRoles } from '@/lib/bans';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBans } from '@/lib/game-bans';
@@ -10,6 +11,7 @@ import { getT } from '@/lib/i18n/server';
 import { playerModeration } from '@/lib/moderation';
 import { steamIdIn } from '@/lib/moderation-shared';
 import { playerNames } from '@/lib/queries/players';
+import { getSuspects } from '@/lib/screens/views';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +31,7 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
   const states = playerModeration(db, steamId ?? '0', nowMs);
   const ready = states.filter((s) => !s.blocker);
   const b = t.bans;
+  const suspects = getSuspects(db, nowMs, new Set(rows.map((r) => r.steamId)));
   return (
     <>
       <PageHead title={t.screens['/moderation']} icon="admin" />
@@ -50,6 +53,11 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
         ) : null}
         <BansList rows={rows} ready={ready.map((s) => s.server)} canGameBan={official} />
       </Panel>
+      {suspects ? (
+        <Panel id="suspects-title" title={t.suspicion.title} icon="admin" aside={t.suspicion.aside}>
+          <SuspectsList rows={suspects} t={t} />
+        </Panel>
+      ) : null}
       <Panel id="roles-title" title={t.roles.title} icon="players">
         <RolesPanel servers={serverRoles(db, nowMs)} />
       </Panel>

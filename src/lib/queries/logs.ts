@@ -47,6 +47,11 @@ export function antiCheatLines(db: Db, steamId: string, nowMs: number, limit = 2
   return db.prepare(ANTICHEAT_SQL).all(nowMs - days * 86_400_000, `%(${steamId})%`, limit) as RawLogRow[];
 }
 
+/** Every « [AntiCheat] » warning since `sinceMs`, newest first: the suspects of the Moderation page. */
+export function allAntiCheatLines(db: Db, sinceMs: number, limit = 50_000): RawLogRow[] {
+  return db.prepare(ANTICHEAT_SQL).all(sinceMs, '%', limit) as RawLogRow[];
+}
+
 /**
  * The LIKE '%[AntiCheat]%' term must stay as written: it is what lets SQLite use idx_raw_logs_anticheat (db/migrate).
  * The tag must open the line (« Warning: » from the game's own feed, nothing left by the agent once it strips the journal

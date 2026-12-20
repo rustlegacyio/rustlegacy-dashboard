@@ -11,6 +11,7 @@ import { Panel } from './Panel';
 import type { BanEvidence } from './BanForm';
 import { PlayerModeration } from './PlayerModeration';
 import { PlayerRecord } from './PlayerRecord';
+import { SuspicionLine } from './Suspicion';
 
 export function PlayerCard({ view, country = null, gameBan = null, canGameBan = false, ban = null, t }: {
   view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; canGameBan?: boolean;
@@ -102,6 +103,7 @@ export function PlayerCard({ view, country = null, gameBan = null, canGameBan = 
         />
 
         <Panel id="player-record-title" title={t.record.title} icon="feedback" aside={t.record.aside} className="lg:col-span-2">
+          <SuspicionLine s={view.suspicion} hidden={view.hiddenLines} t={t} />
           <PlayerRecord steamId={p.steamId} items={view.record} nowMs={nowMs} t={t} />
         </Panel>
 

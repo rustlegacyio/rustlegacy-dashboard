@@ -395,6 +395,15 @@ const en: T = {
     pendingN: (n) => `${n} server${n === 1 ? '' : 's'} waiting`,
     inGame: 'set in game',
   },
+  suspicion: {
+    title: "Suspects (7 days)",
+    aside: "not banned yet, noise left out",
+    score: (n: number) => `Suspicion ${n}`,
+    noneTitle: "No suspects",
+    none: "No player who is not banned yet reaches 8 points in 7 days.",
+    hidden: (n: number) => `${n} line${n > 1 ? 's' : ''} of no value hidden`,
+    explain: "Each kind of warning counts once per quarter hour, three times at most, times its weight. The score says whom to look at first: it is not evidence.",
+  },
   charts: {
     time: 'Time',
     styles: ['thin line', 'thick line', 'thin dashes', 'thick dashes', 'thin dots', 'thick dots'],

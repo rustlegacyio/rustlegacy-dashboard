@@ -394,6 +394,15 @@ const es: T = {
     pendingN: (n) => `${n} servidor${n === 1 ? '' : 'es'} en espera`,
     inGame: 'puesto en el juego',
   },
+  suspicion: {
+    title: "Sospechosos (7 días)",
+    aside: "aún sin ban, sin ruido",
+    score: (n: number) => `Sospecha ${n}`,
+    noneTitle: "Ningún sospechoso",
+    none: "Ningún jugador aún sin ban llega a 8 puntos en 7 días.",
+    hidden: (n: number) => `${n} línea${n > 1 ? 's' : ''} sin valor oculta${n > 1 ? 's' : ''}`,
+    explain: "Cada tipo de alerta cuenta una vez por cuarto de hora, tres veces como máximo, por su peso. La puntuación dice a quién mirar primero: no es una prueba.",
+  },
   charts: {
     time: 'Hora',
     styles: ['trazo fino', 'trazo grueso', 'guiones finos', 'guiones gruesos', 'puntos finos', 'puntos gruesos'],

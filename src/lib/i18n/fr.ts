@@ -398,6 +398,15 @@ const fr = {
     pendingN: (n: number) => `${n} serveur${n > 1 ? 's' : ''} en attente`,
     inGame: 'posé en jeu',
   },
+  suspicion: {
+    title: "Suspects (7 jours)",
+    aside: "pas encore bannis, bruit exclu",
+    score: (n: number) => `Suspicion ${n}`,
+    noneTitle: "Aucun suspect",
+    none: "Aucun joueur pas encore banni n'atteint 8 points en 7 jours.",
+    hidden: (n: number) => `${n} ligne${n > 1 ? 's' : ''} sans valeur masquée${n > 1 ? 's' : ''}`,
+    explain: "Chaque sorte d'alerte compte une fois par quart d'heure, trois fois au plus, multipliée par son poids. Le score dit qui regarder d'abord : ce n'est pas une preuve.",
+  },
   charts: {
     time: 'Heure',
     styles: ['trait fin', 'trait épais', 'tirets fins', 'tirets épais', 'pointillés fins', 'pointillés épais'],

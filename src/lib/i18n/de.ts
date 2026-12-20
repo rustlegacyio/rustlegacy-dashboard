@@ -394,6 +394,15 @@ const de: T = {
     pendingN: (n) => `${n} Server wartend`,
     inGame: 'im Spiel gesetzt',
   },
+  suspicion: {
+    title: "Verdächtige (7 Tage)",
+    aside: "noch nicht gebannt, ohne Rauschen",
+    score: (n: number) => `Verdacht ${n}`,
+    noneTitle: "Keine Verdächtigen",
+    none: "Kein noch nicht gebannter Spieler erreicht 8 Punkte in 7 Tagen.",
+    hidden: (n: number) => `${n} wertlose Zeile${n > 1 ? 'n' : ''} ausgeblendet`,
+    explain: "Jede Art von Warnung zählt einmal pro Viertelstunde, höchstens dreimal, mal ihrem Gewicht. Die Punkte sagen, wen man zuerst ansieht: Sie sind kein Beweis.",
+  },
   charts: {
     time: 'Uhrzeit',
     styles: ['dünne Linie', 'dicke Linie', 'dünne Striche', 'dicke Striche', 'dünne Punkte', 'dicke Punkte'],

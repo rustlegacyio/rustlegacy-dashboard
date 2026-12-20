@@ -395,6 +395,15 @@ const pt: T = {
     pendingN: (n) => `${n} servidor${n === 1 ? '' : 'es'} aguardando`,
     inGame: 'feito no jogo',
   },
+  suspicion: {
+    title: "Suspeitos (7 dias)",
+    aside: "ainda não banidos, sem ruído",
+    score: (n: number) => `Suspeita ${n}`,
+    noneTitle: "Nenhum suspeito",
+    none: "Nenhum jogador ainda não banido chega a 8 pontos em 7 dias.",
+    hidden: (n: number) => `${n} linha${n > 1 ? 's' : ''} sem valor oculta${n > 1 ? 's' : ''}`,
+    explain: "Cada tipo de alerta conta uma vez por quarto de hora, três vezes no máximo, vezes o seu peso. A pontuação diz quem olhar primeiro: não é prova.",
+  },
   charts: {
     time: 'Hora',
     styles: ['traço fino', 'traço grosso', 'tracejado fino', 'tracejado grosso', 'pontilhado fino', 'pontilhado grosso'],
