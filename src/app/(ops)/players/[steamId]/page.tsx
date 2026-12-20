@@ -20,7 +20,7 @@ export default async function PlayerPage({ params, searchParams }: {
   const found = getPlayerView(db, (await params).steamId);
   if (!found) notFound();
   const admin = (await currentRole()) === 'admin';
-  const view = admin ? found : { ...found, events: found.events.filter((e) => !viewerHides(e)) };
+  const view = admin ? found : { ...found, events: found.events.filter((e) => !viewerHides(e)), lastPosition: null } // moderators play too: no player's whereabouts;
   const from = (await searchParams).ban;
   const [t, country, gameBan] = await Promise.all([getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId)]);
   const ban = admin && typeof from === 'string' ? banEvidence(db, view.player.steamId, from, view.moderation, view.sessions[0]?.server ?? null) : null;
