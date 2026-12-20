@@ -86,17 +86,18 @@ describe('chat view', () => {
     expect(kinds({ q: '100%' })).toEqual([]); // LIKE metacharacters are literal
     expect(parseChatFilter({ from: 'x', type: ['public'], q: '  a  ' })).toEqual({ from: 'all', type: 'all', q: 'a' });
   });
-  it('the read-only role sees no whisper, players\' or the dashboard\'s', () => {
+  it('the read-only role sees no whisper and no channel line', () => {
     applyBatch(db, {
       agent_version: 't', batch: [
         { server: 1, ts: T0 - 60, cursor: 'w1', line: `[Activity] WHISPER Alice (${ALICE}) to=Bob (${BOB}) :: secret` },
         { server: 1, ts: T0 - 50, cursor: 'w2', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 salut` },
+        { server: 1, ts: T0 - 40, cursor: 'w3', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 [Team] raid at f10` },
       ],
     }, T0);
     const kinds = (sp: Record<string, string>, noWhispers: boolean) =>
       getChatView(db, [1], T0, fr, { ...parseChatFilter(sp), noWhispers }).lines.map((l) => l.kind);
-    expect(kinds({}, false)).toEqual(['WHISPER', 'CHAT']);
-    expect(kinds({}, true)).toEqual(['CHAT']);
+    expect(kinds({}, false)).toEqual(['WHISPER', 'CHAT', 'CHAT']);
+    expect(kinds({}, true)).toEqual(['CHAT']); // no whisper, no [Team] line
     expect(kinds({ type: 'private' }, true)).toEqual([]);
   });
   it('shows the admin actions and the commands players type, and isolates them', () => {

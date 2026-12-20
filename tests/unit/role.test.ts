@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseSettings } from '../../src/lib/auth/access-env';
-import { isOpenPath, roleOf, viewerMay } from '../../src/lib/auth/role';
+import { isOpenPath, roleOf, viewerHides, viewerMay } from '../../src/lib/auth/role';
 
 const TEAM = 'team.cloudflareaccess.com';
 const env = { ACCESS_TEAM: TEAM, ACCESS_AUD: 'old-app, new-app', DASHBOARD_ADMINS: 'boss@example.com' };
@@ -90,5 +90,15 @@ describe('parseSettings (DATA_DIR/access.env)', () => {
     expect(parseSettings('ACCESS_TEAM= t.cloudflareaccess.com \r\n# note\nACCESS_AUD=a,b\nOTHER=x\nDASHBOARD_ADMINS=a@b.c')).toEqual({
       ACCESS_TEAM: 't.cloudflareaccess.com', ACCESS_AUD: 'a,b', DASHBOARD_ADMINS: 'a@b.c',
     });
+  });
+});
+
+describe('viewerHides', () => {
+  it('whispers and channel lines, not public chat', () => {
+    expect(viewerHides({ kind: 'WHISPER', detail: 'to=x :: y' })).toBe(true);
+    expect(viewerHides({ kind: 'CHAT', detail: '[Team] raid at f10' })).toBe(true);
+    expect(viewerHides({ kind: 'CHAT', detail: '[My Plugin] hi' })).toBe(true);
+    expect(viewerHides({ kind: 'CHAT', detail: 'hello [Team]' })).toBe(false);
+    expect(viewerHides({ kind: 'KILL', detail: null })).toBe(false);
   });
 });

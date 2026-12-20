@@ -2,7 +2,6 @@ import { PageHead } from '@/components/PageHead';
 import { ActivityFilters } from '@/components/ActivityFilters';
 import { FullFeed } from '@/components/FullFeed';
 import { currentRole } from '@/lib/auth/current-role';
-import { VIEWER_HIDDEN_KINDS } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
 import { parseActivityParams } from '@/lib/screens/activity-params';
@@ -18,7 +17,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     <>
       <PageHead title={t.screens['/activity']} icon="activity" />
       <ActivityFilters params={params} />
-      <FullFeed view={getActivityView(getDb(), params, (await currentRole()) === 'admin' ? [] : VIEWER_HIDDEN_KINDS)} params={params} t={t} />
+      <FullFeed view={getActivityView(getDb(), params, (await currentRole()) !== 'admin')} params={params} t={t} />
     </>
   );
 }

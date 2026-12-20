@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { PlayerCard } from '@/components/PlayerCard';
 import { banEvidence } from '@/lib/bans';
 import { currentRole } from '@/lib/auth/current-role';
-import { VIEWER_HIDDEN_KINDS } from '@/lib/auth/role';
+import { viewerHides } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBan } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
@@ -20,7 +20,7 @@ export default async function PlayerPage({ params, searchParams }: {
   const found = getPlayerView(db, (await params).steamId);
   if (!found) notFound();
   const admin = (await currentRole()) === 'admin';
-  const view = admin ? found : { ...found, events: found.events.filter((e) => !VIEWER_HIDDEN_KINDS.includes(e.kind)) };
+  const view = admin ? found : { ...found, events: found.events.filter((e) => !viewerHides(e)) };
   const from = (await searchParams).ban;
   const [t, country, gameBan] = await Promise.all([getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId)]);
   const ban = admin && typeof from === 'string' ? banEvidence(db, view.player.steamId, from, view.moderation, view.sessions[0]?.server ?? null) : null;

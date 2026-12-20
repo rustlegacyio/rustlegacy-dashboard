@@ -2,6 +2,7 @@ import type { Db } from '../db/client';
 import type { ServerId } from '../parse/types';
 import { clampInt, finiteOrUndef, inServers } from './util';
 import { shownName } from '../player-name';
+import { VIEWER_HIDDEN_SQL } from '../auth/role';
 
 export type EventRow = {
   id: number; server: ServerId; ts: number; kind: string;
@@ -37,11 +38,14 @@ export function listActivity(
   f: {
     servers?: number[]; kinds?: string[]; exceptKinds?: string[]; steamId?: string; from?: 'all' | 'players' | 'bots';
     sinceMs?: number; beforeId?: number; limit: number;
+    /** read-only role: no private or channel line (auth/role.ts) */
+    viewer?: boolean;
   },
 ): EventRow[] {
   const where: string[] = [];
   if (f.from === 'bots') where.push(BOT_EVENT_SQL);
   if (f.from === 'players') where.push(PLAYER_EVENT_SQL);
+  if (f.viewer) where.push(`NOT ${VIEWER_HIDDEN_SQL}`);
   const params: (string | number)[] = [];
   if (f.exceptKinds?.length) {
     where.push(`kind NOT IN (${f.exceptKinds.map(() => '?').join(', ')})`);

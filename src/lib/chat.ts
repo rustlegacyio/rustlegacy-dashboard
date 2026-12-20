@@ -1,3 +1,4 @@
+import { VIEWER_HIDDEN_SQL } from './auth/role';
 import type { Db } from './db/client';
 import { announcementEvents } from './announce';
 import type { T } from './i18n';
@@ -20,7 +21,7 @@ export const CHAT_SIZE = 200;
  */
 export type ChatFilter = {
   from: 'all' | 'players' | 'bots' | 'admin'; type: 'all' | 'public' | 'private' | 'actions'; q: string;
-  /** read-only role: no whisper, whoever wrote it */
+  /** read-only role: no whisper, whoever wrote it, and no channel line (auth/role.ts) */
   noWhispers?: boolean;
 };
 export const NO_CHAT_FILTER: ChatFilter = { from: 'all', type: 'all', q: '' };
@@ -42,6 +43,7 @@ function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
   const where = [s.sql, `kind IN (${kinds.map(() => '?').join(', ')})`];
   const args: (string | number)[] = [...s.params, ...kinds];
   where.push(f.from === 'bots' ? BOT_EVENT_SQL : PLAYER_EVENT_SQL);
+  if (f.noWhispers) where.push(`NOT ${VIEWER_HIDDEN_SQL}`);
   // an « [Admin] » line carries no actor_id, so it passes the player filter: it is the staff's, never a player's or a bot's
   if (f.from === 'admin') where.push("kind = 'ADMIN'");
   else if (f.from !== 'all') where.push("kind <> 'ADMIN'");

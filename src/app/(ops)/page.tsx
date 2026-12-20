@@ -9,7 +9,7 @@ import { Panel } from '@/components/Panel';
 import { PlayersChart } from '@/components/PlayersChart';
 import { ServerStates } from '@/components/ServerStates';
 import { currentRole } from '@/lib/auth/current-role';
-import { VIEWER_HIDDEN_KINDS } from '@/lib/auth/role';
+import { viewerHides } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getNotice } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
@@ -78,7 +78,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         </Panel>
       ) : null}
 
-      <ActivityFeed events={admin ? v.activity : v.activity.filter((e) => !VIEWER_HIDDEN_KINDS.includes(e.kind))} t={t} />
+      <ActivityFeed events={admin ? v.activity : v.activity.filter((e) => !viewerHides(e))} t={t} />
     </>
   );
 }

@@ -17,8 +17,14 @@ export const isOpenPath = (path: string) => OPEN_API.some((p) => path === p || p
 export const VIEWER_PAGES = ['/', '/players', '/activity', '/chat', '/feedback', '/moderation', '/bots'];
 /** Read-only endpoints a viewer's pages call. */
 const VIEWER_API = ['/api/live', '/api/sbox/live'];
-/** Kinds a viewer never sees: private messages between players (and to or from the staff). */
-export const VIEWER_HIDDEN_KINDS = ['WHISPER', 'REPLY'];
+/**
+ * What a viewer never reads: private messages (whispers, to or from the staff) and channel lines (« [Team] … », « [Room] … », plugin
+ * channels): moderators also play on the servers they moderate (Charles, 20/12), so no enemy team's plans.
+ */
+export const viewerHides = (e: { kind: string; detail: string | null }) =>
+  e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[[^\]]+\] /.test(e.detail ?? ''));
+/** The same as SQL over the events table. */
+export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT' AND detail GLOB '[[]*] *'))";
 
 export function viewerMay(method: string, path: string): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;

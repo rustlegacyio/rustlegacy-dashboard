@@ -86,12 +86,12 @@ function resolvePlayer(db: Db, text: string): string | null | undefined {
   return row?.steam_id ?? null;
 }
 
-/** `hide`: kinds left out (the read-only role's whispers). */
-export function getActivityView(db: Db, p: ActivityParams, hide: string[] = []): ActivityView {
+/** `viewer`: the read-only role, without private and channel lines. */
+export function getActivityView(db: Db, p: ActivityParams, viewer = false): ActivityView {
   const steamId = resolvePlayer(db, p.player);
   if (steamId === null) return { events: [], nextBeforeId: null, playerNotFound: true };
   const found = listActivity(db, {
-    servers: scopeServers(p.scope, listServers(db)), kinds: p.kinds, exceptKinds: hide, steamId, from: 'players', sinceMs: p.sinceMs, beforeId: p.beforeId, limit: ACTIVITY_PAGE_SIZE + 1,
+    servers: scopeServers(p.scope, listServers(db)), kinds: p.kinds, viewer, steamId, from: 'players', sinceMs: p.sinceMs, beforeId: p.beforeId, limit: ACTIVITY_PAGE_SIZE + 1,
   });
   const events = found.slice(0, ACTIVITY_PAGE_SIZE);
   return {

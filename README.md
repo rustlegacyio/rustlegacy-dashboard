@@ -168,7 +168,7 @@ Internet without the proxy, the whole dashboard is public.
 
 **Roles (optional, Cloudflare Access only).** With `ACCESS_TEAM` and `ACCESS_AUD` set, the dashboard checks the signed
 `Cf-Access-Jwt-Assertion` token on every request (no token: 401). An address of `DASHBOARD_ADMINS` is admin; anyone else your Access
-policies let in reads only: Live, Players, Activity, Chat, Feedback, Moderation and Bots, without whispers and without any
+policies let in reads only: Live, Players, Activity, Chat, Feedback, Moderation and Bots, without whispers or channel lines (team, room, plugins) and without any
 button that sends or changes something (every write answers 403, `src/proxy.ts`). The official dashboard lets its Discord
 moderators in that way. The three settings can also sit in `DATA_DIR/access.env` (`KEY=value` lines, read once at start;
 the environment wins).
