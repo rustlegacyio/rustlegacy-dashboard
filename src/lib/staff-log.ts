@@ -30,7 +30,7 @@ function roleOf(db: Db, server: number, steamId: string, now: number): 'admin' |
 }
 
 /**
- * #staff-log (Charles, 20/12): every action of a moderator, and every ban from the whole game by a staff member, posted once
+ * #staff-log (RedFive, 20/12): every action of a moderator, and every ban from the whole game by a staff member, posted once
  * (a re-sent batch finds it claimed). A whole-game ban is made here, public reason "Corrosion" only: who banned and the proof stay
  * in the staff channel. An admin's other actions are not posted: the channel is there to watch the moderators.
  */

@@ -83,7 +83,7 @@ Contrôles du bord des champs et du texte, ajoutés à l'audit de la tâche 14 (
 
 ## Décisions de l'audit Hallmark (tranchées le 2026-11-03)
 
-Audit fait avec `sloplint.mjs` de Hallmark (nutlope/hallmark, MIT) : analyse statique des fichiers de `src/` puis `--render` sur la connexion et les sept écrans (données de démonstration). Hallmark n'a servi qu'à contrôler, jamais à générer. La ligne 12 vient d'une relecture du code. Charles a validé les 12 recommandations.
+Audit fait avec `sloplint.mjs` de Hallmark (nutlope/hallmark, MIT) : analyse statique des fichiers de `src/` puis `--render` sur la connexion et les sept écrans (données de démonstration). Hallmark n'a servi qu'à contrôler, jamais à générer. La ligne 12 vient d'une relecture du code. RedFive a validé les 12 recommandations.
 
 | # | Règle | Constat | Décision |
 | - | ----- | ------- | -------- |

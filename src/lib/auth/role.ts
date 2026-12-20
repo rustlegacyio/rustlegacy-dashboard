@@ -19,7 +19,7 @@ export const VIEWER_PAGES = ['/', '/players', '/activity', '/chat', '/feedback',
 const VIEWER_API = ['/api/live', '/api/sbox/live'];
 /**
  * What a viewer never reads: private messages (whispers, to or from the staff) and channel lines (« [Team] … », « [Room] … », plugin
- * channels): moderators also play on the servers they moderate (Charles, 20/12), so no enemy team's plans.
+ * channels): moderators also play on the servers they moderate (RedFive, 20/12), so no enemy team's plans.
  */
 export const viewerHides = (e: { kind: string; detail: string | null }) =>
   e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[[^\]]+\] /.test(e.detail ?? ''));
