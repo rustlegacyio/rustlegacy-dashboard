@@ -4,6 +4,8 @@ import { getDb } from '@/lib/db/instance';
 import { applyBatch } from '@/lib/ingest/apply';
 import { publishBatch, readJsonBody } from '@/lib/ingest/http';
 import { feedbackEventIds, notifyAntiCheat, notifyReports } from '@/lib/report-alerts';
+import { canGameBan } from '@/lib/game-bans';
+import { notifyStaffLog } from '@/lib/staff-log';
 import { serverForToken } from '@/lib/servers';
 
 export const dynamic = 'force-dynamic';
@@ -55,6 +57,7 @@ export async function POST(req: Request): Promise<Response> {
   publishBatch(body, result);
   void notifyReports(db, feedbackEventIds(db, body.batch)); // staff channel, not awaited
   void notifyAntiCheat(db, body.batch);
+  void notifyStaffLog(db, body.batch, canGameBan());
   const commands = pendingAnnouncements(db, now, [server]).map(({ id, kind, text, to }) => ({ id, kind, text, to }));
   return Response.json({ ...result, commands });
 }

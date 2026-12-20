@@ -4,6 +4,8 @@ import { getDb } from '@/lib/db/instance';
 import { applyBatch, type IngestBody } from '@/lib/ingest/apply';
 import { publishBatch, readJsonBody } from '@/lib/ingest/http';
 import { feedbackEventIds, notifyAntiCheat, notifyReports } from '@/lib/report-alerts';
+import { canGameBan } from '@/lib/game-bans';
+import { notifyStaffLog } from '@/lib/staff-log';
 import { v1ServerIds } from '@/lib/servers';
 
 export const dynamic = 'force-dynamic';
@@ -74,5 +76,6 @@ export async function POST(req: Request): Promise<Response> {
   publishBatch(body, result);
   void notifyReports(getDb(), feedbackEventIds(getDb(), body.batch)); // staff channel, not awaited: the agent must not wait for Discord
   void notifyAntiCheat(getDb(), body.batch);
+  void notifyStaffLog(getDb(), body.batch, canGameBan());
   return Response.json(result);
 }
