@@ -1,5 +1,6 @@
 import { BanForm, control } from '@/components/BanForm';
 import { BansList } from '@/components/BansList';
+import { LetInPanel } from '@/components/LetInPanel';
 import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
 import { RolesPanel } from '@/components/RolesPanel';
@@ -9,6 +10,7 @@ import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBans } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
+import { getLetInList } from '@/lib/limited-ok';
 import { playerModeration } from '@/lib/moderation';
 import { steamIdIn } from '@/lib/moderation-shared';
 import { playerNames } from '@/lib/queries/players';
@@ -59,6 +61,11 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
           <SuspectsList rows={suspects} t={t} />
         </Panel>
       ) : null}
+      {official && (await currentRole()) === 'admin' ? (
+        <Panel id="letin-title" title={t.mod.letInTitle} icon="players">
+          <LetInPanel rows={await letInRows(db)} />
+        </Panel>
+      ) : null}
       {(await currentRole()) === 'admin' ? (
         <Panel id="roles-title" title={t.roles.title} icon="players">
           <RolesPanel servers={serverRoles(db, nowMs)} />
@@ -66,4 +73,12 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
       ) : null}
     </>
   );
+}
+
+/** The let-in list with the names seen here; undefined when rustlegacy.io did not answer. */
+async function letInRows(db: ReturnType<typeof getDb>) {
+  const ids = await getLetInList();
+  if (!ids) return undefined;
+  const names = playerNames(db, ids);
+  return ids.map((steamId) => ({ steamId, name: names.get(steamId) ?? null }));
 }

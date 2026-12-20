@@ -19,6 +19,12 @@ async function post(body: object): Promise<Set<string> | null> {
   }
 }
 
+/** Every SteamID let in, sorted; undefined when the site cannot be read. */
+export async function getLetInList(): Promise<string[] | undefined> {
+  const ids = await post({ action: 'list' });
+  return ids ? [...ids].sort() : undefined;
+}
+
 /** Whether this player is let in, undefined when the site cannot be read. */
 export async function getLetIn(steamId: string): Promise<boolean | undefined> {
   return (await post({ action: 'list' }))?.has(steamId);
