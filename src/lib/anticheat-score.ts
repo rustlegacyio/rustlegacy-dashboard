@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 /**
  * Weighs the game's « [AntiCheat] Name (SteamID) what » lines into a suspicion score per player. The rules come from
- * ANTICHEAT_RULES, never from this repository: `text=weight;text=weight;…`, the first `text` found in « what » gives the
- * line its kind and weight (0: kept in the logs, left out of the record and the score). A line no rule matches weighs 1.
- * Without ANTICHEAT_RULES every line shows and no score is computed.
+ * ANTICHEAT_RULES or else the file $DATA_DIR/anticheat-rules.txt, never from this repository: `text=weight;text=weight;…`,
+ * the first `text` found in « what » gives the line its kind and weight (0: kept in the logs, left out of the record and
+ * the score). A line no rule matches weighs 1. Without rules every line shows and no score is computed.
  */
 export type Rule = { text: string; weight: number };
 export type KindScore = { kind: string; weight: number; lines: number; windows: number };
@@ -23,7 +26,14 @@ export function parseRules(text: string | undefined): Rule[] {
   });
 }
 
-export const envRules = (): Rule[] => parseRules(process.env.ANTICHEAT_RULES);
+export function envRules(): Rule[] {
+  if (process.env.ANTICHEAT_RULES) return parseRules(process.env.ANTICHEAT_RULES);
+  try {
+    return parseRules(readFileSync(join(process.env.DATA_DIR ?? '', 'anticheat-rules.txt'), 'utf8').replace(/[\r\n]/g, ''));
+  } catch {
+    return [];
+  }
+}
 
 /** The rule a line falls under: its kind is the rule's text; no rule = OTHER, weight 1. */
 export function classify(line: string, rules: Rule[]): { steamId: string; name: string; kind: string; weight: number } | null {
