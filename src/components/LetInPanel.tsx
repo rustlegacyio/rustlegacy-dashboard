@@ -31,7 +31,7 @@ export function LetInPanel({ rows }: { rows: { steamId: string; name: string | n
       <p className="text-sm text-muted">{m.letInHelp}</p>
       <form data-admin className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (steamId) void order(steamId, true, m.confirmLetIn(steamId)); }}>
         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1 md:max-w-md">
-          <label htmlFor="letin-id" className="text-sm font-bold text-muted">{t.bans.banId}</label>
+          <label htmlFor="letin-id" className="text-sm font-bold text-muted">{t.roles.steamId}</label>
           <input id="letin-id" className={control} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" aria-invalid={bad} />
         </div>
         <button type="submit" disabled={busy || !steamId} className={keyButton}>{m.letInButton}</button>
