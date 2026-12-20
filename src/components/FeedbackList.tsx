@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { FeedbackItem } from '@/lib/feedback';
+import type { FeedbackEntry, FeedbackItem, ReportGroup } from '@/lib/feedback';
 import { isReport } from '@/lib/feedback-detail';
 import { shownName } from '@/lib/player-name';
 import type { T } from '@/lib/i18n';
@@ -11,52 +11,90 @@ import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
 import { LinkedText } from './LinkedText';
 
-/** The feedback in the order given (newest first). An unread one has an accent bar and a bold « Non lu » tag. */
-export function FeedbackList({ items, filtered, t }: { items: FeedbackItem[]; filtered: boolean; t: T }) {
-  if (items.length === 0) {
+const nameLink = 'underline decoration-line underline-offset-2 hover:decoration-text';
+
+/**
+ * The feedback in the order given (newest first). Reports about one player sit together under that player, older ones
+ * included, so a player reported again, or by a whole team at once, reads as one case. An unread line has an accent bar.
+ */
+export function FeedbackList({ entries, filtered, t }: { entries: FeedbackEntry[]; filtered: boolean; t: T }) {
+  if (entries.length === 0) {
     return filtered
       ? <EmptyState title={t.feedback.noMatchTitle} reason={t.feedback.noMatch} />
       : <EmptyState title={t.feedback.noneTitle} reason={t.feedback.none} />;
   }
   return (
     <ol aria-label={t.feedback.list}>
-      {items.map((f) => {
-        const who = f.actorName?.trim() || t.common.unknown;
-        const hasPos = f.x !== null && f.y !== null && f.z !== null;
-        return (
-          <li
-            key={f.id} id={`report-${f.id}`} data-read={f.read}
-            className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5 border-t border-line py-2.5 ${f.read ? 'text-muted' : 'border-l-4 border-l-accent-bright pl-3'}`}
-          >
-            <time dateTime={new Date(f.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(f.ts)}</time>
-            <KindChip chip={f.type === 'bug' || isReport(f.type) ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
-            <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>{f.server === WEB_SERVER ? 'Site' : `#${f.server}`}</span>
-            <span className="min-w-0 flex-none font-bold text-text">
-              {f.actorId && STEAM_ID.test(f.actorId)
-                ? <Link href={`/players/${f.actorId}`} className="underline decoration-line underline-offset-2 hover:decoration-text">{who}</Link>
-                : who}
-            </span>
-            {f.target ? (
-              <span className="min-w-0 flex-none">
-                <span aria-hidden="true">→ </span><span className="sr-only">{t.feedback.target} </span>
-                <Link href={`/players/${f.target.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{shownName(f.target.name, f.target.steamId)}</Link>
-              </span>
-            ) : null}
-            {f.version ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.version} </span>v{f.version}{f.mode ? ` ${f.mode[0].toUpperCase()}${f.mode.slice(1)}` : ''}</span> : null}
-            {hasPos ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.position} </span>{f.x} {f.y} {f.z}</span> : null}
-            <span className="flex-none text-xs font-bold">{f.read ? t.feedback.isRead : t.feedback.isUnread}</span>
-            <span className="ml-auto flex flex-none items-center gap-3">
-              {f.target && isReport(f.type) && !f.read ? (
-                <Link data-admin href={banHref(f.target.steamId, `report:${f.id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
-                  {t.bans.open}<span className="sr-only"> {shownName(f.target.name, f.target.steamId)}</span>
-                </Link>
-              ) : null}
-              <FeedbackReadButton id={f.id} read={f.read} />
-            </span>
-            <span className={`order-last min-w-0 basis-full whitespace-pre-wrap break-words text-base ${f.read ? '' : 'text-text'}`}><LinkedText text={f.text} /></span>
-          </li>
-        );
-      })}
+      {entries.map((e) => e.kind === 'player'
+        ? <PlayerReports key={`p${e.group.target.steamId}`} g={e.group} t={t} />
+        : <FeedbackRow key={e.item.id} f={e.item} t={t} />)}
     </ol>
+  );
+}
+
+/** One reported player: who, how many times by how many players, then each report, newest first. */
+function PlayerReports({ g, t }: { g: ReportGroup; t: T }) {
+  const name = shownName(g.target.name, g.target.steamId) ?? g.target.steamId;
+  const unread = g.reports.filter((f) => !f.read);
+  const types = [...new Set(g.reports.map((f) => f.type))];
+  return (
+    <li id={`player-${g.target.steamId}`} className={`min-w-0 border-t border-line py-3 ${unread.length ? 'border-l-4 border-l-accent-bright pl-3' : 'text-muted'}`}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
+        <span className="text-xs font-bold text-muted">{t.feedback.target}</span>
+        <Link href={`/players/${g.target.steamId}`} className={`min-w-0 text-lg font-bold text-text ${nameLink}`}>{name}</Link>
+        <span className="font-bold text-text">{t.feedback.reported(g.reports.length, g.reporters)}</span>
+        {types.map((k) => <KindChip key={k} chip="death" label={t.feedback.types[k]} className="flex-none" />)}
+        {g.together > 1 ? <span className="flex-none text-sm font-bold text-warn">{t.feedback.together(g.together)}</span> : null}
+        {unread.length ? <span className="num flex-none text-xs font-bold">{t.feedback.unreadBadge(unread.length)}</span> : null}
+        <span className="ml-auto flex flex-none items-center gap-3">
+          {unread.length ? (
+            <Link data-admin href={banHref(g.target.steamId, `report:${unread[0].id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
+              {t.bans.open}<span className="sr-only"> {name}</span>
+            </Link>
+          ) : null}
+          {unread.length > 1 ? <FeedbackReadButton ids={unread.map((f) => f.id)} read={false} label={t.feedback.markAllRead} /> : null}
+        </span>
+      </div>
+      <ol aria-label={t.feedback.reportsOf(name)} className="mt-2 ml-1 border-l border-line pl-3">
+        {g.reports.map((f) => <FeedbackRow key={f.id} f={f} t={t} inGroup />)}
+      </ol>
+    </li>
+  );
+}
+
+function FeedbackRow({ f, t, inGroup = false }: { f: FeedbackItem; t: T; inGroup?: boolean }) {
+  const who = f.actorName?.trim() || t.common.unknown;
+  const hasPos = f.x !== null && f.y !== null && f.z !== null;
+  const bar = f.read ? 'text-muted' : inGroup ? '' : 'border-l-4 border-l-accent-bright pl-3';
+  return (
+    <li
+      id={`report-${f.id}`} data-read={f.read}
+      className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5 ${inGroup ? 'border-t border-line/60 py-2 first:border-t-0' : 'border-t border-line py-2.5'} ${bar}`}
+    >
+      <time dateTime={new Date(f.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(f.ts)}</time>
+      <KindChip chip={f.type === 'bug' || isReport(f.type) ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
+      <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>{f.server === WEB_SERVER ? 'Site' : `#${f.server}`}</span>
+      <span className="min-w-0 flex-none font-bold text-text">
+        {f.actorId && STEAM_ID.test(f.actorId) ? <Link href={`/players/${f.actorId}`} className={nameLink}>{who}</Link> : who}
+      </span>
+      {f.target && !inGroup ? (
+        <span className="min-w-0 flex-none">
+          <span aria-hidden="true">→ </span><span className="sr-only">{t.feedback.target} </span>
+          <Link href={`/players/${f.target.steamId}`} className={`font-bold ${nameLink}`}>{shownName(f.target.name, f.target.steamId)}</Link>
+        </span>
+      ) : null}
+      {f.version ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.version} </span>v{f.version}{f.mode ? ` ${f.mode[0].toUpperCase()}${f.mode.slice(1)}` : ''}</span> : null}
+      {hasPos ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.position} </span>{f.x} {f.y} {f.z}</span> : null}
+      <span className="flex-none text-xs font-bold">{f.read ? t.feedback.isRead : t.feedback.isUnread}</span>
+      <span className="ml-auto flex flex-none items-center gap-3">
+        {f.target && isReport(f.type) && !f.read && !inGroup ? (
+          <Link data-admin href={banHref(f.target.steamId, `report:${f.id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
+            {t.bans.open}<span className="sr-only"> {shownName(f.target.name, f.target.steamId)}</span>
+          </Link>
+        ) : null}
+        <FeedbackReadButton id={f.id} read={f.read} />
+      </span>
+      <span className={`order-last min-w-0 basis-full whitespace-pre-wrap break-words text-base ${f.read ? '' : 'text-text'}`}><LinkedText text={f.text} /></span>
+    </li>
   );
 }

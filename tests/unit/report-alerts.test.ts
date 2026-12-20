@@ -9,7 +9,7 @@ import { getFeedbackView, getReportsAgainst, unreadFeedbackCount } from '@/lib/f
 import { pendingAnnouncements } from '@/lib/announce';
 import { applyBan, listAllBans, playerSanctions } from '@/lib/bans';
 import {
-  alertAntiCheat, alertReports, antiCheatBan, banForGood, feedbackEventIds, reportMessage, reportSender, webReportDetail, WEB_SERVER,
+  alertAntiCheat, alertReports, antiCheatBan, banForGood, feedbackEventIds, groupMessage, reportChannel, reportMessage, reportSender, webReportDetail, WEB_SERVER,
 } from '@/lib/report-alerts';
 import { createServer, listServers } from '@/lib/servers';
 
@@ -92,10 +92,11 @@ describe('POST /api/reports', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const sent = JSON.parse(String(init.body));
-    expect(url).toBe(HOOK);
+    expect(url).toBe(`${HOOK}?wait=true`); // Discord answers with the message: the next report about him takes it down
     expect(sent.allowed_mentions).toEqual({ parse: [] });
     expect(sent.content).toContain('(site)');
-    expect(sent.content).toContain('https://dash.test/feedback');
+    expect(sent.content).toContain(`https://dash.test/feedback#player-${BOB}`);
+    expect(sent.content).toContain('signalé 1 fois par 1 joueur');
   });
   it('without REPORT_WEBHOOK_URL the report is still stored, nothing is sent', async () => {
     delete process.env.REPORT_WEBHOOK_URL;
@@ -144,6 +145,84 @@ describe('alertReports', () => {
     expect(res.status).toBe(200);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1)); // the ingest route alerts without awaiting
     expect(feedbackEventIds(db, lines)).toHaveLength(1);
+  });
+});
+
+describe('one message per reported player', () => {
+  const CAROL = '76561198000000003';
+  const ZED = '76561198000000009';
+  const report = (db: ReturnType<typeof getDb>, by: string, name: string, target: string, ts: number, text = 'aimbot', server = 1) =>
+    Number(db.prepare("INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?, ?, 'FEEDBACK', ?, ?, ?, ?)")
+      .run(server, ts, by, name, `type=cheat v=3.4.0 mode=enhanced target=Zed (${target}) :: ${text}`, `c${ts}${by}`).lastInsertRowid);
+
+  it('a second report posts the whole case again and takes the previous message down; another player keeps his own', async () => {
+    const db = getDb();
+    const posted: string[] = [];
+    const removed: string[] = [];
+    const channel = { send: async (text: string) => { posted.push(text); return String(posted.length); }, remove: async (id: string) => { removed.push(id); } };
+    const a = report(db, '76561198000000001', 'Alice', ZED, T - 5000);
+    expect(await alertReports(db, [a], T, channel, 'https://dash.test')).toBe(1);
+    expect(posted[0]).toContain(`Zed (${ZED}) : signalé 1 fois par 1 joueur`);
+    expect(posted[0]).not.toContain('👥');
+    const b = report(db, CAROL, 'Carol', ZED, T - 1000, 'wallhack https://x.test/clip');
+    expect(await alertReports(db, [b], T, channel, 'https://dash.test')).toBe(1);
+    expect(posted[1]).toContain('signalé 2 fois par 2 joueurs');
+    expect(posted[1]).toContain('👥 2 joueurs en moins de 30 min');
+    expect(posted[1].indexOf('Carol')).toBeLessThan(posted[1].indexOf('Alice')); // newest first
+    expect(posted[1]).toContain('https://x.test/clip');
+    expect(posted[1]).toContain(`https://dash.test/feedback#player-${ZED}`);
+    expect(removed).toEqual(['1']);
+    const other = report(db, CAROL, 'Carol', BOB, T - 500);
+    expect(await alertReports(db, [other], T, channel)).toBe(1);
+    expect(removed).toEqual(['1']); // Bob's case does not touch Zed's message
+    const c = report(db, CAROL, 'Carol', ZED, T);
+    await alertReports(db, [c], T, channel);
+    expect(removed).toEqual(['1', '2']);
+    expect(posted[3]).toContain('signalé 3 fois par 2 joueurs');
+  });
+
+  it('an old message that will not go away does not stop the new one; Discord without an id keeps the old one up', async () => {
+    const db = getDb();
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const posted: string[] = [];
+    const a = report(db, '76561198000000001', 'Alice', ZED, T - 5000);
+    await alertReports(db, [a], T, { send: async (t) => { posted.push(t); return '77'; }, remove: async () => { throw new Error('gone'); } });
+    const b = report(db, CAROL, 'Carol', ZED, T - 1000);
+    expect(await alertReports(db, [b], T, { send: async (t) => { posted.push(t); return '78'; }, remove: async () => { throw new Error('gone'); } })).toBe(1);
+    expect(posted).toHaveLength(2);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it('the message fits Discord with fifty long reports, and says how many it left out', () => {
+    const reports = Array.from({ length: 50 }, (_, i) => ({
+      id: 50 - i, server: 1, ts: T - i * 60_000, actorId: `7656119800000${String(1000 + i)}`, actorName: `P${i}`, x: null, y: null, z: null, read: false,
+      type: 'cheat' as const, version: '3.4.0', mode: null, text: 'y'.repeat(400), target: { name: 'Zed', steamId: ZED },
+    }));
+    const m = groupMessage(reports, 'https://dash.test');
+    expect(m.length).toBeLessThanOrEqual(1900);
+    expect(m).toMatch(/… et \d+ plus anciens sur le dashboard\nhttps:\/\/dash\.test\/feedback#player-/);
+    expect(m).toContain('signalé 50 fois par 50 joueurs');
+  });
+
+  it('reportChannel: posts with wait=true and reads the id, deletes under /messages/<id>, a 404 is fine', async () => {
+    const calls: [string, RequestInit][] = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      calls.push([url, init]);
+      if (init.method === 'DELETE') return new Response(null, { status: url.endsWith('/404') ? 404 : 204 });
+      return Response.json({ id: '1234567890' });
+    }) as unknown as typeof fetch;
+    const c = reportChannel(`${HOOK}?thread_id=9`, fake);
+    expect(await c.send('hi')).toBe('1234567890');
+    expect(calls[0][0]).toBe(`${HOOK}?thread_id=9&wait=true`);
+    await c.remove!('555');
+    expect(calls[1][0]).toBe(`${HOOK}/messages/555?thread_id=9`);
+    await expect(c.remove!('404')).resolves.toBeUndefined();
+    await c.remove!('../x'); // not an id: nothing sent
+    expect(calls).toHaveLength(3);
+    const refused = reportChannel(HOOK, (async () => new Response(null, { status: 500 })) as unknown as typeof fetch);
+    await expect(refused.send('x')).rejects.toThrow('HTTP 500');
+    await expect(refused.remove!('1')).rejects.toThrow('HTTP 500');
   });
 });
 

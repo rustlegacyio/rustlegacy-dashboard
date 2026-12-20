@@ -7,7 +7,7 @@ import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { applyBatch } from '@/lib/ingest/apply';
 import { splitLinks } from '@/lib/feedback-detail';
-import { getFeedbackView, getReportsAgainst, parseFeedbackDetail, parseFeedbackFilter, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
+import { getFeedbackView, getReportsAgainst, groupFeedback, parseFeedbackDetail, parseFeedbackFilter, reportedTogether, setFeedbackRead, unreadFeedbackCount } from '@/lib/feedback';
 import { ANTICHEAT_SQL, antiCheatLines } from '@/lib/queries/logs';
 import { getPlayerView } from '@/lib/screens/views';
 import { LANGS, dict } from '@/lib/i18n';
@@ -208,3 +208,27 @@ describe('POST /api/feedback/read', () => {
 function ingestVia(d: Db) {
   applyBatch(d, { agent_version: 't', batch: [line(1, 1, 'Alice', ALICE, 'type=bug v=2.3.4 :: crash')] }, T0);
 }
+
+describe('groupFeedback', () => {
+  const item = (id: number, ts: number, by: string | null, type: string, target?: string, read = false) => ({
+    id, server: 1, ts, actorId: by, actorName: by ?? 'Site', x: null, y: null, z: null, read,
+    ...parseFeedbackDetail(`type=${type} v=1${target ? ` target=Name${id} (${target})` : ''} :: t${id}`),
+  });
+  it('one entry per reported player, where his newest report stands, with his older reports from anywhere', () => {
+    const items = [item(9, 9000, ALICE, 'cheat', BOB), item(8, 8000, null, 'bug'), item(7, 7000, CAROL, 'behaviour', BOB), item(6, 6000, ALICE, 'cheat', CAROL)];
+    const older = item(2, 2000, CAROL, 'cheat', BOB, true);
+    const e = groupFeedback(items, (id) => (id === BOB ? [items[0], older] : []));
+    expect(e.map((x) => (x.kind === 'one' ? x.item.id : x.group.target.steamId))).toEqual([BOB, 8, CAROL]);
+    const bob = e[0].kind === 'player' ? e[0].group : null;
+    expect(bob?.reports.map((r) => r.id)).toEqual([9, 7, 2]);
+    expect(bob).toMatchObject({ reporters: 2, unread: 2, together: 2, target: { name: 'Name9' } });
+  });
+  it('« together »: different players within 30 minutes; the same one twice, or far apart, is not', () => {
+    const m = 60_000;
+    expect(reportedTogether([item(1, 0, ALICE, 'cheat'), item(2, 10 * m, CAROL, 'cheat'), item(3, 20 * m, BOB, 'cheat')])).toBe(3);
+    expect(reportedTogether([item(1, 0, ALICE, 'cheat'), item(2, 5 * m, ALICE, 'cheat')])).toBe(1);
+    expect(reportedTogether([item(1, 0, ALICE, 'cheat'), item(2, 31 * m, CAROL, 'cheat')])).toBe(1);
+    expect(reportedTogether([item(1, 0, null, 'cheat'), item(2, m, null, 'cheat')])).toBe(2); // two website reports
+    expect(reportedTogether([])).toBe(0);
+  });
+});

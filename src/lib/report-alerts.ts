@@ -6,6 +6,7 @@ import { canGameBan } from './game-bans';
 import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
 import { getAccess } from './queries/access';
+import { type FeedbackItem, getReportsAgainst, reportedTogether } from './feedback';
 
 /** Reports from the website live in `events` under this server id: never in `servers`, so no list, « last seen » or announcement sees it. */
 export const WEB_SERVER = 0;
@@ -79,31 +80,130 @@ export function reportSender(url: string, fetchFn: typeof fetch = fetch): (text:
   };
 }
 
-/** Alerts already sent. Kept in its own table, created here, so the shared schema file stays untouched. */
-function claim(db: Db, eventId: number, now: number): boolean {
+/** Alerts already sent, and the Discord message that still shows each player's reports. In its own table, created here, so the shared schema file stays untouched. */
+function alertsTable(db: Db): void {
   db.exec('CREATE TABLE IF NOT EXISTS report_alerts (event_id INTEGER PRIMARY KEY, sent_at INTEGER NOT NULL)');
+  const cols = db.prepare('PRAGMA table_info(report_alerts)').all() as { name: string }[];
+  if (!cols.some((c) => c.name === 'message_id')) db.exec('ALTER TABLE report_alerts ADD COLUMN message_id TEXT');
+}
+
+function claim(db: Db, eventId: number, now: number): boolean {
+  alertsTable(db);
   return db.prepare('INSERT OR IGNORE INTO report_alerts (event_id, sent_at) VALUES (?, ?)').run(eventId, now).changes === 1;
 }
 
+/** The Discord messages still showing reports about `steamId` (the LIKE also matches a text quoting it: the parsed target decides). */
+function shownMessages(db: Db, steamId: string): { eventId: number; messageId: string }[] {
+  const rows = db
+    .prepare(
+      `SELECT a.event_id AS eventId, a.message_id AS messageId, e.detail FROM report_alerts a JOIN events e ON e.id = a.event_id
+       WHERE a.message_id IS NOT NULL AND e.kind = 'FEEDBACK' AND e.detail LIKE ?`,
+    )
+    .all(`type=% target=% (${steamId}) :: %`) as { eventId: number; messageId: string; detail: string }[];
+  return rows.filter((r) => parseFeedbackDetail(r.detail).target?.steamId === steamId);
+}
+
+/** Where to read Discord's timestamps: each reader sees their own time zone. */
+const when = (ts: number) => `<t:${Math.floor(ts / 1000)}:f>`;
+
+/** One report in the grouped message: date, where, why, who, then its text cut to `max` (links given as proof kept). */
+function reportLine(f: FeedbackItem, max: number): string {
+  const from = f.server === WEB_SERVER ? 'site' : `#${f.server}`;
+  const why = f.type === 'cheat' ? ', triche' : f.type === 'behaviour' ? ', comportement' : '';
+  const who = f.server === WEB_SERVER ? '' : ` · ${ONE_LINE(f.actorName ?? '?').slice(0, 40)}`;
+  const text = ONE_LINE(f.text);
+  const shown = text.slice(0, max);
+  const links = splitLinks(text).filter((part, i) => i % 2 && !shown.includes(part)).join(' ').slice(0, 400);
+  return `• ${when(f.ts)} (${from}${why})${who} : ${shown}${shown.length < text.length ? '…' : ''}${links ? ` ${links}` : ''}`;
+}
+
+const DISCORD_MAX = 1900;
+
 /**
- * Alerts for the reports among `events` (event ids): one message each, once ever (a re-sent batch finds them claimed), and
- * only the recent ones. A game report is a FEEDBACK about a player (the bug / idea forms are not reports); a website one always is.
+ * Every report about one player in one message (`reports` newest first): how many, by how many players, and whether several
+ * reported within half an hour (a team, or one fight), then the reports, as many as fit. The newest gets the longest text.
+ */
+export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefined): string {
+  const target = reports[0].target!;
+  const reporters = new Set(reports.map((f) => f.actorId ?? `#${f.id}`)).size;
+  const together = reportedTogether(reports);
+  const head = `🚩 ${ONE_LINE(target.name).slice(0, 40) || target.steamId} (${target.steamId}) : signalé ${reports.length} fois par ${reporters} joueur${reporters > 1 ? 's' : ''}`
+    + (together > 1 ? `\n👥 ${together} joueurs en moins de 30 min : même équipe ou même combat ?` : '');
+  const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback#player-${target.steamId}` : '';
+  const lines: string[] = [];
+  let size = head.length + link.length + 40;
+  for (const [i, f] of reports.entries()) {
+    const line = reportLine(f, i === 0 ? 350 : 140);
+    if (size + line.length + 1 > DISCORD_MAX) {
+      lines.push(`… et ${reports.length - i} plus ancien${reports.length - i > 1 ? 's' : ''} sur le dashboard`);
+      break;
+    }
+    lines.push(line);
+    size += line.length + 1;
+  }
+  return `${head}\n${lines.join('\n')}${link}`.slice(0, DISCORD_MAX);
+}
+
+/** What alertReports needs from Discord: post a message (its id when Discord gives one back), take one down. */
+export type ReportChannel = { send: (text: string) => Promise<string | void>; remove?: (messageId: string) => Promise<void> };
+
+/** The reports' webhook: `wait=true` so Discord answers with the message, whose id lets the next report about that player take it down. */
+export function reportChannel(url: string, fetchFn: typeof fetch = fetch): ReportChannel {
+  const hook = new URL(url);
+  const post = new URL(hook);
+  post.searchParams.set('wait', 'true');
+  return {
+    async send(text) {
+      const r = await fetchFn(post.toString(), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }),
+      });
+      if (!r.ok) throw new Error(`webhook : HTTP ${r.status}`);
+      const id = ((await r.json().catch(() => null)) as { id?: unknown } | null)?.id;
+      return typeof id === 'string' && /^\d+$/.test(id) ? id : undefined;
+    },
+    async remove(messageId) {
+      if (!/^\d+$/.test(messageId)) return;
+      const del = new URL(hook);
+      del.pathname = `${del.pathname.replace(/\/+$/, '')}/messages/${messageId}`;
+      const r = await fetchFn(del.toString(), { method: 'DELETE' });
+      if (!r.ok && r.status !== 404) throw new Error(`webhook : HTTP ${r.status}`); // 404: someone deleted it already
+    },
+  };
+}
+
+/**
+ * Alerts for the reports among `events` (event ids), once ever (a re-sent batch finds them claimed), and only the recent ones.
+ * A game report is a FEEDBACK about a player (the bug / idea forms are not reports); a website one always is.
+ * A report naming a player posts one message with every report about them, then takes down the previous one, so the case
+ * comes back to the bottom of the channel whole instead of a new line per report. A report without a player stays a message of its own.
  * A failed send is logged (never the URL) and the event is released, so a re-send of the batch tries again.
  */
 export async function alertReports(
-  db: Db, events: number[], now: number, send: (text: string) => Promise<void>, baseUrl?: string,
+  db: Db, events: number[], now: number, channel: ReportChannel | ((text: string) => Promise<string | void>), baseUrl?: string,
 ): Promise<number> {
+  const { send, remove } = typeof channel === 'function' ? { send: channel, remove: undefined } : channel;
   let sent = 0;
   for (const id of events) {
     const f = db
       .prepare("SELECT id, ts, server, actor_name AS actorName, detail FROM events WHERE id = ? AND kind = 'FEEDBACK'")
       .get(id) as Found | undefined;
     if (!f || now - f.ts > REPORT_RECENT_MS) continue;
-    if (f.server !== WEB_SERVER && !isReport(parseFeedbackDetail(f.detail).type)) continue;
+    const d = parseFeedbackDetail(f.detail);
+    if (f.server !== WEB_SERVER && !isReport(d.type)) continue;
     if (!claim(db, f.id, now)) continue;
+    const target = d.target && isReport(d.type) ? d.target.steamId : null;
+    const history = target ? getReportsAgainst(db, target, 50) : [];
     try {
-      await send(reportMessage(f, baseUrl));
+      const shown = target ? shownMessages(db, target) : [];
+      const messageId = await send(history.length ? groupMessage(history, baseUrl) : reportMessage(f, baseUrl));
       sent++;
+      if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, f.id);
+      for (const old of shown) {
+        if (remove) await remove(old.messageId).catch((e) => console.error('signalements : ancien message pas retiré', e instanceof Error ? e.message : e));
+        db.prepare('UPDATE report_alerts SET message_id = NULL WHERE event_id = ?').run(old.eventId);
+      }
     } catch (e) {
       console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
       db.prepare('DELETE FROM report_alerts WHERE event_id = ?').run(f.id);
@@ -117,7 +217,7 @@ export async function notifyReports(db: Db, events: number[]): Promise<void> {
   const url = process.env.REPORT_WEBHOOK_URL?.trim();
   if (!url || events.length === 0) return;
   try {
-    await alertReports(db, events, Date.now(), reportSender(url), process.env.DASHBOARD_URL?.trim());
+    await alertReports(db, events, Date.now(), reportChannel(url), process.env.DASHBOARD_URL?.trim());
   } catch (e) {
     console.error('signalements : alerte en échec', e instanceof Error ? e.message : e);
   }

@@ -3,7 +3,7 @@ import { FeedbackList } from '@/components/FeedbackList';
 import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
 import { segClass, segGroup } from '@/components/tab-class';
-import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, parseFeedbackFilter } from '@/lib/feedback';
+import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, getReportsAgainst, groupFeedback, parseFeedbackFilter } from '@/lib/feedback';
 import { WEB_SERVER } from '@/lib/report-alerts';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
@@ -23,7 +23,10 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   const servers = [...liveServers(scope, listServers(getDb())), ...(scope.kind === 'all' ? [WEB_SERVER] : [])];
   const filter = parseFeedbackFilter(sp);
   const t = await getT();
-  const v = getFeedbackView(getDb(), servers, filter);
+  const db = getDb();
+  const v = getFeedbackView(db, servers, filter);
+  // a reported player brings their older reports along, from any server: « already reported » is what a moderator needs
+  const entries = groupFeedback(v.items, (steamId) => getReportsAgainst(db, steamId, 50));
   const filtered = filter.type !== 'all' || filter.state !== 'all';
   const href = (p: Partial<FeedbackFilter>) => {
     const f = { ...filter, ...p };
@@ -59,7 +62,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
             ))}
           </ul>
         </div>
-        <FeedbackList items={v.items} filtered={filtered} t={t} />
+        <FeedbackList entries={entries} filtered={filtered} t={t} />
       </Panel>
     </>
   );

@@ -1,5 +1,5 @@
 import type { Db } from './db/client';
-import { FEEDBACK_TYPES, parseFeedbackDetail, type FeedbackDetail, type FeedbackType } from './feedback-detail';
+import { FEEDBACK_TYPES, isReport, parseFeedbackDetail, type FeedbackDetail, type FeedbackTarget, type FeedbackType } from './feedback-detail';
 import { EVENT_COLUMNS, type EventRow, toEventRow } from './queries/activity';
 import { inServers } from './queries/util';
 
@@ -88,4 +88,56 @@ export function setFeedbackRead(db: Db, eventId: number, read: boolean, nowMs: n
   if (read) db.prepare('INSERT OR IGNORE INTO feedback_reads (event_id, read_at) VALUES (?, ?)').run(eventId, nowMs);
   else db.prepare('DELETE FROM feedback_reads WHERE event_id = ?').run(eventId);
   return true;
+}
+
+/** Reports closer than this from different players read as one team, or one fight, reporting the same player. */
+export const TOGETHER_MS = 30 * 60_000;
+
+/** A report's author: their SteamID, else the report itself (a website report has no player behind it). */
+const reporterOf = (f: Pick<FeedbackItem, 'id' | 'actorId'>) => f.actorId ?? `#${f.id}`;
+
+/** How many different players reported within {@link TOGETHER_MS} of each other, at most; 1 when no two did. */
+export function reportedTogether(reports: Pick<FeedbackItem, 'id' | 'ts' | 'actorId'>[]): number {
+  const byTime = [...reports].sort((a, b) => a.ts - b.ts);
+  let best = Math.min(1, byTime.length);
+  for (let i = 0; i < byTime.length; i++) {
+    const who = new Set<string>();
+    for (let j = i; j < byTime.length && byTime[j].ts - byTime[i].ts <= TOGETHER_MS; j++) who.add(reporterOf(byTime[j]));
+    best = Math.max(best, who.size);
+  }
+  return best;
+}
+
+/** Every report about one player, newest first, with what a moderator reads first. */
+export type ReportGroup = { target: FeedbackTarget; reports: FeedbackItem[]; reporters: number; unread: number; together: number };
+export type FeedbackEntry = { kind: 'one'; item: FeedbackItem } | { kind: 'player'; group: ReportGroup };
+
+/**
+ * The page's list: one entry per reported player, where the first of their reports in `items` stands (newest first), holding
+ * their reports in `items` and the older ones `history` knows (any server, read or not: « already reported » is the point);
+ * every other feedback on its own.
+ */
+export function groupFeedback(items: FeedbackItem[], history: (steamId: string) => FeedbackItem[]): FeedbackEntry[] {
+  const out: FeedbackEntry[] = [];
+  const groups = new Map<string, FeedbackItem[]>();
+  for (const f of items) {
+    if (!f.target || !isReport(f.type)) { out.push({ kind: 'one', item: f }); continue; }
+    const g = groups.get(f.target.steamId);
+    if (g) { g.push(f); continue; }
+    const reports = [f];
+    groups.set(f.target.steamId, reports);
+    out.push({ kind: 'player', group: { target: f.target, reports, reporters: 0, unread: 0, together: 0 } });
+  }
+  for (const e of out) {
+    if (e.kind !== 'player') continue;
+    const g = e.group;
+    const seen = new Set(g.reports.map((f) => f.id));
+    g.reports.push(...history(g.target.steamId).filter((f) => !seen.has(f.id) && isReport(f.type)));
+    g.reports.sort((a, b) => b.ts - a.ts || b.id - a.id);
+    g.target = g.reports[0].target ?? g.target; // the name they had in the latest report
+    g.reporters = new Set(g.reports.map(reporterOf)).size;
+    g.unread = g.reports.filter((f) => !f.read).length;
+    g.together = reportedTogether(g.reports);
+  }
+  return out;
 }

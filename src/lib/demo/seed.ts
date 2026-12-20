@@ -215,6 +215,17 @@ export function seedDemo(db: Db, nowMs: number): void {
   feedback(2, 310, 1, 'feedback', 'The map is too dark at night, hard to read coordinates.');
   feedback(1, 480, 7, 'idea', 'A rope item to climb cliffs would be great.');
   feedback(1, 600, 2, 'idea', 'Let us rename our sleeping bags.');
+  // Reports: a team reporting the same player within minutes, who was already reported two days ago, and one report on its own.
+  const report = (server: ServerId, agoMin: number, a: number, b: number, type: string, text: string) => {
+    const p = PLAYERS[a];
+    const target = PLAYERS[b];
+    add(server, nowMs - agoMin * MIN, `[Activity] FEEDBACK ${p.name} (${p.id}) at 120 -80 30 type=${type} v=2.3.4 mode=enhanced target=${target.name} (${target.id}) :: ${text}`);
+  };
+  report(1, 2880, 9, 5, 'cheat', 'Always knows where I am, even behind rocks.');
+  report(1, 18, 1, 5, 'cheat', 'Headshots through the wall at the dome. Proof: https://youtu.be/example');
+  report(1, 14, 3, 5, 'cheat', 'aimbot, killed my whole team in 2 seconds');
+  report(1, 11, 7, 5, 'cheat', 'same guy, wallhack');
+  report(2, 95, 4, 8, 'behaviour', 'Insults everyone in the chat since an hour.');
 
   // Bases: the game reports its foundations as one [Structures] line that replaces the previous report (fixed, no rand()).
   const foundations = (x: number, y: number, cols: number, rows: number) =>
