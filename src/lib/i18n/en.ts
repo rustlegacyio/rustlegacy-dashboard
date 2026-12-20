@@ -377,7 +377,7 @@ const en: T = {
     hint: "Only the server's owner appoints. A moderator handles reports, kicks, mutes and bans on their server; they cannot target an admin or the owner.",
     notReported: 'This server has not sent its access list yet.',
     needAgent: 'Read-only: the VPS agent must be updated to 1.6.0 to write roles.',
-    readOnly: 'Read-only: this server does not know the moderator role yet.',
+    readOnly: 'Read-only: this server does not know the moderator role yet, from the next game version.',
     owners: 'Owners',
     ownersHint: 'The host and the users.json admins: not changed from here, and only listed while connected.',
     names: { admin: 'Admin', moderator: 'Moderator', none: 'None' },

@@ -377,7 +377,7 @@ const pt: T = {
     hint: 'Só o dono do servidor nomeia. Um moderador trata denúncias, expulsa, silencia e bane no seu servidor; não pode atingir um admin nem o dono.',
     notReported: 'Este servidor ainda não enviou os seus acessos.',
     needAgent: 'Só leitura: o agente do VPS precisa passar para 1.6.0 para escrever cargos.',
-    readOnly: 'Só leitura: este servidor ainda não conhece o cargo de moderador.',
+    readOnly: 'Só leitura: este servidor ainda não conhece o cargo de moderador, a partir da próxima versão do jogo.',
     owners: 'Donos',
     ownersHint: 'O anfitrião e os admins do users.json: não se mudam daqui e só aparecem conectados.',
     names: { admin: 'Admin', moderator: 'Moderador', none: 'Nenhum' },

@@ -376,7 +376,7 @@ const de: T = {
     hint: 'Nur der Besitzer des Servers ernennt. Ein Moderator bearbeitet Meldungen, kickt, stummt und bannt auf seinem Server; er kann weder einen Admin noch den Besitzer treffen.',
     notReported: 'Dieser Server hat seine Zugänge noch nicht gesendet.',
     needAgent: 'Nur lesen: Der VPS-Agent muss auf 1.6.0 aktualisiert werden, um Rollen zu schreiben.',
-    readOnly: 'Nur lesen: Dieser Server kennt die Moderator-Rolle noch nicht.',
+    readOnly: 'Nur lesen: Dieser Server kennt die Moderator-Rolle noch nicht, ab der nächsten Spielversion.',
     owners: 'Besitzer',
     ownersHint: 'Der Host und die Admins aus users.json: werden hier nicht geändert und erscheinen nur, wenn sie verbunden sind.',
     names: { admin: 'Admin', moderator: 'Moderator', none: 'Keine' },
