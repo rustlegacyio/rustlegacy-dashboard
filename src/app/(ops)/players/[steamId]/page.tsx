@@ -6,6 +6,7 @@ import { currentRole } from '@/lib/auth/current-role';
 import { viewerHides } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBan } from '@/lib/game-bans';
+import { getLetIn } from '@/lib/limited-ok';
 import { getT } from '@/lib/i18n/server';
 import { getSboxCountry } from '@/lib/sbox';
 import { getPlayerView } from '@/lib/screens/views';
@@ -22,12 +23,14 @@ export default async function PlayerPage({ params, searchParams }: {
   const admin = (await currentRole()) === 'admin';
   const view = admin ? found : { ...found, events: found.events.filter((e) => !viewerHides(e)), lastPosition: null } // moderators play too: no player's whereabouts;
   const from = (await searchParams).ban;
-  const [t, country, gameBan] = await Promise.all([getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId)]);
+  const [t, country, gameBan, letIn] = await Promise.all([
+    getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId), admin && canGameBan() ? getLetIn(view.player.steamId) : undefined,
+  ]);
   const ban = admin && typeof from === 'string' ? banEvidence(db, view.player.steamId, from, view.moderation, view.sessions[0]?.server ?? null) : null;
   return (
     <>
       <Link href="/players" className="font-bold text-sm text-muted hover:text-text">{t.player.allPlayers}</Link>
-      <PlayerCard view={view} country={country} gameBan={gameBan} canGameBan={canGameBan()} ban={ban} t={t} />
+      <PlayerCard view={view} country={country} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan()} ban={ban} t={t} />
     </>
   );
 }

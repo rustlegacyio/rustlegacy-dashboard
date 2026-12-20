@@ -1,0 +1,30 @@
+/** Limited Steam accounts let into the official servers anyway: kept on rustlegacy.io (never public), set with the token of its site feed. */
+const url = () => new URL('/api/limited-ok', process.env.SITE_FEED_URL || 'https://rustlegacy.io');
+
+/** One order to the site, whose reply is the whole list; null when it did not answer. */
+async function post(body: object): Promise<Set<string> | null> {
+  try {
+    const res = await fetch(url(), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.SITE_FEED_TOKEN}` },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    const ids = ((await res.json()) as { steam_ids?: unknown }).steam_ids;
+    return Array.isArray(ids) ? new Set(ids.filter((i): i is string => typeof i === 'string')) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this player is let in, undefined when the site cannot be read. */
+export async function getLetIn(steamId: string): Promise<boolean | undefined> {
+  return (await post({ action: 'list' }))?.has(steamId);
+}
+
+/** Lets one player in, or stops; false when the site did not do it. */
+export async function orderLetIn(steamId: string, on: boolean): Promise<boolean> {
+  return (await post({ action: on ? 'allow' : 'disallow', steam_id: steamId }))?.has(steamId) === on;
+}

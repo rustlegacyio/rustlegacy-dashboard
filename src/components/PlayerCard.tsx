@@ -13,8 +13,8 @@ import { PlayerModeration } from './PlayerModeration';
 import { PlayerRecord } from './PlayerRecord';
 import { SuspicionLine } from './Suspicion';
 
-export function PlayerCard({ view, country = null, gameBan = null, canGameBan = false, ban = null, t }: {
-  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; canGameBan?: boolean;
+export function PlayerCard({ view, country = null, gameBan = null, letIn, canGameBan = false, ban = null, t }: {
+  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
   /** The page was opened on the ban form (`?ban=`), with what it was opened from. */
   ban?: { evidence: BanEvidence | null; defaultServer: number | null } | null; t: T;
 }) {
@@ -98,7 +98,7 @@ export function PlayerCard({ view, country = null, gameBan = null, canGameBan = 
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <PlayerModeration
-          steamId={p.steamId} name={p.name} servers={view.moderation} gameBan={gameBan} canGameBan={canGameBan}
+          steamId={p.steamId} name={p.name} servers={view.moderation} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan}
           banOpen={ban !== null} evidence={ban?.evidence ?? null} defaultServer={ban?.defaultServer ?? null}
         />
 

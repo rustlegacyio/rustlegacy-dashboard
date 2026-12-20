@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { GameBan } from '@/lib/game-bans';
 import type { ServerModeration } from '@/lib/moderation';
@@ -17,8 +18,8 @@ type OtherAction = (typeof OTHER_ACTIONS)[number];
  * Where the player stands in the whole game and on each server (as the server last reported it), the ban form (open when the
  * page was reached from a « Ban » link), unban and unmute buttons, and kick or mute on the servers picked.
  */
-export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan = false, banOpen = false, evidence = null, defaultServer = null }: {
-  steamId: string; name: string; servers: ServerModeration[]; gameBan: GameBan | null | undefined; canGameBan?: boolean;
+export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGameBan = false, banOpen = false, evidence = null, defaultServer = null }: {
+  steamId: string; name: string; servers: ServerModeration[]; gameBan: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
   banOpen?: boolean; evidence?: BanEvidence | null; defaultServer?: number | null;
 }) {
   const t = useT();
@@ -35,6 +36,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan =
   const [reason, setReason] = useState('');
   const [status, setStatus] = useState<Status>(null);
   const { send, busy } = useModeration();
+  const router = useRouter();
 
   const timed = action !== 'kick';
   const targets = picked.filter((id) => ready.some((s) => s.server === id && (action !== 'kick' || s.online)));
@@ -46,6 +48,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan =
     setStatus(null);
     const r = await send({ steamId, ...body });
     setStatus(r.status === 200 ? { ok: true, msg: m.sent } : { ok: false, msg: failed(r.status) });
+    if (r.status === 200 && (body as { action?: string }).action === 'letin') router.refresh();
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,6 +73,10 @@ export function PlayerModeration({ steamId, name, servers, gameBan, canGameBan =
               : m.gameBan(gameBan.until === null ? null : t.dateTime(gameBan.until), gameBan.reason)}
         </p>
         {gameBan && canGameBan ? lift(b.unban, { action: 'unban', scope: 'game' }, b.confirmUnbanGame(name)) : null}
+        {letIn ? <p className="text-sm text-muted">{m.letIn}</p> : null}
+        {canGameBan && letIn !== undefined
+          ? lift(letIn ? m.letInRemove : m.letInButton, { action: 'letin', on: !letIn }, letIn ? m.confirmLetInRemove(name) : m.confirmLetIn(name))
+          : null}
         {open ? null : (
           <button data-admin type="button" className={`${keyButton} ml-auto`} onClick={() => setOpen(true)}>{b.open}</button>
         )}
