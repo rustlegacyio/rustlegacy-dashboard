@@ -3,7 +3,7 @@ import { parseFeedbackDetail, setFeedbackRead } from './feedback';
 import { type GameBan, type GameBanOrder, orderGameBan } from './game-bans';
 import { playerModeration, queueModeration, type ServerModeration, versionAtLeast } from './moderation';
 import {
-  type BanScope, cleanReason, EVIDENCE_FROM, type EvidenceKind, MAX_MINUTES, type Role,
+  type BanScope, cleanReason, EVIDENCE_FROM, type EvidenceKind, MAX_MINUTES, type Role, shownActor,
 } from './moderation-shared';
 import { type AccessAdmin, getAccess } from './queries/access';
 import { getAgentHealth } from './queries/machine';
@@ -125,7 +125,8 @@ export type Sanction = {
 };
 const SANCTION_COLS = `id, steam_id AS steamId, action, scope, servers, minutes, reason, evidence, evidence_href AS evidenceHref,
   report_id AS reportId, actor, created_at AS createdAt`;
-const toSanction = (r: Omit<Sanction, 'servers'> & { servers: string }): Sanction => ({ ...r, servers: r.servers ? r.servers.split(',').map(Number) : [] });
+const toSanction = (r: Omit<Sanction, 'servers'> & { servers: string }): Sanction =>
+  ({ ...r, actor: shownActor(r.actor), servers: r.servers ? r.servers.split(',').map(Number) : [] });
 
 /** The player's bans and unbans from the dashboard, newest first. */
 export function playerSanctions(db: Db, steamId: string, limit = 50): Sanction[] {
@@ -157,7 +158,7 @@ export function listAllBans(db: Db, game: Map<string, GameBan> | undefined, nowM
     const mine = lastBan.get(id) as { actor: string | null; at: number; evidence: string | null; href: string | null } | undefined;
     const r = row(id);
     r.game = {
-      ...b, by: mine ? mine.actor ?? 'dashboard' : b.reason?.startsWith('Anti-cheat') ? 'Anti-cheat' : null,
+      ...b, by: mine ? shownActor(mine.actor) ?? 'dashboard' : b.reason?.startsWith('Anti-cheat') ? 'Anti-cheat' : null,
       at: mine?.at ?? null, evidence: mine?.evidence ?? null, evidenceHref: mine?.href ?? null,
     };
     r.at = mine?.at ?? null;

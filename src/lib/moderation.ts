@@ -1,5 +1,5 @@
 import type { Db } from './db/client';
-import { type ModerationAction, MODERATION_ACTIONS, moderationText } from './moderation-shared';
+import { type ModerationAction, MODERATION_ACTIONS, moderationText, shownActor } from './moderation-shared';
 import { getAgentHealth } from './queries/machine';
 import { getOnline } from './queries/online';
 import { type AccessBan, type AccessMute, getAccess } from './queries/access';
@@ -74,7 +74,7 @@ export function recentModeration(db: Db, steamId: string, limit = 10): Moderatio
   return db
     .prepare(`SELECT id, server, kind, text, created_at AS createdAt, delivered_at AS deliveredAt, actor FROM announcements
       WHERE target = ? AND kind IN (${KINDS}) ORDER BY id DESC LIMIT ?`)
-    .all(steamId, ...MODERATION_ACTIONS, limit) as ModerationOrder[];
+    .all(steamId, ...MODERATION_ACTIONS, limit).map((o) => ({ ...(o as ModerationOrder), actor: shownActor((o as ModerationOrder).actor) }));
 }
 
 /** Queues one command per server (picked up like the messages: game reply or agent poll). null when the game would refuse it. */

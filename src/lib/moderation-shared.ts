@@ -57,3 +57,6 @@ export function moderationText(action: ModerationAction, minutes: number | undef
   }
   return action === 'kick' ? r : '';
 }
+
+/** An author is stored as the admin's Access e-mail: shown as « Admin », never the address (moderators read these pages). */
+export const shownActor = (a: string | null): string | null => (a?.includes('@') ? 'Admin' : a);

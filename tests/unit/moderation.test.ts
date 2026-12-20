@@ -174,7 +174,7 @@ describe('bans from the dashboard (POST /api/moderation)', () => {
     expect(pendingAnnouncements(live, Date.now()).map((a) => [a.server, a.kind, a.text, a.to])).toEqual([[ready, 'ban', "525600 esp 'x'", P]]);
     expect((await res.json()).servers).toEqual([ready]);
     expect(longer).toBeGreaterThan(ready);
-    expect(playerSanctions(live, P).map((x) => [x.action, x.scope, x.servers, x.minutes, x.actor])).toEqual([['ban', 'game', [ready], 0, 'admin@example.test']]);
+    expect(playerSanctions(live, P).map((x) => [x.action, x.scope, x.servers, x.minutes, x.actor])).toEqual([['ban', 'game', [ready], 0, 'Admin']]);
     expect(await getGameBan(P)).toEqual({ until: null, reason: "esp 'x'" });
     expect(calls).toHaveLength(1);   // the list shown next is the site's reply, not a second read
   });
@@ -243,11 +243,11 @@ describe('bans from the dashboard (POST /api/moderation)', () => {
     live.prepare("INSERT INTO players (steam_id, name, first_seen, last_seen) VALUES (?, 'Pat', 1, 1)").run(P);
     const rows = listAllBans(live, await getGameBans(), Date.now());
     expect(rows.map((r) => [r.steamId, r.name, r.game?.by, r.servers.map((s) => [s.server, s.until])])).toEqual([
-      [P, 'Pat', 'admin@example.test', [[expect.any(Number), null]]], [Q, null, 'Anti-cheat', []],
+      [P, 'Pat', 'Admin', [[expect.any(Number), null]]], [Q, null, 'Anti-cheat', []],
     ]);
     expect(ready).toBeGreaterThan(0);
     const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(BansList, { rows, ready: [ready], canGameBan: true }) }));
-    for (const s of ['2 banned players', `/players/${P}`, 'Whole game', 'Permanent', 'by Anti-cheat', 'by admin@example.test', Q]) expect(html).toContain(s);
+    for (const s of ['2 banned players', `/players/${P}`, 'Whole game', 'Permanent', 'by Anti-cheat', 'by Admin', Q]) expect(html).toContain(s);
   });
 });
 
@@ -283,7 +283,7 @@ describe('POST /api/moderation', () => {
     }));
     expect((await send({ 'cf-access-authenticated-user-email': 'admin@example.test' })).status).toBe(200);
     expect((await send({})).status).toBe(200);
-    expect(recentModeration(live, P).map((o) => o.actor)).toEqual([null, 'admin@example.test']);
+    expect(recentModeration(live, P).map((o) => o.actor)).toEqual([null, 'Admin']);
   });
 });
 
