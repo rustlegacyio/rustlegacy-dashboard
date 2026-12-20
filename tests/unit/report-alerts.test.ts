@@ -168,7 +168,7 @@ describe('one message per reported player', () => {
     const b = report(db, CAROL, 'Carol', ZED, T - 1000, 'wallhack https://x.test/clip');
     expect(await alertReports(db, [b], T, channel, 'https://dash.test')).toBe(1);
     expect(posted[1]).toContain('signalé 2 fois par 2 joueurs');
-    expect(posted[1]).toContain('👥 2 joueurs en moins de 30 min');
+    expect(posted[1]).toContain('⏱️ 2 joueurs en moins de 30 min');
     expect(posted[1].indexOf('Carol')).toBeLessThan(posted[1].indexOf('Alice')); // newest first
     expect(posted[1]).toContain('https://x.test/clip');
     expect(posted[1]).toContain(`https://dash.test/feedback#player-${ZED}`);
@@ -206,7 +206,7 @@ describe('one message per reported player', () => {
     expect(await alertReports(db, team, T, { send: async (t) => { posted.push(t); return '1'; }, remove: async () => {} })).toBe(3);
     expect(posted).toHaveLength(1);
     expect(posted[0]).toContain('signalé 3 fois par 3 joueurs');
-    expect(posted[0]).toContain('👥 3 joueurs en moins de 30 min');
+    expect(posted[0]).toContain('⏱️ 3 joueurs en moins de 30 min');
   });
 
   it('the message fits Discord with fifty long reports, and says how many it left out', () => {

@@ -6,6 +6,7 @@ import { segClass, segGroup } from '@/components/tab-class';
 import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, getReportsAgainstAll, groupFeedback, parseFeedbackFilter } from '@/lib/feedback';
 import { WEB_SERVER } from '@/lib/report-alerts';
 import { getDb } from '@/lib/db/instance';
+import { getTeams } from '@/lib/teams';
 import { getT } from '@/lib/i18n/server';
 import { liveServers, parseScope, scopeEntries } from '@/lib/scope';
 import { listServers } from '@/lib/servers';
@@ -63,7 +64,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
             ))}
           </ul>
         </div>
-        <FeedbackList entries={entries} filtered={filtered} t={t} />
+        <FeedbackList entries={entries} filtered={filtered} teams={getTeams(db)} t={t} />
       </Panel>
     </>
   );

@@ -11,6 +11,7 @@ import { ServerStates } from '@/components/ServerStates';
 import { currentRole } from '@/lib/auth/current-role';
 import { viewerHides } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
+import { getTeams } from '@/lib/teams';
 import { canGameBan, getNotice } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
 import { getLiveView } from '@/lib/live-data';
@@ -63,7 +64,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
             <PlayersChart rows={v.chart.rows} series={v.chart.series} summary={v.chart.summary} />
           )}
         </Panel>
-        <OnlineList players={v.online} known={known} servers={servers} names={names} t={t} />
+        <OnlineList players={v.online} known={known} servers={servers} names={names} teams={getTeams(getDb())} t={t} />
       </div>
 
       {admin ? (

@@ -12,8 +12,13 @@ import type { BanEvidence } from './BanForm';
 import { PlayerModeration } from './PlayerModeration';
 import { PlayerRecord } from './PlayerRecord';
 import { SuspicionLine } from './Suspicion';
+import { TeamMark } from './TeamMark';
+import Link from 'next/link';
+import type { Team } from '@/lib/teams';
 
-export function PlayerCard({ view, country = null, gameBan = null, letIn, canGameBan = false, ban = null, t }: {
+export function PlayerCard({ view, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams = [], t }: {
+  /** The player's teams, one per server world. */
+  teams?: Team[];
   view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
   /** The page was opened on the ban form (`?ban=`), with what it was opened from. */
   ban?: { evidence: BanEvidence | null; defaultServer: number | null } | null; t: T;
@@ -77,6 +82,20 @@ export function PlayerCard({ view, country = null, gameBan = null, letIn, canGam
             {pastNames.map((n) => `${n.name} (${t.shortDateTime(n.lastSeen)})`).join(', ')}
           </p>
         ) : null}
+        {teams.map((tm) => (
+          <p key={`${tm.server}:${tm.team}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <TeamMark team={tm} t={t} />
+            <span className="text-muted">{t.teams.title} ({t.teams.on(tm.server)}){t.common.colon}</span>
+            {tm.members.map((m, i) => (
+              <span key={m.id}>
+                {m.id === p.steamId
+                  ? <span className="font-bold">{m.name ?? m.id}</span>
+                  : <Link href={`/players/${m.id}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{m.name ?? m.id}</Link>}
+                {i < tm.members.length - 1 ? ',' : ''}
+              </span>
+            ))}
+          </p>
+        ))}
         {view.discord.length > 0 ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="text-muted">Discord</span>

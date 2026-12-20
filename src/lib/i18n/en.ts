@@ -118,6 +118,12 @@ const en: T = {
     older: 'Older',
     olderLabel: 'Older events',
   },
+  teams: {
+    mark: (server: number, names: string) => `Team on server #${server}: ${names}`,
+    title: 'Team',
+    on: (server: number) => `server #${server}`,
+    same: (n: number, names: string) => `${n} from the same team: ${names}`,
+  },
   feedback: {
     title: 'Player feedback',
     aside: (n: number, filtered: boolean) => `${n} latest reports${filtered ? ' filtered' : ' · sent from the game'}`,

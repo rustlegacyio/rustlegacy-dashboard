@@ -118,6 +118,12 @@ const ru: T = {
     older: 'Старее',
     olderLabel: 'Более ранние события',
   },
+  teams: {
+    mark: (server: number, names: string) => `Команда на сервере #${server}: ${names}`,
+    title: 'Команда',
+    on: (server: number) => `сервер #${server}`,
+    same: (n: number, names: string) => `${n} из одной команды: ${names}`,
+  },
   feedback: {
     title: 'Отзывы игроков',
     aside: (n: number, filtered: boolean) => `${n} последних отзывов${filtered ? ' (фильтр)' : ' · отправлено из игры'}`,

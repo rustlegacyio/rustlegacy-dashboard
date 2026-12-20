@@ -7,6 +7,7 @@ import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
 import { getAccess } from './queries/access';
 import { type FeedbackItem, getReportsAgainst, reportedTogether } from './feedback';
+import { getTeams, reportingTeams, type Team } from './teams';
 
 /** Reports from the website live in `events` under this server id: never in `servers`, so no list, « last seen » or announcement sees it. */
 export const WEB_SERVER = 0;
@@ -123,12 +124,14 @@ const DISCORD_MAX = 1900;
  * Every report about one player in one message (`reports` newest first): how many, by how many players, and whether several
  * reported within half an hour (a team, or one fight), then the reports, as many as fit. The newest gets the longest text.
  */
-export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefined): string {
+export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefined, teams: Team[] = []): string {
   const target = reports[0].target!;
   const reporters = new Set(reports.map((f) => f.actorId ?? `#${f.id}`)).size;
   const together = reportedTogether(reports);
+  const sameTeam = reportingTeams(reports, teams);
   const head = `🚩 ${ONE_LINE(target.name).slice(0, 40) || target.steamId} (${target.steamId}) : signalé ${reports.length} fois par ${reporters} joueur${reporters > 1 ? 's' : ''}`
-    + (together > 1 ? `\n👥 ${together} joueurs en moins de 30 min : même équipe ou même combat ?` : '');
+    + sameTeam.map(({ names }) => `\n👥 Même team : ${names.map((n) => ONE_LINE(n).slice(0, 40)).join(', ')}`).join('')
+    + (together > 1 && !sameTeam.length ? `\n⏱️ ${together} joueurs en moins de 30 min : même équipe ou même combat ?` : '');
   const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback#player-${target.steamId}` : '';
   const lines: string[] = [];
   let size = head.length + link.length + 40;
@@ -212,7 +215,7 @@ export async function alertReports(
   for (const [target, fs] of byTarget) {
     const shown = shownMessages(db, target);
     try {
-      const messageId = await send(groupMessage(getReportsAgainst(db, target, 50), baseUrl));
+      const messageId = await send(groupMessage(getReportsAgainst(db, target, 50), baseUrl, getTeams(db)));
       sent += fs.length;
       const newest = Math.max(...fs.map((f) => f.id));
       if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, newest);

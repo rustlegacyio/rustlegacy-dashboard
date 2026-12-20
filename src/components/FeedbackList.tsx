@@ -10,6 +10,8 @@ import { EmptyState } from './EmptyState';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
 import { LinkedText } from './LinkedText';
+import { TeamMark } from './TeamMark';
+import { reportingTeams, type Team, teamOf } from '@/lib/teams';
 
 const nameLink = 'underline decoration-line underline-offset-2 hover:decoration-text';
 
@@ -17,7 +19,7 @@ const nameLink = 'underline decoration-line underline-offset-2 hover:decoration-
  * The feedback in the order given (newest first). Reports about one player sit together under that player, older ones
  * included, so a player reported again, or by a whole team at once, reads as one case. An unread line has an accent bar.
  */
-export function FeedbackList({ entries, filtered, t }: { entries: FeedbackEntry[]; filtered: boolean; t: T }) {
+export function FeedbackList({ entries, filtered, teams = [], t }: { entries: FeedbackEntry[]; filtered: boolean; teams?: Team[]; t: T }) {
   if (entries.length === 0) {
     return filtered
       ? <EmptyState title={t.feedback.noMatchTitle} reason={t.feedback.noMatch} />
@@ -26,25 +28,33 @@ export function FeedbackList({ entries, filtered, t }: { entries: FeedbackEntry[
   return (
     <ol aria-label={t.feedback.list}>
       {entries.map((e) => e.kind === 'player'
-        ? <PlayerReports key={`p${e.group.target.steamId}`} g={e.group} t={t} />
-        : <FeedbackRow key={e.item.id} f={e.item} t={t} />)}
+        ? <PlayerReports key={`p${e.group.target.steamId}`} g={e.group} teams={teams} t={t} />
+        : <FeedbackRow key={e.item.id} f={e.item} teams={teams} t={t} />)}
     </ol>
   );
 }
 
 /** One reported player: who, how many times by how many players, then each report, newest first. */
-function PlayerReports({ g, t }: { g: ReportGroup; t: T }) {
+function PlayerReports({ g, teams, t }: { g: ReportGroup; teams: Team[]; t: T }) {
   const name = shownName(g.target.name, g.target.steamId) ?? g.target.steamId;
   const unread = g.reports.filter((f) => !f.read);
   const types = [...new Set(g.reports.map((f) => f.type))];
+  // a known team says it for sure: the guess from the times is only for players without one
+  const sameTeam = reportingTeams(g.reports, teams);
   return (
     <li id={`player-${g.target.steamId}`} className={`min-w-0 border-t border-line py-3 ${unread.length ? 'border-l-4 border-l-accent-bright pl-3' : 'text-muted'}`}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
         <span className="text-xs font-bold text-muted">{t.feedback.target}</span>
+        <TeamMark team={teamOf(teams, g.target.steamId)} t={t} />
         <Link href={`/players/${g.target.steamId}`} className={`min-w-0 text-lg font-bold text-text ${nameLink}`}>{name}</Link>
         <span className="min-w-0 font-bold text-text">{t.feedback.reported(g.reports.length, g.reporters)}</span>
         {types.map((k) => <KindChip key={k} chip="death" label={t.feedback.types[k]} className="flex-none" />)}
-        {g.together > 1 ? <span className="min-w-0 text-sm font-bold text-warn">{t.feedback.together(g.together)}</span> : null}
+        {sameTeam.map(({ team, names }) => (
+          <span key={`${team.server}:${team.team}`} className="flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-warn">
+            <TeamMark team={team} t={t} />{t.teams.same(names.length, names.join(', '))}
+          </span>
+        ))}
+        {g.together > 1 && !sameTeam.length ? <span className="min-w-0 text-sm font-bold text-warn">{t.feedback.together(g.together)}</span> : null}
         {unread.length ? <span className="num flex-none text-xs font-bold">{t.feedback.unreadBadge(unread.length)}</span> : null}
         <span className="ml-auto flex flex-none items-center gap-3">
           {unread.length ? (
@@ -56,13 +66,13 @@ function PlayerReports({ g, t }: { g: ReportGroup; t: T }) {
         </span>
       </div>
       <ol aria-label={t.feedback.reportsOf(name)} className="mt-2 ml-1 border-l border-line pl-3">
-        {g.reports.map((f) => <FeedbackRow key={f.id} f={f} t={t} inGroup />)}
+        {g.reports.map((f) => <FeedbackRow key={f.id} f={f} teams={teams} t={t} inGroup />)}
       </ol>
     </li>
   );
 }
 
-function FeedbackRow({ f, t, inGroup = false }: { f: FeedbackItem; t: T; inGroup?: boolean }) {
+function FeedbackRow({ f, teams, t, inGroup = false }: { f: FeedbackItem; teams: Team[]; t: T; inGroup?: boolean }) {
   const who = f.actorName?.trim() || t.common.unknown;
   const hasPos = f.x !== null && f.y !== null && f.z !== null;
   const bar = f.read ? 'text-muted' : inGroup ? '' : 'border-l-4 border-l-accent-bright pl-3';
@@ -74,6 +84,7 @@ function FeedbackRow({ f, t, inGroup = false }: { f: FeedbackItem; t: T; inGroup
       <time dateTime={new Date(f.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(f.ts)}</time>
       <KindChip chip={f.type === 'bug' || isReport(f.type) ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
       <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>{f.server === WEB_SERVER ? 'Site' : `#${f.server}`}</span>
+      <TeamMark team={teamOf(teams, f.actorId, f.server)} t={t} />
       <span className="min-w-0 flex-none font-bold text-text">
         {f.actorId && STEAM_ID.test(f.actorId) ? <Link href={`/players/${f.actorId}`} className={nameLink}>{who}</Link> : who}
       </span>

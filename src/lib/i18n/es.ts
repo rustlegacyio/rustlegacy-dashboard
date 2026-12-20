@@ -117,6 +117,12 @@ const es: T = {
     older: 'Más antiguo',
     olderLabel: 'Eventos más antiguos',
   },
+  teams: {
+    mark: (server: number, names: string) => `Equipo en el servidor #${server}: ${names}`,
+    title: 'Equipo',
+    on: (server: number) => `servidor #${server}`,
+    same: (n: number, names: string) => `${n} del mismo equipo: ${names}`,
+  },
   feedback: {
     title: 'Comentarios de los jugadores',
     aside: (n: number, filtered: boolean) => `${n} últimos comentarios${filtered ? ' filtrados' : ' · enviados desde el juego'}`,

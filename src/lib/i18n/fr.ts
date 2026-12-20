@@ -120,6 +120,12 @@ const fr = {
     older: 'Plus ancien',
     olderLabel: 'Événements plus anciens',
   },
+  teams: {
+    mark: (server: number, names: string) => `Team du serveur #${server} : ${names}`,
+    title: 'Team',
+    on: (server: number) => `serveur #${server}`,
+    same: (n: number, names: string) => `${n} de la même team : ${names}`,
+  },
   feedback: {
     title: 'Retours des joueurs',
     aside: (n: number, filtered: boolean) => `${n} derniers retours${filtered ? ' filtrés' : ' · envoyés depuis le jeu'}`,

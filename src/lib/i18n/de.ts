@@ -117,6 +117,12 @@ const de: T = {
     older: 'Älter',
     olderLabel: 'Ältere Ereignisse',
   },
+  teams: {
+    mark: (server: number, names: string) => `Team auf Server #${server}: ${names}`,
+    title: 'Team',
+    on: (server: number) => `Server #${server}`,
+    same: (n: number, names: string) => `${n} aus demselben Team: ${names}`,
+  },
   feedback: {
     title: 'Spieler-Feedback',
     aside: (n: number, filtered: boolean) => `${n} neueste Meldungen${filtered ? ' gefiltert' : ' · aus dem Spiel gesendet'}`,

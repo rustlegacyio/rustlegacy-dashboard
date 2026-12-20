@@ -249,6 +249,8 @@ export function seedDemo(db: Db, nowMs: number): void {
       { id: PLAYERS[9].id, name: PLAYERS[9].name, reason: 'Cheating (speed hack)', by: PLAYERS[3].name, at: sec(nowMs - 26 * 60 * MIN), until: sec(nowMs + 6 * 24 * 60 * MIN) },
       { id: PLAYERS[10].id, name: PLAYERS[10].name, reason: 'Insults in the chat', by: PLAYERS[3].name, at: sec(nowMs - 90 * MIN), until: sec(nowMs + 30 * MIN) },
     ],
+    // the team that reported PLAYERS[5] together, and another one (game 3.4.1+)
+    teams: [[7, 1, 3, 7], [12, 0, 2]].flatMap(([team, ...who]) => who.map((i) => ({ id: PLAYERS[i].id, name: PLAYERS[i].name, team }))),
   })}`);
   add(2, nowMs - 4 * MIN, `[Access] ${JSON.stringify({ admins: [{ id: PLAYERS[3].id, name: null, owner: false }], bans: [] })}`);
   // NA runs a build with the dashboard's moderation (its report lists the mutes): a chat mute on a player
