@@ -20,6 +20,7 @@ const en: T = {
     colon: ': ',
   },
   skip: 'Skip to content',
+  toc: { label: 'Sections' },
   screens: {
     label: 'Screens',
     soon: 'soon',

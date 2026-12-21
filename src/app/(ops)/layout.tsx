@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Ambiance } from '@/components/Ambiance';
+import { PageToc } from '@/components/PageToc';
 import { SilenceBanner } from '@/components/SilenceBanner';
 import { TopBar } from '@/components/TopBar';
 import { getDb } from '@/lib/db/instance';
@@ -31,6 +32,7 @@ export default async function OpsLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      <PageToc />
     </>
   );
 }

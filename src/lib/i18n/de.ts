@@ -19,6 +19,7 @@ const de: T = {
     colon: ': ',
   },
   skip: 'Zum Inhalt springen',
+  toc: { label: 'Abschnitte' },
   screens: {
     label: 'Ansichten',
     soon: 'bald',

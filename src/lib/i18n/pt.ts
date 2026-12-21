@@ -20,6 +20,7 @@ const pt: T = {
     colon: ': ',
   },
   skip: 'Ir para o conteúdo',
+  toc: { label: 'Seções' },
   screens: {
     label: 'Telas',
     soon: 'em breve',

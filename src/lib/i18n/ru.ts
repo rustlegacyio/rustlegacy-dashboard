@@ -20,6 +20,7 @@ const ru: T = {
     colon: ': ',
   },
   skip: 'Перейти к содержимому',
+  toc: { label: 'Разделы' },
   screens: {
     label: 'Экраны',
     soon: 'скоро',

@@ -19,6 +19,7 @@ const es: T = {
     colon: ': ',
   },
   skip: 'Ir al contenido',
+  toc: { label: 'Secciones' },
   screens: {
     label: 'Pantallas',
     soon: 'pronto',

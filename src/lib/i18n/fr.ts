@@ -20,6 +20,7 @@ const fr = {
     colon: ' : ',
   },
   skip: 'Aller au contenu',
+  toc: { label: 'Sections' },
   screens: {
     label: 'Écrans',
     soon: 'bientôt',

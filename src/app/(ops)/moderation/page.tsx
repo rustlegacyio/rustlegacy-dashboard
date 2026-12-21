@@ -58,12 +58,12 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
         <BansList rows={rows} ready={ready.map((s) => s.server)} canGameBan={official} teams={getTeams(db)} />
       </Panel>
       {suspects ? (
-        <Panel id="suspects-title" title={t.suspicion.title} icon="admin" aside={t.suspicion.aside}>
+        <Panel id="suspects-title" title={t.suspicion.title} icon="warn" aside={t.suspicion.aside}>
           <SuspectsList rows={suspects} t={t} />
         </Panel>
       ) : null}
       {official && (await currentRole()) === 'admin' ? (
-        <Panel id="letin-title" title={t.mod.letInTitle} icon="players">
+        <Panel id="letin-title" title={t.mod.letInTitle} icon="join">
           <LetInPanel rows={await letInRows(db)} />
         </Panel>
       ) : null}
