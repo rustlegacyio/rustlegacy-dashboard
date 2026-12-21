@@ -20,7 +20,7 @@ export function BotBadge({ t }: { t: T }) {
   );
 }
 
-/** One event line (two rows under `sm`: time, chip and server, then the text at full width), shared by the live feed, the full feed and the player profile. */
+/** One event line (under `sm`: time and chip, the server's whole name, then the text at full width), shared by the live feed, the full feed and the player profile. */
 export function FeedRow({ event: e, withDate = false, linkActor = false, teams = [], t }: { event: EventRow; withDate?: boolean; linkActor?: boolean; teams?: Team[]; t: T }) {
   const d = describeEvent(e, t);
   const who = e.actorName?.trim() || t.common.unknown;

@@ -245,7 +245,7 @@ test.describe('écrans', () => {
       textW: (el.querySelector('time')!.parentElement!.children[2] as HTMLElement).getBoundingClientRect().width,
     })));
     const avg = m.reduce((n, r) => n + r.h, 0) / m.length;
-    expect(avg, 'hauteur moyenne d’une ligne').toBeLessThan(90);
+    expect(avg, 'hauteur moyenne d’une ligne').toBeLessThan(105); // time and chip, the server's whole name, one or two lines of text
     for (const r of m) expect(r.textW).toBeGreaterThan(250);
     await page.setViewportSize({ width: 1280, height: 800 });
   });
