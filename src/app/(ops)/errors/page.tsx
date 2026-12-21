@@ -71,7 +71,7 @@ export default async function ErrorsPage({ searchParams }: { searchParams: Promi
                   <td className="py-2 pr-3 text-sm text-muted">{r.type}</td>
                   <td className={right}>{t.num(r.n)}</td>
                   <td className={right}>{r.sessions ? t.num(r.sessions) : '—'}</td>
-                  <td className={right} title={r.servers.map(name).join(', ') || undefined}>{r.servers.length ? r.servers.map((s) => `#${s}`).join(' ') : '—'}</td>
+                  <td className={right} title={r.servers.map(name).join(', ') || undefined}>{r.servers.length ? r.servers.map(name).join(', ') : '—'}</td>
                   <td className={right}>{r.version}</td>
                   <td className={right}>{t.common.ago(t.duration(Math.floor((nowMs - r.lastTs) / 1000)))}</td>
                 </tr>

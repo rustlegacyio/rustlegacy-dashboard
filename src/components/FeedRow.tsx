@@ -8,6 +8,7 @@ import { STEAM_ID } from '@/lib/screens/views';
 import type { T } from '@/lib/i18n';
 import { type Team, teamOf } from '@/lib/teams';
 import { TeamMark } from './TeamMark';
+import { ServerName } from './ServerName';
 
 /** Robot before a bot's name, in the feed and the chat: tells a bot's line from a player's at a glance. */
 export function BotBadge({ t }: { t: T }) {
@@ -49,7 +50,7 @@ export function FeedRow({ event: e, withDate = false, linkActor = false, teams =
         )}
       </span>
       <span className="num ml-auto flex-none text-xs text-muted sm:ml-0">
-        <span className="sr-only">{t.common.server}</span>#{e.server}
+        <span className="sr-only">{t.common.server}</span><ServerName id={e.server} />
       </span>
     </FreshItem>
   );

@@ -10,6 +10,7 @@ import { EmptyState } from './EmptyState';
 import { useT } from './LangProvider';
 import { TeamMark } from './TeamMark';
 import type { Team } from '@/lib/teams';
+import { useServerName } from './ServerName';
 
 /** The same ban on several servers (a whole-game ban's orders, the same admin's) on one line: same end (to the hour), reason, author; the first start. */
 function fold(list: BanRow['servers']) {
@@ -31,6 +32,7 @@ function fold(list: BanRow['servers']) {
  */
 export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow[]; ready: number[]; canGameBan: boolean; teams?: Team[] }) {
   const t = useT();
+  const serverName = useServerName();
   const b = t.bans;
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<Status>(null);
@@ -45,7 +47,7 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
     const game = !!r.game && canGameBan;
     const servers = r.servers.map((s) => s.server).filter((s) => ready.includes(s));
     if (!game && !servers.length) return;
-    if (!window.confirm(game ? b.confirmUnbanGame(who) : b.confirmUnbanServers(who, servers.map((s) => `#${s}`).join(', ')))) return;
+    if (!window.confirm(game ? b.confirmUnbanGame(who) : b.confirmUnbanServers(who, servers.map(serverName).join(', ')))) return;
     setStatus(null);
     const res = await send(game ? { action: 'unban', steamId: r.steamId, scope: 'game' } : { action: 'unban', steamId: r.steamId, scope: 'server', servers });
     setStatus(res.status === 200 ? { ok: true, msg: b.unbanned(who) } : { ok: false, msg: res.status === 502 ? b.failedSite : res.status === 0 ? t.send.network : t.send.refused });
@@ -88,7 +90,7 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
                   ) : null}
                   {fold(r.servers).map((g) => (
                     <p key={g.servers.join()} className="text-sm">
-                      <span className="num font-bold">{g.servers.map((s) => `#${s}`).join(' ')}</span> <span className="font-bold text-warn">{until(g.until)}</span>
+                      <span className="font-bold">{g.servers.map(serverName).join(', ')}</span> <span className="font-bold text-warn">{until(g.until)}</span>
                       <span className="text-muted"> · {meta(g)}</span>
                     </p>
                   ))}

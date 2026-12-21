@@ -122,9 +122,9 @@ const fr = {
     olderLabel: 'Événements plus anciens',
   },
   teams: {
-    mark: (team: number, server: number, names: string) => `Team ${team} du serveur #${server} : ${names}`,
+    mark: (team: number, server: string, names: string) => `Team ${team} du serveur ${server} : ${names}`,
     title: 'Team',
-    on: (server: number) => `serveur #${server}`,
+    on: (server: string) => `serveur ${server}`,
     same: (n: number, names: string) => `${n} de la même team : ${names}`,
     list: 'Teams',
     listAside: (n: number) => `${n} team${n > 1 ? 's' : ''} · couleur fixe tant que la team existe`,
@@ -287,8 +287,8 @@ const fr = {
     firstSeen: 'Première connexion',
     steam: 'Profil Steam',
     newTab: " (s'ouvre dans un nouvel onglet)",
-    lastPos: (x: number, y: number, server: number, when: string) =>
-      `Dernière position connue : x ${x} m, y ${y} m, serveur #${server}, le ${when}`,
+    lastPos: (x: number, y: number, server: string, when: string) =>
+      `Dernière position connue : x ${x} m, y ${y} m, serveur ${server}, le ${when}`,
     noPos: 'Position inconnue : aucun événement de ce joueur ne porte de coordonnées.',
     sessions: 'Sessions',
     last20f: '20 dernières',

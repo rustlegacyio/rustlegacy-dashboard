@@ -9,6 +9,7 @@ import { describeEvent } from '@/lib/activity-text';
 import { banHref } from '@/lib/moderation-shared';
 import { type Team, teamOf } from '@/lib/teams';
 import { TeamMark } from './TeamMark';
+import { ServerName } from './ServerName';
 
 const nameLink = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
 
@@ -76,7 +77,7 @@ export function ChatLog({ lines, newestFirst, online, replyHref, filtered = fals
                     {t.bans.open}<span className="sr-only"> {l.author}</span>
                   </Link>
                 ) : null}
-                <span><span className="sr-only">{t.common.server}</span>#{l.server}</span>
+                <span><span className="sr-only">{t.common.server}</span><ServerName id={l.server} /></span>
               </span>
             </li>
           );

@@ -217,7 +217,7 @@ export function getLiveView(db: Db, nowMs: number, servers: number[], t: T, grou
       return { s, bytes, text: bytes !== null ? t.bytes(bytes) : st === 'active' ? '—' : t.states[st] };
     });
     // Only the servers without a reading are named (per-server memory is on each card).
-    const states = parts.filter((p) => p.bytes === null).map((p) => `#${p.s} ${p.text}`).join(' · ');
+    const states = parts.filter((p) => p.bytes === null).map((p) => `${registry.get(p.s)?.name ?? `#${p.s}`} ${p.text}`).join(' · ');
     const known = parts.filter((p) => p.bytes !== null);
     memoryEmpty = t.live.memoryUnmeasured(states);
     if (known.length) {
@@ -260,7 +260,7 @@ export function getLiveView(db: Db, nowMs: number, servers: number[], t: T, grou
         value: newest ? t.duration(Math.max(0, nowMs - newest.ts) / 1000) : null,
         // Headline = the most recent restart across the selected servers; with several, the sub-line names that server
         // (each server's own time is on its card).
-        sub: newest ? `${several ? `#${newest.s} · ` : ''}${t.live.restartedAt(t.clock(newest.ts))}` : null,
+        sub: newest ? `${several ? `${registry.get(newest.s)?.name ?? `#${newest.s}`} · ` : ''}${t.live.restartedAt(t.clock(newest.ts))}` : null,
         empty: t.live.uptimeEmpty,
       },
     },

@@ -8,6 +8,7 @@ import { sanitizeLogLine } from '@/lib/screens/log-text';
 
 import { EmptyState } from './EmptyState';
 import { Panel } from './Panel';
+import { ServerName } from './ServerName';
 
 const fmtLoad = (n: number, t: T) => (Number.isFinite(n) ? t.fixed(n, 2) : '—');
 const pct = (n: number | null, t: T) => (n === null ? t.machine.pctUnknown : `${n} %`);
@@ -28,7 +29,7 @@ function ServiceBlock({ s, t }: { s: ServiceView; t: T }) {
   const dot = s.active === null ? 'bg-muted' : s.active ? 'bg-good' : 'bg-critical';
   return (
     <div className="flex min-w-0 flex-col gap-2 bg-panel px-5 py-4">
-      <h3 className="num text-base font-semibold">{`${s.name} · ${t.common.server}#${s.id}`}</h3>
+      <h3 className="num text-base font-semibold">{s.name}</h3>
       <p className="flex items-center gap-2 text-base">
         <span aria-hidden="true" className={`h-[10px] w-[10px] flex-none ${dot}`} />
         <span className="sr-only">{t.machine.stateLabel}</span>
@@ -142,7 +143,7 @@ export function MachineStatus({ view, labels, nowMs, t }: { view: MachineView; l
                 {view.unreadable.latest.map((u, i) => (
                   <li key={`${u.ts}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-line py-1.5 first:border-t-0">
                     <time dateTime={new Date(u.ts).toISOString()} className="num flex-none text-xs text-muted">{t.dateTime(u.ts)}</time>
-                    <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>#{u.server}</span>
+                    <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span><ServerName id={u.server} /></span>
                     <span className="num flex-none text-xs text-warn">{sanitizeLogLine(u.reason)}</span>
                     <span className="num min-w-0 basis-full break-all text-[13px] sm:basis-0 sm:flex-1">{sanitizeLogLine(u.line)}</span>
                   </li>

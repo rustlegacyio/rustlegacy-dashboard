@@ -63,8 +63,7 @@ export function ServerStates({ states, places, info, nowMs, t }: { states: GameS
       <>
         <span className="flex items-center gap-2">
           <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 ${TONE[g.state]}`} />
-          <span className="num shrink-0">{`#${g.server}`}</span>
-          <span className="min-w-0 flex-1 truncate" title={name}>{name}</span>
+          <span className="min-w-0 flex-1 truncate" title={name ?? `#${g.server}`}>{name ?? `#${g.server}`}</span>
           {p ? (
             <span className="num shrink-0 text-[13px] text-muted">
               <b className="font-semibold text-text">{p.players}</b>
@@ -106,7 +105,7 @@ export function ServerStates({ states, places, info, nowMs, t }: { states: GameS
 
   // « actif : 23 · arrêté : 2 (#7, #16) »: the servers that are not running are named, so none hides in a long grid.
   const tally = (list: GameServerState[], states: GameServerState['state'][] = ORDER) => states.flatMap((st) => {
-    const ids = list.filter((g) => g.state === st).map((g) => `#${g.server}`);
+    const ids = list.filter((g) => g.state === st).map((g) => info?.find((x) => x.id === g.server)?.name ?? `#${g.server}`);
     return ids.length ? [`${t.states[st]}${t.common.colon}${ids.length}${st === 'active' ? '' : ` (${ids.join(', ')})`}`] : [];
   });
   const list = (grp: (typeof groups)[number]) => (

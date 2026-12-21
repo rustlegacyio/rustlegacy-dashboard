@@ -8,6 +8,7 @@ import { LogsFilters } from './LogsFilters';
 import { Panel } from './Panel';
 import { scopeShort } from '@/lib/scope';
 import { banHref } from '@/lib/moderation-shared';
+import { ServerName } from './ServerName';
 
 const FOLD_AT = 240;
 
@@ -39,7 +40,7 @@ function Line({ row, q, t }: { row: LogRow; q: string; t: T }) {
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-line py-1.5 first:border-t-0">
       <time dateTime={new Date(row.ts).toISOString()} className="num flex-none text-xs text-muted">{t.logTime(row.ts)}</time>
       <span className="num flex-none text-xs text-muted">
-        <span className="sr-only">{t.common.server}</span>#{row.server}
+        <span className="sr-only">{t.common.server}</span><ServerName id={row.server} />
       </span>
       {text.length > FOLD_AT || row.truncated ? (
         <details className="group min-w-0 basis-full sm:basis-0 sm:flex-1">
@@ -86,7 +87,7 @@ export function LogViewer({ lines, params, t }: { lines: LogRow[]; params: LogsP
         aside={
           <>
             {t.logs.count(lines.length)}
-            {params.scope.kind === 'all' ? '' : ` · ${params.scope.kind === 'server' ? t.common.server : ''}${scopeShort(params.scope, t)}`}
+            {params.scope.kind === 'all' ? '' : <> · {params.scope.kind === 'server' ? <ServerName id={params.scope.server} /> : scopeShort(params.scope, t)}</>}
             {params.unreadable ? t.logs.unreadableTag : ''}
             {params.q ? <> · <Link href={logsHref({ ...params, q: '' })} className="underline">{t.logs.clear}</Link></> : null}
           </>

@@ -9,6 +9,7 @@ import type { AccessBan } from '@/lib/queries/access';
 import { type BanEvidence, BanForm, control, keyButton, smallButton, type Status, useModeration } from './BanForm';
 import { useT } from './LangProvider';
 import { Panel } from './Panel';
+import { useServerName } from './ServerName';
 
 /** The other sanctions the form below the ban sends; unban and unmute are buttons on the state of each server. */
 const OTHER_ACTIONS = ['kick', 'mute', 'voicemute'] as const;
@@ -23,6 +24,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
   banOpen?: boolean; evidence?: BanEvidence | null; defaultServer?: number | null;
 }) {
   const t = useT();
+  const serverName = useServerName();
   const m = t.mod;
   const b = t.bans;
   const ready = servers.filter((s) => !s.blocker);
@@ -53,7 +55,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSend) return;
-    await order({ action, servers: targets, ...(timed ? { minutes } : {}), reason }, m.confirm(m.actions[action], name, targets.map((s) => `#${s}`).join(', ')));
+    await order({ action, servers: targets, ...(timed ? { minutes } : {}), reason }, m.confirm(m.actions[action], name, targets.map(serverName).join(', ')));
     setReason('');
   }
 
@@ -109,7 +111,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
               return (
                 <tr key={s.server} className="border-t border-line align-top">
                   <th scope="row" className="py-2 pr-3 text-left font-normal">
-                    <span className="num">#{s.server}</span> <span className="text-sm text-muted">{s.name}</span>
+                    <span>{s.name}</span>
                     {s.online ? <span className="ml-2 text-sm text-good">{t.common.online}</span> : null}
                   </th>
                   <td className="py-2 pr-3">
@@ -123,8 +125,8 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
                   <td className="py-2 text-sm text-muted">
                     {s.blocker === 'game' ? m.needGame : s.blocker === 'agent' ? m.needAgent : (
                       <span className="flex flex-wrap gap-2">
-                        {s.ban ? lift(b.unban, { action: 'unban', scope: 'server', servers: [s.server] }, b.confirmUnbanServers(name, `#${s.server}`)) : null}
-                        {s.chatMute || s.voiceMute ? lift(m.actions.unmute, { action: 'unmute', servers: [s.server] }, m.confirm(m.actions.unmute, name, `#${s.server}`)) : null}
+                        {s.ban ? lift(b.unban, { action: 'unban', scope: 'server', servers: [s.server] }, b.confirmUnbanServers(name, s.name)) : null}
+                        {s.chatMute || s.voiceMute ? lift(m.actions.unmute, { action: 'unmute', servers: [s.server] }, m.confirm(m.actions.unmute, name, s.name)) : null}
                         {rows.length ? null : m.ready}
                       </span>
                     )}
@@ -171,7 +173,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
                         type="checkbox" className="size-5 accent-accent-strong" checked={picked.includes(s.server) && !off} disabled={off}
                         onChange={(e) => setPicked((p) => (e.target.checked ? [...p, s.server] : p.filter((x) => x !== s.server)))}
                       />
-                      <span className="num">#{s.server}</span>
+                      <span>{s.name}</span>
                       {s.online ? <span className="text-sm text-good">{t.common.online}</span> : null}
                     </label>
                   );

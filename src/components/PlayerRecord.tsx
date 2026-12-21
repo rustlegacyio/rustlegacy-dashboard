@@ -3,7 +3,7 @@ import { orderTtlMs } from '@/lib/announce-shared';
 import type { T } from '@/lib/i18n';
 import { banHref, MAX_MINUTES } from '@/lib/moderation-shared';
 import type { RecordItem } from '@/lib/player-record';
-import { serverLabel } from '@/lib/servers';
+import { serverLabel } from '@/lib/server-label';
 import { EmptyState } from './EmptyState';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';

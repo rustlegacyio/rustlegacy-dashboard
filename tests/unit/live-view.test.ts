@@ -267,7 +267,7 @@ describe('getLiveView', () => {
     expect(Number(v.kpis.peak.value)).toBeGreaterThanOrEqual(Number(v.kpis.online.value) - 3);
     expect(v.kpis.memory.value).toMatch(/Go/);
     expect(v.kpis.uptime.value).toMatch(/\d/);
-    expect(v.kpis.uptime.sub).toMatch(/^#[12] · redémarré à \d\d:\d\d$/);
+    expect(v.kpis.uptime.sub).toMatch(/^Rust Legacy Official EU #[12] · redémarré à \d\d:\d\d$/);
     expect(v.places.every((p) => p.startedAt !== null)).toBe(true);
     expect(v.activity).toHaveLength(15);
     expect(v.chart.rows.length).toBeGreaterThan(100);
@@ -444,7 +444,7 @@ describe('server cards', () => {
     expect(few).not.toContain('<details');
     const many = render(8);
     expect(many).toContain('Europe · 7');
-    expect(many).toMatch(/Amérique du Nord · 1<\/span><span[^>]*>arrêté : 1 \(#2\)/);
+    expect(many).toMatch(/Amérique du Nord · 1<\/span><span[^>]*>arrêté : 1 \(Srv2\)/);
   });
 
   it('a server off the shared schedule keeps its own next wipe on its card', () => {

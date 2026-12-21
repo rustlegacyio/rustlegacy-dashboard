@@ -6,6 +6,7 @@ import { call } from './discord-status';
 import type { IngestLine } from './ingest/apply';
 import { getAccess } from './queries/access';
 import { REPORT_RECENT_MS } from './report-alerts';
+import { serverNames } from './servers';
 
 /** "[Admin] Name (steamid): what", as RustPlayer.AdminLog writes it; a name never holds ':' (AdminPlayerActions.Actor). */
 const ADMIN = /^(?:\d{2}:\d{2}:\d{2} Generic {2})?\[Admin\] ([^:]*?) \((\d{17})\): (.+)$/;
@@ -39,6 +40,9 @@ export async function postStaffLog(
   ban?: (steamId: string, actor: string, server: number) => Promise<boolean>,
 ): Promise<number> {
   let sent = 0;
+  const names = serverNames(db);
+  // the name players see in the game: moderators know the servers by name, not by number
+  const where = (id: number) => names[id]?.trim() || `serveur #${id}`;
   for (const l of lines) {
     const s = now - l.ts > REPORT_RECENT_MS ? null : staffLine(l);
     if (!s) continue;
@@ -46,10 +50,10 @@ export async function postStaffLog(
     if (!(role === 'moderator' || (role && s.ban))) continue;
     db.exec('CREATE TABLE IF NOT EXISTS staff_log_sent (server INTEGER NOT NULL, cursor TEXT NOT NULL, PRIMARY KEY (server, cursor))');
     if (db.prepare('INSERT OR IGNORE INTO staff_log_sent (server, cursor) VALUES (?, ?)').run(l.server, l.cursor).changes !== 1) continue;
-    let text = `${role === 'moderator' ? '🛡️' : '👑'} **${s.actor}** (serveur #${s.server}) : ${s.what.slice(0, 400)}`;
+    let text = `${role === 'moderator' ? '🛡️' : '👑'} **${s.actor}** (${where(s.server)}) : ${s.what.slice(0, 400)}`;
     if (s.ban) {
       const done = ban ? await ban(s.ban.steamId, s.actor, s.server) : false;
-      text = `⛔ **${s.actor}** a banni de tout le jeu **${s.ban.name}** (${s.ban.steamId}, serveur #${s.server})\nVu : ${s.ban.note}\nPreuve : ${s.ban.proof}`
+      text = `⛔ **${s.actor}** a banni de tout le jeu **${s.ban.name}** (${s.ban.steamId}, ${where(s.server)})\nVu : ${s.ban.note}\nPreuve : ${s.ban.proof}`
         + (done ? '' : '\n⚠️ Le site n\'a pas pris le ban de tout le jeu : à poser à la main (page Modération), sinon il ne vaut que pour ce serveur.');
     }
     try {

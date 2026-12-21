@@ -5,6 +5,7 @@ import { ChatLog } from './ChatLog';
 import { EmptyState } from './EmptyState';
 import { FeedRow } from './FeedRow';
 import { Panel } from './Panel';
+import { ServerName } from './ServerName';
 
 type Tone = { dot: string; key: keyof T['bots']['tone'] };
 
@@ -57,7 +58,7 @@ export function BotsTable({ view, t, periodLabel = t.bots.overPeriod }: { view: 
                   <tr key={`${b.server}-${b.id ?? b.name}`} className="border-t border-line">
                     <th scope="row" className={`${td} text-left font-normal`}>
                       <span className="block">{b.name ?? b.id ?? t.bots.bot}</span>
-                      <span className="text-xs text-muted"><span className="sr-only">{t.common.server}</span><span className="num">#{b.server}</span></span>
+                      <span className="text-xs text-muted"><span className="sr-only">{t.common.server}</span><ServerName id={b.server} /></span>
                     </th>
                     <td className={td}>
                       <span className="flex items-center gap-2">

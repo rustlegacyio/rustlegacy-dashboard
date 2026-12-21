@@ -5,7 +5,7 @@ import { shownName } from '@/lib/player-name';
 import type { T } from '@/lib/i18n';
 import { banHref } from '@/lib/moderation-shared';
 import { WEB_SERVER } from '@/lib/report-alerts';
-import { serverLabel } from '@/lib/servers';
+import { serverLabel } from '@/lib/server-label';
 import { STEAM_ID } from '@/lib/screens/views';
 import { EmptyState } from './EmptyState';
 import { FeedbackReadButton } from './FeedbackReadButton';

@@ -33,19 +33,19 @@ export function RolesPanel({ servers }: { servers: ServerRoles[] }) {
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
         {servers.map((s) => (
           <section key={s.server} aria-labelledby={`roles-${s.server}`} className="flex min-w-0 flex-col gap-2 border border-line bg-bar px-4 py-3">
-            <h3 id={`roles-${s.server}`} className="truncate font-bold" title={s.name}><span className="num">#{s.server}</span> {s.name}</h3>
+            <h3 id={`roles-${s.server}`} className="truncate font-bold" title={s.name}>{s.name}</h3>
             {!s.reported ? <p className="text-sm text-muted">{r.notReported}</p>
               : s.needAgent ? <p className="text-sm text-warn">{r.needAgent}</p>
               : !s.writable ? <p className="text-sm text-warn">{r.readOnly}</p> : null}
             {s.owners.length ? <People title={r.owners} people={s.owners} hint={r.ownersHint} /> : null}
             <People
               title={r.names.admin} people={s.admins}
-              remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.admin, `#${s.server}`)) : undefined} busy={busy}
+              remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.admin, s.name)) : undefined} busy={busy}
             />
             {s.writable || s.moderators.length ? (
               <People
                 title={r.names.moderator} people={s.moderators}
-                remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.moderator, `#${s.server}`)) : undefined} busy={busy}
+                remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.moderator, s.name)) : undefined} busy={busy}
               />
             ) : null}
             {s.pending.length ? (
@@ -53,7 +53,7 @@ export function RolesPanel({ servers }: { servers: ServerRoles[] }) {
                 {s.pending.map((p) => <li key={`${p.steamId}-${p.createdAt}`} className="num">{p.steamId} → {r.names[p.role]} · {r.pending}</li>)}
               </ul>
             ) : null}
-            {s.writable ? <Give server={s.server} busy={busy} onGive={(id, role) => order(s.server, id, role, r.confirmGive(id, r.names[role], `#${s.server}`))} /> : null}
+            {s.writable ? <Give server={s.server} busy={busy} onGive={(id, role) => order(s.server, id, role, r.confirmGive(id, r.names[role], s.name))} /> : null}
           </section>
         ))}
       </div>

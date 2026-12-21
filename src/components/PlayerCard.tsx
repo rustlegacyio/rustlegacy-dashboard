@@ -1,4 +1,5 @@
 import type { GameBan } from '@/lib/game-bans';
+import { serverLabel } from '@/lib/server-label';
 import type { T } from '@/lib/i18n';
 import type { PlayerView } from '@/lib/screens/views';
 import { STEAM_ID } from '@/lib/screens/views';
@@ -76,7 +77,7 @@ export function PlayerCard({ view, country = null, gameBan = null, letIn, canGam
           ))}
         </dl>
         <p className="num text-sm text-muted">
-          {pos ? t.player.lastPos(Math.round(pos.x), Math.round(pos.y), pos.server, t.dateTime(pos.ts)) : t.player.noPos}
+          {pos ? t.player.lastPos(Math.round(pos.x), Math.round(pos.y), serverLabel(serverNames, pos.server), t.dateTime(pos.ts)) : t.player.noPos}
         </p>
         {pastNames.length > 0 ? (
           <p className="break-words text-sm">
@@ -87,7 +88,7 @@ export function PlayerCard({ view, country = null, gameBan = null, letIn, canGam
         {teams.map((tm) => (
           <p key={`${tm.server}:${tm.team}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <TeamMark team={tm} t={t} />
-            <span className="text-muted">{t.teams.title} ({t.teams.on(tm.server)}){t.common.colon}</span>
+            <span className="text-muted">{t.teams.title} ({t.teams.on(tm.serverName)}){t.common.colon}</span>
             {tm.members.map((m, i) => (
               <span key={m.id}>
                 {m.id === p.steamId
@@ -147,7 +148,7 @@ export function PlayerCard({ view, country = null, gameBan = null, letIn, canGam
                 <tbody>
                   {sessions.map((s) => (
                     <tr key={s.id} className="border-t border-line">
-                      <th scope="row" className="num py-2 pr-3 text-left font-normal">#{s.server}</th>
+                      <th scope="row" className="py-2 pr-3 text-left font-normal">{serverLabel(serverNames, s.server)}</th>
                       <td className="num py-2 pr-3 text-sm">{t.dateTime(s.joinedAt)}</td>
                       <td className="num py-2 pr-3 text-sm">{s.leftAt === null ? t.player.ongoing : t.dateTime(s.leftAt)}</td>
                       <td className="num py-2 pr-3 text-right">{t.duration(((s.leftAt ?? nowMs) - s.joinedAt) / 1000)}</td>

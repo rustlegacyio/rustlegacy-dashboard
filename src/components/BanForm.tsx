@@ -8,6 +8,7 @@ import {
 } from '@/lib/moderation-shared';
 import { useT } from './LangProvider';
 import { segClass, segGroup } from './tab-class';
+import { useServerName } from './ServerName';
 
 export const control =
   'min-h-11 w-full border border-muted bg-bar px-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright';
@@ -50,6 +51,7 @@ export function BanForm({ steamId, name, servers, evidence, defaultServer, canGa
   canGameBan: boolean; onDone?: () => void;
 }) {
   const t = useT();
+  const serverName = useServerName();
   const b = t.bans;
   const preset = banPreset(evidence?.kind ?? null);
   const [scope, setScope] = useState<BanScope>(preset.scope === 'game' && canGameBan ? 'game' : servers.length ? 'server' : 'game');
@@ -63,7 +65,7 @@ export function BanForm({ steamId, name, servers, evidence, defaultServer, canGa
   const serverMinutes = (m: number) => (m === 0 ? MAX_MINUTES : m);
   const durationLabel = (m: number) => (m === 0 ? (scope === 'game' ? b.permanent : t.duration(MAX_MINUTES * 60)) : t.duration(m * 60));
   const who = name ? `${name} (${steamId})` : steamId;
-  const where = scope === 'game' ? b.scopeGame : `#${server}`;
+  const where = scope === 'game' ? b.scopeGame : serverName(server);
   const canSend = !busy && reason.trim() !== '' && (scope === 'game' ? canGameBan : servers.some((s) => s.server === server));
 
   async function submit(e: React.FormEvent) {
@@ -93,7 +95,7 @@ export function BanForm({ steamId, name, servers, evidence, defaultServer, canGa
         <div className="flex flex-col gap-1 border border-line bg-bar px-3 py-2 text-sm">
           <p className="flex flex-wrap gap-x-3 text-muted">
             <span className="font-bold text-text">{b.evidence}{t.common.colon}{b.kinds[evidence.kind]}</span>
-            {evidence.server ? <span className="num">#{evidence.server}</span> : null}
+            {evidence.server ? <span>{serverName(evidence.server)}</span> : null}
             <time className="num" dateTime={new Date(evidence.ts).toISOString()}>{t.shortDateTime(evidence.ts)}</time>
             <Link href={evidence.href} className="underline underline-offset-2 hover:text-text">{b.see}</Link>
           </p>
@@ -111,7 +113,7 @@ export function BanForm({ steamId, name, servers, evidence, defaultServer, canGa
               <span className="font-bold">{b.scopeServer}</span>
               {servers.length ? (
                 <select aria-label={b.serverPick} className={control} value={server} onChange={(e) => { setServer(Number(e.target.value)); setScope('server'); }}>
-                  {servers.map((s) => <option key={s.server} value={s.server}>#{s.server} {s.name}{s.online ? ` · ${t.common.online}` : ''}</option>)}
+                  {servers.map((s) => <option key={s.server} value={s.server}>{s.name}{s.online ? ` · ${t.common.online}` : ''}</option>)}
                 </select>
               ) : <span className="text-sm text-muted">{b.noServer}</span>}
             </span>

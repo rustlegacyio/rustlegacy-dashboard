@@ -346,7 +346,7 @@ describe('BansList', () => {
       rows: [{ steamId: P, name: 'Pat', game: null, at: null, servers: [{ server: 1, ...same }, { server: 2, ...same, at: same.at + 3000 }, { server: 3, ...same, reason: 'Spam' }] }],
       ready: [1, 2, 3], canGameBan: false,
     }) }));
-    expect(html).toContain('#1 #2');
+    expect(html).toContain('#1, #2'); // no names known here: the numbers stand in
     expect(html).toContain('#3');
     expect(html.match(/Cheating/g)).toHaveLength(1);
   });
