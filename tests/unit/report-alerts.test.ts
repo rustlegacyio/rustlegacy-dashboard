@@ -48,7 +48,7 @@ describe('webReportDetail', () => {
     const b = parseFeedbackDetail(webReportDetail({ ...body, category: 'behaviour', text: 'insults' } as never));
     expect(b.type).toBe('behaviour');
     expect(b.text).toMatch(/^insults /);
-    expect(d.text).toBe('[admin] a b c Serveur : Mon serveur. Preuves : https://x.test/a. Discord : boss#1.');
+    expect(d.text).toBe('[admin] a b c Server: Mon serveur. Proof: https://x.test/a. Discord: boss#1.');
   });
   it('a name cannot forge another target', async () => {
     const { parseFeedbackDetail } = await import('@/lib/feedback-detail');
@@ -59,7 +59,7 @@ describe('webReportDetail', () => {
   it('« other » is a plain feedback; a name without SteamID goes in the text', async () => {
     const { parseFeedbackDetail } = await import('@/lib/feedback-detail');
     const d = parseFeedbackDetail(webReportDetail({ category: 'other', who: 'Zed', text: 'hello there' }));
-    expect(d).toMatchObject({ type: 'feedback', target: null, text: 'Cible : Zed. hello there' });
+    expect(d).toMatchObject({ type: 'feedback', target: null, text: 'Target: Zed. hello there' });
   });
 });
 
@@ -94,9 +94,9 @@ describe('POST /api/reports', () => {
     const sent = JSON.parse(String(init.body));
     expect(url).toBe(`${HOOK}?wait=true`); // Discord answers with the message: the next report about him takes it down
     expect(sent.allowed_mentions).toEqual({ parse: [] });
-    expect(sent.content).toContain('(site)');
+    expect(sent.content).toContain('(website)');
     expect(sent.content).toContain(`https://dash.test/feedback#player-${BOB}`);
-    expect(sent.content).toContain('signalé 1 fois par 1 joueur');
+    expect(sent.content).toContain('reported 1 time by 1 player');
   });
   it('without REPORT_WEBHOOK_URL the report is still stored, nothing is sent', async () => {
     delete process.env.REPORT_WEBHOOK_URL;
@@ -120,11 +120,11 @@ describe('alertReports', () => {
     const old = store(db, 'cheat', T - 3_600_000, 'c');
     const behaviour = store(db, 'behaviour', T - 1000, 'd');
     expect(await alertReports(db, [cheat, bug, old], T, send)).toBe(1);
-    expect(send.mock.calls[0][0]).toContain('jeu, serveur #1');
+    expect(send.mock.calls[0][0]).toContain('game, server #1');
     expect(await alertReports(db, [cheat], T, send)).toBe(0); // the batch is re-sent
     expect(send).toHaveBeenCalledTimes(1);
     expect(await alertReports(db, [behaviour], T, send)).toBe(1);
-    expect(send.mock.calls[1][0]).toContain('jeu, serveur #1, comportement');
+    expect(send.mock.calls[1][0]).toContain('game, server #1, behaviour');
   });
   it('a failed send is released so the next try alerts again', async () => {
     const db = getDb();
@@ -163,12 +163,12 @@ describe('one message per reported player', () => {
     const channel = { send: async (text: string) => { posted.push(text); return String(posted.length); }, remove: async (id: string) => { removed.push(id); } };
     const a = report(db, '76561198000000001', 'Alice', ZED, T - 5000);
     expect(await alertReports(db, [a], T, channel, 'https://dash.test')).toBe(1);
-    expect(posted[0]).toContain(`Zed (${ZED}) : signalé 1 fois par 1 joueur`);
+    expect(posted[0]).toContain(`Zed (${ZED}): reported 1 time by 1 player`);
     expect(posted[0]).not.toContain('👥');
     const b = report(db, CAROL, 'Carol', ZED, T - 1000, 'wallhack https://x.test/clip');
     expect(await alertReports(db, [b], T, channel, 'https://dash.test')).toBe(1);
-    expect(posted[1]).toContain('signalé 2 fois par 2 joueurs');
-    expect(posted[1]).toContain('⏱️ 2 joueurs en moins de 30 min');
+    expect(posted[1]).toContain('reported 2 times by 2 players');
+    expect(posted[1]).toContain('⏱️ 2 players within 30 min');
     expect(posted[1].indexOf('Carol')).toBeLessThan(posted[1].indexOf('Alice')); // newest first
     expect(posted[1]).toContain('https://x.test/clip');
     expect(posted[1]).toContain(`https://dash.test/feedback#player-${ZED}`);
@@ -179,7 +179,7 @@ describe('one message per reported player', () => {
     const c = report(db, CAROL, 'Carol', ZED, T);
     await alertReports(db, [c], T, channel);
     expect(removed).toEqual(['1', '2']);
-    expect(posted[3]).toContain('signalé 3 fois par 2 joueurs');
+    expect(posted[3]).toContain('reported 3 times by 2 players');
   });
 
   it('an old message that will not go away does not stop the new one; Discord without an id keeps the old one up', async () => {
@@ -205,8 +205,8 @@ describe('one message per reported player', () => {
     const team = [report(db, '76561198000000001', 'Alice', ZED, T - 3000), report(db, CAROL, 'Carol', ZED, T - 2000), report(db, ZED_TEAM, 'Mo', ZED, T - 1000)];
     expect(await alertReports(db, team, T, { send: async (t) => { posted.push(t); return '1'; }, remove: async () => {} })).toBe(3);
     expect(posted).toHaveLength(1);
-    expect(posted[0]).toContain('signalé 3 fois par 3 joueurs');
-    expect(posted[0]).toContain('⏱️ 3 joueurs en moins de 30 min');
+    expect(posted[0]).toContain('reported 3 times by 3 players');
+    expect(posted[0]).toContain('⏱️ 3 players within 30 min');
   });
 
   it('the message fits Discord with fifty long reports, and says how many it left out', () => {
@@ -216,8 +216,8 @@ describe('one message per reported player', () => {
     }));
     const m = groupMessage(reports, 'https://dash.test');
     expect(m.length).toBeLessThanOrEqual(1900);
-    expect(m).toMatch(/… et \d+ plus anciens sur le dashboard\nhttps:\/\/dash\.test\/feedback#player-/);
-    expect(m).toContain('signalé 50 fois par 50 joueurs');
+    expect(m).toMatch(/… and \d+ older on the dashboard\nhttps:\/\/dash\.test\/feedback#player-/);
+    expect(m).toContain('reported 50 times by 50 players');
   });
 
   it('reportChannel: posts with wait=true and reads the id, deletes under /messages/<id>, a 404 is fine', async () => {
@@ -269,8 +269,8 @@ describe('alertAntiCheat', () => {
     ];
     const send = async (s: string) => { out.push(s); };
     expect(await alertAntiCheat(getDb(), lines, T, send, 'https://d.test/')).toBe(2);
-    expect(out[0]).toBe(`🔨 Ban automatique (serveur #1)\nBanned Zed (${BOB}) for 1 d 0 h, kicked: Speed hack.\nhttps://d.test/players/${BOB}`);
-    expect(out[1]).toContain('🎯 Visée suspecte');
+    expect(out[0]).toBe(`🔨 Automatic ban (server #1)\nBanned Zed (${BOB}) for 1 d 0 h, kicked: Speed hack.\nhttps://d.test/players/${BOB}`);
+    expect(out[1]).toContain('🎯 Suspicious aim');
     expect(await alertAntiCheat(getDb(), lines, T, send)).toBe(0);
   });
   /** The server's [Access] report: BOB banned by `by`, from `at` (ms). */
@@ -289,10 +289,10 @@ describe('alertAntiCheat', () => {
     await run([line('g3', `[Activity] CHAT Zed (${BOB}) at 1 2 3 [Admin] Anti-cheat: Banned Al (${BOB}) for 1 d 0 h, kicked: Aimbot.`)]);
     expect(bans).toEqual([[BOB, 'Anti-cheat: Speed hack', 1]]);
     expect(out).toHaveLength(2);
-    expect(out[0]).toContain('⛔ Banni définitivement');
+    expect(out[0]).toContain('⛔ Banned for good');
     ok = false;
     await run([line('g4', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)]);
-    expect(out[2]).toContain('⚠️ Le site a refusé');
+    expect(out[2]).toContain('⚠️ The website refused');
   });
   it('waits for the server\'s report when it comes in a later batch', async () => {
     const out: string[] = [], bans: unknown[][] = [];
@@ -305,7 +305,7 @@ describe('alertAntiCheat', () => {
     await alertAntiCheat(getDb(), [], T + 35_000, async (s) => { out.push(s); }, undefined, ban);
     expect(bans).toEqual([[BOB, 'Anti-cheat: Aimbot', 1]]);
     expect(out).toHaveLength(2);
-    expect(out[1]).toContain('⛔ Banni définitivement');
+    expect(out[1]).toContain('⛔ Banned for good');
   });
   it('an admin named « Anti-cheat » banning by hand with the anti-cheat\'s exact words: a ban of that server only', async () => {
     const out: string[] = [], bans: unknown[][] = [];
@@ -321,7 +321,7 @@ describe('alertAntiCheat', () => {
     await run([], T + 11 * 60_000);
     expect(bans).toEqual([]);
     expect(out).toHaveLength(2);
-    expect(out[1]).toContain('Pas de ban de tout le jeu');
+    expect(out[1]).toContain('No whole-game ban');
     await run([], T + 12 * 60_000);
     expect(out).toHaveLength(2);
   });

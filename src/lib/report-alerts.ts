@@ -34,11 +34,11 @@ export function webReportDetail(r: WebReport): string {
   const tag = r.category === 'admin' ? '[admin] ' : '';
   const target = r.steamId ? ` target=${NAME(r.who) || r.steamId} (${r.steamId})` : '';
   const text = [
-    r.steamId ? '' : `Cible : ${NAME(r.who)}.`,
+    r.steamId ? '' : `Target: ${NAME(r.who)}.`,
     ONE_LINE(r.text),
-    r.server ? `Serveur : ${ONE_LINE(r.server)}.` : '',
-    r.proof ? `Preuves : ${ONE_LINE(r.proof)}.` : '',
-    r.discord ? `Discord : ${ONE_LINE(r.discord)}.` : '',
+    r.server ? `Server: ${ONE_LINE(r.server)}.` : '',
+    r.proof ? `Proof: ${ONE_LINE(r.proof)}.` : '',
+    r.discord ? `Discord: ${ONE_LINE(r.discord)}.` : '',
   ].filter(Boolean).join(' ');
   return `type=${type} v=${target} :: ${tag}${text}`;
 }
@@ -58,16 +58,16 @@ type Found = { id: number; ts: number; server: number; actorName: string | null;
 /** The text of the Discord message; names and text come from players: cut, one line, no mentions (allowed_mentions is empty too). */
 export function reportMessage(f: Found, baseUrl: string | undefined): string {
   const d = parseFeedbackDetail(f.detail);
-  const from = f.server === WEB_SERVER ? 'site' : `jeu, serveur #${f.server}`;
-  const who = f.server === WEB_SERVER ? '' : ` par ${ONE_LINE(f.actorName ?? '?')}`;
+  const from = f.server === WEB_SERVER ? 'website' : `game, server #${f.server}`;
+  const who = f.server === WEB_SERVER ? '' : ` by ${ONE_LINE(f.actorName ?? '?')}`;
   const target = d.target ? ` → ${ONE_LINE(d.target.name)}` : '';
   const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback` : '';
-  const why = d.type === 'cheat' ? ', triche' : d.type === 'behaviour' ? ', comportement' : '';
+  const why = d.type === 'cheat' ? ', cheating' : d.type === 'behaviour' ? ', behaviour' : '';
   const text = ONE_LINE(d.text);
   const shown = text.slice(0, 350);
   // a long text is cut, not the links given as proof at its end
   const links = splitLinks(text).filter((part, i) => i % 2 && !shown.includes(part)).join(' ').slice(0, 600);
-  return `🚩 Nouveau signalement (${from}${why})${who}${target}\n${shown}${links ? `…\n${links}` : ''}${link}`.slice(0, 1900);
+  return `🚩 New report (${from}${why})${who}${target}\n${shown}${links ? `…\n${links}` : ''}${link}`.slice(0, 1900);
 }
 
 export function reportSender(url: string, fetchFn: typeof fetch = fetch): (text: string) => Promise<void> {
@@ -109,13 +109,13 @@ const when = (ts: number) => `<t:${Math.floor(ts / 1000)}:f>`;
 
 /** One report in the grouped message: date, where, why, who, then its text cut to `max` (links given as proof kept). */
 function reportLine(f: FeedbackItem, max: number): string {
-  const from = f.server === WEB_SERVER ? 'site' : `#${f.server}`;
-  const why = f.type === 'cheat' ? ', triche' : f.type === 'behaviour' ? ', comportement' : '';
+  const from = f.server === WEB_SERVER ? 'website' : `#${f.server}`;
+  const why = f.type === 'cheat' ? ', cheating' : f.type === 'behaviour' ? ', behaviour' : '';
   const who = f.server === WEB_SERVER ? '' : ` · ${ONE_LINE(f.actorName ?? '?').slice(0, 40)}`;
   const text = ONE_LINE(f.text);
   const shown = text.slice(0, max);
   const links = splitLinks(text).filter((part, i) => i % 2 && !shown.includes(part)).join(' ').slice(0, 400);
-  return `• ${when(f.ts)} (${from}${why})${who} : ${shown}${shown.length < text.length ? '…' : ''}${links ? ` ${links}` : ''}`;
+  return `• ${when(f.ts)} (${from}${why})${who}: ${shown}${shown.length < text.length ? '…' : ''}${links ? ` ${links}` : ''}`;
 }
 
 const DISCORD_MAX = 1900;
@@ -129,16 +129,16 @@ export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefine
   const reporters = new Set(reports.map((f) => f.actorId ?? `#${f.id}`)).size;
   const together = reportedTogether(reports);
   const sameTeam = reportingTeams(reports, teams);
-  const head = `🚩 ${ONE_LINE(target.name).slice(0, 40) || target.steamId} (${target.steamId}) : signalé ${reports.length} fois par ${reporters} joueur${reporters > 1 ? 's' : ''}`
-    + sameTeam.map(({ names }) => `\n👥 Même team : ${names.map((n) => ONE_LINE(n).slice(0, 40)).join(', ')}`).join('')
-    + (together > 1 && !sameTeam.length ? `\n⏱️ ${together} joueurs en moins de 30 min : même équipe ou même combat ?` : '');
+  const head = `🚩 ${ONE_LINE(target.name).slice(0, 40) || target.steamId} (${target.steamId}): reported ${reports.length} time${reports.length > 1 ? 's' : ''} by ${reporters} player${reporters > 1 ? 's' : ''}`
+    + sameTeam.map(({ names }) => `\n👥 Same team: ${names.map((n) => ONE_LINE(n).slice(0, 40)).join(', ')}`).join('')
+    + (together > 1 && !sameTeam.length ? `\n⏱️ ${together} players within 30 min: same team or same fight?` : '');
   const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback#player-${target.steamId}` : '';
   const lines: string[] = [];
   let size = head.length + link.length + 40;
   for (const [i, f] of reports.entries()) {
     const line = reportLine(f, i === 0 ? 350 : 140);
     if (size + line.length + 1 > DISCORD_MAX) {
-      lines.push(`… et ${reports.length - i} plus ancien${reports.length - i > 1 ? 's' : ''} sur le dashboard`);
+      lines.push(`… and ${reports.length - i} older on the dashboard`);
       break;
     }
     lines.push(line);
@@ -305,15 +305,15 @@ export function antiCheatMessage(l: IngestLine, baseUrl: string | undefined): st
   if (!m) return null;
   const id = m[3] ?? antiCheatBan(l.line)?.steamId;
   const link = baseUrl && id ? `\n${baseUrl.replace(/\/+$/, '')}/players/${id}` : '';
-  return `${m[1] ? '🔨 Ban automatique' : '🎯 Visée suspecte, à regarder'} (serveur #${l.server})\n${ONE_LINE(m[1] ?? m[2]).slice(0, 350)}${link}`;
+  return `${m[1] ? '🔨 Automatic ban' : '🎯 Suspicious aim, worth a look'} (server #${l.server})\n${ONE_LINE(m[1] ?? m[2]).slice(0, 350)}${link}`;
 }
 
 /** The author the game's automatic ban writes into the server's ban list (RustPlayer.AutoBan), never an admin's name. */
 const AUTO_BAN_BY = 'the anti-cheat';
 /** How long an automatic ban line waits for its server's [Access] report to confirm it (sent within about 30 s). */
 export const AUTO_BAN_CONFIRM_MS = 10 * 60_000;
-const BANNED_FOR_GOOD = '\n⛔ Banni définitivement de tout le jeu. Erreur ? Page Modération, « Débannir ».';
-const SITE_REFUSED = '\n⚠️ Le site a refusé le ban de tout le jeu : à poser à la main, sinon il revient à la fin du ban du serveur.';
+const BANNED_FOR_GOOD = '\n⛔ Banned for good from the whole game. A mistake? Moderation page, "Unban".';
+const SITE_REFUSED = '\n⚠️ The website refused the whole-game ban: set it by hand, or the player comes back when the server\'s ban ends.';
 
 /**
  * The server's own ban list confirms the ban line: a running ban of that player, set by its anti-cheat, no earlier than the line
@@ -340,8 +340,8 @@ async function settleAutoBans(
     if (!confirmed && now - r.ts < AUTO_BAN_CONFIRM_MS) continue;
     if (db.prepare('DELETE FROM anticheat_pending WHERE server = ? AND steam_id = ?').run(r.server, r.steamId).changes !== 1) continue; // another batch took it
     const text = !confirmed
-      ? `⚠️ Pas de ban de tout le jeu pour ${r.steamId} (serveur #${r.server}) : le serveur n'a pas confirmé un ban de son anti-triche. Ban d'un admin ? Il reste un ban de ce serveur.`
-      : `🔨 Ban automatique confirmé par le serveur #${r.server} (${r.steamId})${(await ban(r.steamId, r.reason, r.server)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
+      ? `⚠️ No whole-game ban for ${r.steamId} (server #${r.server}): the server did not confirm a ban by its anti-cheat. An admin's ban? It stays a ban of that server only.`
+      : `🔨 Automatic ban confirmed by server #${r.server} (${r.steamId})${(await ban(r.steamId, r.reason, r.server)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
     await send(text).catch((e) => console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e));
   }
 }
@@ -366,7 +366,7 @@ export async function alertAntiCheat(
     } else if (cheater) {
       db.exec(PENDING_TABLE);
       db.prepare('INSERT OR IGNORE INTO anticheat_pending (server, steam_id, reason, ts) VALUES (?, ?, ?, ?)').run(l.server, cheater.steamId, cheater.reason, l.ts);
-      banned = '\n⏳ Ban de tout le jeu dès que le serveur confirme que c\'est son anti-triche (30 s environ).';
+      banned = '\n⏳ Whole-game ban as soon as the server confirms it was its anti-cheat (about 30 s).';
     }
     try {
       await send(text + banned);
