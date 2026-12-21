@@ -23,16 +23,25 @@ const VIEWER_API = ['/api/live', '/api/sbox/live'];
  * channels, « /c … » to a clan): moderators also play on the servers they moderate (RedFive, 20/12), so no enemy team's plans.
  */
 export const viewerHides = (e: { kind: string; detail: string | null }) =>
-  e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[[^\]]+\] /.test(e.detail ?? ''))
+  e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[.*\] /s.test(e.detail ?? ''))
   || (e.kind === 'COMMAND' && /^\/c /i.test(e.detail ?? '')) || (e.kind === 'ADMIN' && (e.detail ?? '').includes('Message sent to '));
 /** The same as SQL over the events table. */
-export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT' AND detail GLOB '[[]*] *')"
-  + " OR (kind = 'COMMAND' AND detail LIKE '/c %') OR (kind = 'ADMIN' AND instr(detail, 'Message sent to ') > 0))";
-/** A text of the game without its positions (« at 822,940 », « at 12 -340 5 m »): a viewer never reads where a base or a player is. */
-export const withoutPlaces = (text: string) => text.replace(/-?\d+,-?\d+\b|-?\d+ -?\d+ -?\d+ m\b/g, '…');
+export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT' AND COALESCE(detail, '') GLOB '[[]*] *')"
+  + " OR (kind = 'COMMAND' AND COALESCE(detail, '') LIKE '/c %') OR (kind = 'ADMIN' AND instr(COALESCE(detail, ''), 'Message sent to ') > 0))";
+/**
+ * A text of the game without its positions (« at 822,940 », « at 12 -340 5 », « to 1234.5,-987.25,12 », « 12 -340 5 m »): a viewer
+ * never reads where a base or a player is. An amount (« gave 1,500 Wood ») stays.
+ */
+export const withoutPlaces = (text: string) => text
+  .replace(/\b(at|to|of) -?\d+(\.\d+)?((, ?-?\d+(\.\d+)?){1,2}| -?\d+ -?\d+( m)?)(?![\d.]*\d)/g, '$1 …')
+  .replace(/-?\d+ -?\d+ -?\d+ m\b/g, '…');
+/** What people typed: a number there is theirs. Every other line is the game's, where a loot, a raid or a staff action says its place. */
+const TYPED = ['CHAT', 'COMMAND', 'FEEDBACK', 'ANNOUNCE'];
 /** What a viewer reads of these events. */
 export const forViewer = <E extends { kind: string; detail: string | null }>(events: E[]): E[] =>
-  events.filter((e) => !viewerHides(e)).map((e) => (e.kind === 'ADMIN' && e.detail ? { ...e, detail: withoutPlaces(e.detail) } : e));
+  events.filter((e) => !viewerHides(e)).map((e) => ({
+    ...e, ...('x' in e ? { x: null, y: null, z: null } : {}), detail: e.detail && !TYPED.includes(e.kind) ? withoutPlaces(e.detail) : e.detail,
+  }));
 
 export function viewerMay(method: string, path: string): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;

@@ -23,8 +23,9 @@ export function accessEnv(): AccessEnv {
   if (!fileEnv) {
     try {
       fileEnv = parseSettings(readFileSync(join(process.env.DATA_DIR ?? '', 'access.env'), 'utf8'));
-    } catch {
-      return set; // not kept: a file unreadable for a moment is read again at the next request
+    } catch (e) {
+      // not kept: read again at the next request. A file that is there but unreadable holds the rules: nobody is admin meanwhile
+      return (e as NodeJS.ErrnoException).code === 'ENOENT' ? set : { DASHBOARD_ADMINS: '?', ...set };
     }
   }
   return { ...fileEnv, ...set };

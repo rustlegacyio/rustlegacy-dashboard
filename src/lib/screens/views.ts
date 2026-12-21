@@ -122,7 +122,7 @@ export function getActivityView(db: Db, p: ActivityParams, viewer = false): Acti
   const events = viewer ? forViewer(page) : page;
   return {
     events,
-    nextBeforeId: found.length > ACTIVITY_PAGE_SIZE ? events[events.length - 1].id : null,
+    nextBeforeId: found.length > ACTIVITY_PAGE_SIZE ? page[page.length - 1].id : null,
     playerNotFound: false,
   };
 }

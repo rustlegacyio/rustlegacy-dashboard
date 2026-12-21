@@ -49,14 +49,16 @@ function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
   if (f.from === 'admin') where.push("kind = 'ADMIN'");
   else if (f.from !== 'all') where.push("kind <> 'ADMIN'");
   if (f.q) {
+    // a viewer reads the staff's lines without their positions: a search in them would give the digits back one by one
+    const text = f.noWhispers ? "kind <> 'ADMIN' AND " : '';
     // case, accents, spaces, dashes ignored (« dark knight » finds « Dark-Knight »); a query of only signs is matched as typed
     const key = searchKey(f.q);
     if (key) {
-      where.push('(instr(search_key(actor_name), ?) > 0 OR instr(search_key(detail), ?) > 0)');
+      where.push(`(instr(search_key(actor_name), ?) > 0 OR (${text}instr(search_key(detail), ?) > 0))`);
       args.push(key, key);
     } else {
       const like = `%${escapeLike(f.q)}%`;
-      where.push("(actor_name LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')");
+      where.push(`(actor_name LIKE ? ESCAPE '\\' OR (${text}detail LIKE ? ESCAPE '\\'))`);
       args.push(like, like);
     }
   }

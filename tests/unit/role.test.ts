@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -99,6 +99,11 @@ describe('settings gone missing', () => {
     vi.stubEnv('DATA_DIR', join(dir, 'missing'));
     vi.stubEnv('DASHBOARD_ADMINS', 'new@b.c');
     expect(accessEnv()).toEqual({ DASHBOARD_ADMINS: 'new@b.c' });
+    mkdirSync(join(dir, 'broken', 'access.env'), { recursive: true }); // there, but unreadable
+    vi.stubEnv('DATA_DIR', join(dir, 'broken'));
+    vi.stubEnv('DASHBOARD_ADMINS', '');
+    expect(accessEnv().DASHBOARD_ADMINS).toBe('?'); // roleOf lets nobody in
+    vi.stubEnv('DASHBOARD_ADMINS', 'new@b.c');
     vi.stubEnv('DATA_DIR', dir); // the failed read was not kept
     expect(accessEnv()).toEqual({ ACCESS_TEAM: 't', ACCESS_AUD: 'a', DASHBOARD_ADMINS: 'new@b.c' });
     vi.unstubAllEnvs();
@@ -119,6 +124,7 @@ describe('viewerHides', () => {
     expect(viewerHides({ kind: 'WHISPER', detail: 'to=x :: y' })).toBe(true);
     expect(viewerHides({ kind: 'CHAT', detail: '[Team] raid at f10' })).toBe(true);
     expect(viewerHides({ kind: 'CHAT', detail: '[My Plugin] hi' })).toBe(true);
+    expect(viewerHides({ kind: 'CHAT', detail: '[Clan [ABC]] raid at nine' })).toBe(true);
     expect(viewerHides({ kind: 'CHAT', detail: 'hello [Team]' })).toBe(false);
     expect(viewerHides({ kind: 'KILL', detail: null })).toBe(false);
   });
@@ -129,6 +135,11 @@ describe('viewerHides', () => {
   });
   it('no position in what a viewer reads', () => {
     expect(withoutPlaces('went through Wood Wall (own) at 822,-940')).toBe('went through Wood Wall (own) at …');
+    expect(withoutPlaces('Teleported Bob to 1234.5678,-987.25,12')).toBe('Teleported Bob to …');
+    expect(withoutPlaces('On its way to Hangar, 12 -340 5 m.')).toBe('On its way to Hangar, ….');
+    expect(withoutPlaces('gave 1,500 Wood to Bob')).toBe('gave 1,500 Wood to Bob');
+    const [loot] = forViewer([{ kind: 'LOOT', x: 1, y: 2, z: 3, detail: 'Large Wood Storage of 76561190000000001 at 812 -340 5, access=none: C4 x2' }]);
+    expect(loot).toEqual({ kind: 'LOOT', x: null, y: null, z: null, detail: 'Large Wood Storage of 76561190000000001 at …, access=none: C4 x2' });
     const [a, c] = forViewer([{ kind: 'ADMIN', detail: 'removed the base of 7 at 12 -340 5 m (31 pieces)' }, { kind: 'CHAT', detail: 'come to 1,2' }]);
     expect(a.detail).toBe('removed the base of 7 at … (31 pieces)');
     expect(c.detail).toBe('come to 1,2');
