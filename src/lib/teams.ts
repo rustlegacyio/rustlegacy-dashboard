@@ -1,15 +1,28 @@
 import type { Db } from './db/client';
 import { isRecord, numOrNull, safeParse, strOrNull } from './queries/util';
 
-/** The game's team colours (TeamPanel.Colors). */
-export const TEAM_COLORS = ['#408d4e', '#2b8acd', '#e0a030', '#cd412c', '#9b59b6', '#1abc9c', '#e91e63', '#ccff00'] as const;
-
 /**
- * A team's colour, from its id alone: the same for as long as the team lives, whatever other teams come and go, and the same
- * as the game's admin TEAM NAMES and map (PlayerNames.TeamHue). Ids count up from 1 on each world, so teams 8 apart share one.
+ * A team's colour, from its id alone: one hue per team, stepped by the golden ratio around the colour wheel so neighbouring ids
+ * stay far apart, and the same for as long as the team lives, whoever joins or leaves. The game's admin TEAM NAMES and map use
+ * the same formula (PlayerNames.TeamHue): keep both in step.
  */
 export function teamColor(team: number): string {
-  return TEAM_COLORS[Math.abs(team - 1) % TEAM_COLORS.length];
+  const hue = (((Math.abs(team) * GOLDEN) % 1) + 1) % 1;
+  return hslHex(hue, 0.7, 0.58);
+}
+
+const GOLDEN = 0.618033988749895;
+
+/** HSL (each 0..1) to #rrggbb. */
+function hslHex(h: number, s: number, l: number): string {
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const channel = (t: number) => {
+    const u = ((t % 1) + 1) % 1;
+    const v = u < 1 / 6 ? p + (q - p) * 6 * u : u < 1 / 2 ? q : u < 2 / 3 ? p + (q - p) * (2 / 3 - u) * 6 : p;
+    return Math.round(v * 255).toString(16).padStart(2, '0');
+  };
+  return `#${channel(h + 1 / 3)}${channel(h)}${channel(h - 1 / 3)}`;
 }
 
 export type TeamMate = { id: string; name: string | null };
