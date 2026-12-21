@@ -53,6 +53,50 @@ export function redeemCode(db: Db, code: string, discordId: string, nowMs: numbe
   })();
 }
 
+/** The official Discord, where a cheater the anti-cheat banned is banned too: DISCORD_GUILD_ID, else the guild of a channel the bot already posts in. */
+let guildId: string | undefined;
+async function officialGuild(token: string): Promise<string | undefined> {
+  if (guildId) return guildId;
+  if (process.env.DISCORD_GUILD_ID) return (guildId = process.env.DISCORD_GUILD_ID.trim());
+  const e = process.env;
+  const channel = (e.DISCORD_STATUS_CHANNEL_ID || e.DISCORD_COUNTER_CHANNEL_ID || e.STAFF_LOG_CHANNEL_ID || e.ALERT_CHANNEL_ID)?.trim();
+  if (!channel) return undefined;
+  const res = await call(token, 'GET', `/channels/${channel}`);
+  const id = res.ok ? ((await res.json()) as { guild_id?: unknown }).guild_id : undefined;
+  return (guildId = typeof id === 'string' && /^\d+$/.test(id) ? id : undefined);
+}
+
+/**
+ * Bans for good from the official Discord every account the player linked from an official server (a community server's link is
+ * only a claim, see discord_accounts), once each: a staff member who lifts it on Discord is not overruled. With the counter's bot,
+ * which moderates the guild. How many Discord took; never throws.
+ */
+export async function banFromDiscord(db: Db, steamId: string, reason: string): Promise<number> {
+  db.exec('CREATE TABLE IF NOT EXISTS discord_bans (discord_id TEXT PRIMARY KEY, steam_id TEXT NOT NULL, banned_at INTEGER NOT NULL)');
+  const ids = (db.prepare(`SELECT discord_id AS id FROM discord_accounts WHERE steam_id = ? AND official = 1
+    AND discord_id NOT IN (SELECT discord_id FROM discord_bans)`).all(steamId) as { id: string }[]).map((r) => r.id);
+  const token = process.env.DISCORD_BOT_TOKEN || process.env.DISCORD_ALERTS_BOT_TOKEN;
+  if (!ids.length || !token) return 0;
+  const guild = await officialGuild(token).catch(() => undefined);
+  if (!guild) {
+    console.error('ban Discord : serveur Discord inconnu (DISCORD_GUILD_ID)');
+    return 0;
+  }
+  let done = 0;
+  for (const id of ids) {
+    try {
+      const res = await call(token, 'PUT', `/guilds/${guild}/bans/${id}`, { delete_message_seconds: 0 }, reason);
+      if (res.ok) {
+        db.prepare('INSERT OR IGNORE INTO discord_bans (discord_id, steam_id, banned_at) VALUES (?, ?, ?)').run(id, steamId, Date.now());
+        done++;
+      } else console.error(`ban Discord refusé pour ${id} : ${res.status}`);
+    } catch (e) {
+      console.error(`ban Discord en échec pour ${id}`, e instanceof Error ? e.message : e);
+    }
+  }
+  return done;
+}
+
 /** Erases the player's Discord accounts and their raid alerts, when they ask for it; how many accounts there were. */
 export const eraseDiscord = (db: Db, steamId: string): number => db.transaction(() => {
   db.prepare('DELETE FROM discord_links WHERE steam_id = ?').run(steamId);

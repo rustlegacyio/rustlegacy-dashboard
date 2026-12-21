@@ -1,0 +1,42 @@
+import type { Db } from './db/client';
+import { getDb } from './db/instance';
+import { banFromDiscord } from './discord-alerts';
+import { closeReportsAgainst } from './feedback';
+import { canGameBan, type GameBan, getGameBans } from './game-bans';
+
+/** Every ban from the whole game whose reason starts so was set by the anti-cheat (the server's, or the player's own game through the site). */
+const ANTI_CHEAT = 'Anti-cheat:';
+const EVERY_MS = 5 * 60_000;
+
+/**
+ * Closes the case of every player banned from the whole game, however the ban came (anti-cheat, an admin, the site): their reports
+ * marked read. An anti-cheat ban also bans their linked Discord accounts, once (Charles, 21/12/2026).
+ */
+export async function closeBannedCases(
+  db: Db, bans: Map<string, GameBan>, nowMs: number, discordBan: typeof banFromDiscord = banFromDiscord,
+): Promise<{ reports: number; discord: number }> {
+  const reports = closeReportsAgainst(db, [...bans.keys()], nowMs);
+  let discord = 0;
+  for (const [steamId, b] of bans) if (b.reason?.startsWith(ANTI_CHEAT)) discord += await discordBan(db, steamId, b.reason);
+  return { reports, discord };
+}
+
+/** Production wiring (instrumentation.ts): the official dashboard only, the one that reads and sets the list. */
+export function startBannedCases(): boolean {
+  const g = globalThis as { __rlBannedCases?: boolean };
+  if (!process.env.DATA_DIR || !canGameBan() || g.__rlBannedCases) return false;
+  g.__rlBannedCases = true;
+  const tick = async () => {
+    try {
+      const bans = await getGameBans();
+      if (!bans) return; // list unreadable: nothing closed rather than guessed
+      const done = await closeBannedCases(getDb(), bans, Date.now());
+      if (done.reports || done.discord) console.log(`bannis : ${done.reports} signalements lus, ${done.discord} bans Discord`);
+    } catch (e) {
+      console.error('bannis : passe en échec', e instanceof Error ? e.message : e);
+    }
+  };
+  setTimeout(tick, 30_000).unref();
+  setInterval(tick, EVERY_MS).unref();
+  return true;
+}

@@ -142,7 +142,7 @@ export function statusPayload(players: number, peak24h: number, servers: ServerC
 type Config = { token: string; messageChannel?: string; counterChannel?: string };
 type State = { messageId: string | null; name: string | null; renamedAt: number; directory: DirectoryServer[] | null };
 
-export async function call(token: string, method: string, path: string, body?: FormData | object): Promise<Response> {
+export async function call(token: string, method: string, path: string, body?: FormData | object, auditReason?: string): Promise<Response> {
   const form = body instanceof FormData;
   return fetch(`${API}${path}`, {
     method,
@@ -150,6 +150,7 @@ export async function call(token: string, method: string, path: string, body?: F
       authorization: `Bot ${token}`,
       'user-agent': 'DiscordBot (https://sbox.game, 1.0)',
       ...(body && !form ? { 'content-type': 'application/json' } : {}),
+      ...(auditReason ? { 'x-audit-log-reason': encodeURIComponent(auditReason.slice(0, 400)) } : {}),
     },
     body: form ? body : body && JSON.stringify(body),
   });

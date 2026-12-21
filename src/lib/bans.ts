@@ -1,5 +1,5 @@
 import type { Db } from './db/client';
-import { getReportsAgainst, parseFeedbackDetail, setFeedbackRead } from './feedback';
+import { closeReportsAgainst, parseFeedbackDetail, setFeedbackRead } from './feedback';
 import { type GameBan, type GameBanOrder, orderGameBan } from './game-bans';
 import { playerModeration, queueModeration, type ServerModeration, versionAtLeast } from './moderation';
 import {
@@ -78,7 +78,7 @@ type Deps = { orderGameBan: (o: GameBanOrder) => Promise<boolean> };
  * server confirmed it (report-alerts). A whole-game ban is set on rustlegacy.io first; only once the site took it, the same ban is ordered to
  * every server that can run it, which kicks the player at its next poll (5 s) instead of the next read of the public list
  * (10 min). A server that already holds a longer ban of the player is left alone (the game replaces a ban, it would shorten it).
- * A ban opened from a report closes it. Each ban or unban is kept in `sanctions` with its author and evidence.
+ * A ban opened from a report, or any ban from the whole game, marks read every report about the player. Each ban or unban is kept in `sanctions` with its author and evidence.
  */
 export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps = { orderGameBan }): Promise<BanResult> {
   const reason = cleanReason(r.reason ?? '');
@@ -114,11 +114,9 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
       r.steamId, r.action, r.scope, servers.join(','), ban ? minutes : null, ban ? reason || null : null,
       evidence?.text ?? null, evidence?.href ?? null, evidence?.reportId ?? null, r.actor ?? null, nowMs,
     );
-    if (evidence?.reportId) {
-      setFeedbackRead(db, evidence.reportId, true, nowMs);
-      // a ban from a report closes the whole case: the other reports about that player (a team's, older ones) with it
-      for (const f of getReportsAgainst(db, r.steamId, 200)) if (!f.read) setFeedbackRead(db, f.id, true, nowMs);
-    }
+    if (evidence?.reportId) setFeedbackRead(db, evidence.reportId, true, nowMs);
+    // a ban from a report, or any ban from the whole game (the anti-cheat's too), closes the whole case: every report about that player
+    if (evidence?.reportId || (ban && r.scope === 'game')) closeReportsAgainst(db, [r.steamId], nowMs);
   })();
   return { ok: true, servers };
 }

@@ -109,6 +109,12 @@ export function setFeedbackRead(db: Db, eventId: number, read: boolean, nowMs: n
   return true;
 }
 
+/** Marks read every report naming one of `steamIds` (every server): once banned from the whole game, their case is closed. How many. */
+export function closeReportsAgainst(db: Db, steamIds: string[], nowMs: number): number {
+  const reports = steamIds.length === 1 ? getReportsAgainst(db, steamIds[0], 1000) : [...getReportsAgainstAll(db, steamIds, 1000).values()].flat();
+  return db.transaction(() => reports.filter((f) => !f.read && setFeedbackRead(db, f.id, true, nowMs)).length)();
+}
+
 /** Reports closer than this from different players read as one team, or one fight, reporting the same player. */
 export const TOGETHER_MS = 30 * 60_000;
 
