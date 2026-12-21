@@ -1,4 +1,4 @@
-import { forViewer, VIEWER_HIDDEN_SQL } from './auth/role';
+import { forViewer, publicText, VIEWER_HIDDEN_SQL } from './auth/role';
 import type { Db } from './db/client';
 import { announcementEvents } from './announce';
 import type { T } from './i18n';
@@ -132,7 +132,7 @@ function toLine(e: EventRow, names: Map<string, string>): ChatLine {
     author: e.actorName?.trim() || (e.kind === 'ANNOUNCE' ? 'Annonce' : 'Inconnu'),
     authorId: e.actorId,
     to: w ? { name: w.toName, id: w.toId } : null,
-    message: splitMentions(w ? w.text : d, names),
+    message: splitMentions(w ? w.text : e.kind === 'CHAT' ? publicText(d) : d, names),
   };
 }
 

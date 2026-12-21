@@ -25,6 +25,8 @@ const VIEWER_API = ['/api/live', '/api/sbox/live'];
 export const viewerHides = (e: { kind: string; detail: string | null }) =>
   e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[.*\] /s.test(e.detail ?? ''))
   || (e.kind === 'COMMAND' && /^\/c /i.test(e.detail ?? '')) || (e.kind === 'ADMIN' && (e.detail ?? '').includes('Message sent to '));
+/** The game writes a public line that starts with « [ » as « \\[ », to tell it from a channel's: shown as it was typed. */
+export const publicText = (detail: string) => detail.replace(/^\\\[/, '[');
 /** The same as SQL over the events table. */
 export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT' AND COALESCE(detail, '') GLOB '[[]*] *')"
   + " OR (kind = 'COMMAND' AND COALESCE(detail, '') LIKE '/c %') OR (kind = 'ADMIN' AND instr(COALESCE(detail, ''), 'Message sent to ') > 0))";

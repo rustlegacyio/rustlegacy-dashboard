@@ -24,7 +24,7 @@ describe('staff log', () => {
   it('posts every moderator action once, an admin only for a whole-game ban, and bans with "Corrosion" alone in public', async () => {
     const d = db(), sent: string[] = [], bans: unknown[][] = [];
     const lines = [
-      line(`Mo (${MOD}): spectating Bob (${BOB})`, '1'),
+      line(`Mo (${MOD}): spectating Bob (${BOB}) at 12 -340 5 m`, '1'),
       line(`Boss (${ADM}): gave 10 wood to Bob`, '2'),
       line(`Bob (${BOB}): whole game ban ${EVE} (Eve): fake · proof https://v.test/a`, '3'), // not staff: ignored
       line(`Boss (${ADM}): whole game ban ${EVE} (Eve): aimbot through walls · proof https://v.test/a`, '4'),
@@ -33,6 +33,7 @@ describe('staff log', () => {
     expect(await postStaffLog(d, lines, NOW, async (t) => { sent.push(t); }, ban)).toBe(2);
     expect(await postStaffLog(d, lines, NOW, async (t) => { sent.push(t); }, ban)).toBe(0); // a re-sent batch
     expect(sent[0]).toContain('spectating Bob');
+    expect(sent[0]).toContain('at …'); // the moderators read the channel: no position
     expect(sent[1]).toContain('Preuve : https://v.test/a');
     expect(bans).toEqual([[EVE, 'Boss', 1]]);
   });

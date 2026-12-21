@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withoutPlaces } from './auth/role';
 import { applyBan } from './bans';
 import type { Db } from './db/client';
 import { call } from './discord-status';
@@ -50,7 +51,7 @@ export async function postStaffLog(
     if (!(role === 'moderator' || (role && s.ban))) continue;
     db.exec('CREATE TABLE IF NOT EXISTS staff_log_sent (server INTEGER NOT NULL, cursor TEXT NOT NULL, PRIMARY KEY (server, cursor))');
     if (db.prepare('INSERT OR IGNORE INTO staff_log_sent (server, cursor) VALUES (?, ?)').run(l.server, l.cursor).changes !== 1) continue;
-    let text = `${role === 'moderator' ? '🛡️' : '👑'} **${s.actor}** (${where(s.server)}) : ${s.what.slice(0, 400)}`;
+    let text = `${role === 'moderator' ? '🛡️' : '👑'} **${s.actor}** (${where(s.server)}) : ${withoutPlaces(s.what).slice(0, 400)}`; // the moderators read this channel
     if (s.ban) {
       const done = ban ? await ban(s.ban.steamId, s.actor, s.server) : false;
       text = `⛔ **${s.actor}** a banni de tout le jeu **${s.ban.name}** (${s.ban.steamId}, ${where(s.server)})\nVu : ${s.ban.note}\nPreuve : ${s.ban.proof}`

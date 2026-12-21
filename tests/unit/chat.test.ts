@@ -106,6 +106,9 @@ describe('chat view', () => {
     const seen = getChatView(db, [1], T0, fr, { ...parseChatFilter({}), noWhispers: true }).lines.map((l) => l.message.map((m) => m.text).join(''));
     expect(seen).toHaveLength(2);
     expect(seen[1]).toContain('free camera at …');
+    applyBatch(db, { agent_version: 't', batch: [{ server: 1, ts: T0 - 10, cursor: 'w6', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 \\[x] hello` }] }, T0);
+    const last = getChatView(db, [1], T0, fr, { ...parseChatFilter({}), noWhispers: true }).lines.at(-1);
+    expect(last?.message.map((m) => m.text).join('')).toBe('[x] hello'); // a public line, shown as typed
     const found = (q: string, viewer: boolean) => getChatView(db, [1], T0, fr, { ...parseChatFilter({ q }), noWhispers: viewer }).lines.length;
     expect([found('at 12', false), found('-340', false)]).toEqual([1, 1]);
     expect([found('at 12', true), found('-340', true)]).toEqual([0, 0]); // no hidden digit found back by searching

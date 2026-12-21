@@ -1,5 +1,6 @@
 import type { T } from './i18n';
 import { parseFeedbackDetail } from './feedback-detail';
+import { publicText } from './auth/role';
 import type { EventRow } from './queries/activity';
 
 export type ChipKey = 'kill' | 'build' | 'join' | 'sleeper' | 'death' | 'leave' | 'admin' | 'chat' | 'other';
@@ -48,7 +49,7 @@ export function describeEvent(e: Pick<EventRow, 'kind' | 'actorName' | 'detail'>
       break;
     }
     case 'ADMIN': text = d ? v.said(who, d) : v.admin(who); break;
-    case 'CHAT': text = d ? v.said(who, d) : v.wrote(who); break;
+    case 'CHAT': text = d ? v.said(who, publicText(d)) : v.wrote(who); break;
     case 'COMMAND': text = v.command(who, d || '…'); break;
     case 'FEEDBACK': {
       const f = parseFeedbackDetail(d);

@@ -158,7 +158,7 @@ Everything is optional except where noted. See [`.env.example`](.env.example); n
 | `STAFF_LOG_CHANNEL_ID` | a private Discord channel where the bot of `DISCORD_BOT_TOKEN` posts every action of a moderator, and every ban from the whole game a staff member makes in game (with its proof, which never leaves that channel); else read from `DATA_DIR/staff-log-channel.txt`; unset = nothing posted |
 | `TELEMETRY_ENABLED` | `1` on the official dashboard only (Community page: official servers, dedicated servers and lobbies; Usage page: anonymous statistics of the players who agreed); otherwise `/api/telemetry` and `/api/usage` answer 404 and the pages do not exist |
 | `SITE_FEED_URL`, `SITE_FEED_TOKEN` | official dashboard only: public snapshot (counts and curves, no names or SteamIDs) pushed to rustlegacy.io; with both, the ban form can also ban from the whole game (the ban is also ordered to every server, so a connected player is kicked within seconds), and a player one of its servers bans by itself (anti-cheat) is banned from it for good. Every 5 min, the reports about each player banned from the whole game are marked read, and a player banned by the anti-cheat is banned from the official Discord (`DISCORD_GUILD_ID`, else the guild of `DISCORD_STATUS_CHANNEL_ID`, `DISCORD_COUNTER_CHANNEL_ID`, `STAFF_LOG_CHANNEL_ID` or `ALERT_CHANNEL_ID`) through every account they linked from an official server, once (the bot of `DISCORD_BOT_TOKEN` needs Ban Members) |
-| `ACCESS_TEAM`, `ACCESS_AUD`, `DASHBOARD_ADMINS` | [roles](#-access): your Access team domain (`x.cloudflareaccess.com`), the AUD tag of each Access application in front of the dashboard (comma-separated), the admins' e-mail addresses; unset = everyone who reaches the dashboard is admin |
+| `ACCESS_TEAM`, `ACCESS_AUD`, `DASHBOARD_ADMINS` | [roles](#-access): your Access team domain (`x.cloudflareaccess.com`), the AUD tag of each Access application in front of the dashboard (comma-separated), the admins' e-mail addresses; all unset = everyone who reaches the dashboard is admin; only some of them set, or none while `SITE_FEED_TOKEN` is, = nobody gets in |
 | `PORT`, `HOSTNAME` | listen address of the production server (3000; `0.0.0.0` in the image) |
 
 ## 🔒 Access
@@ -169,10 +169,10 @@ Internet without the proxy, the whole dashboard is public.
 
 **Roles (optional, Cloudflare Access only).** With `ACCESS_TEAM` and `ACCESS_AUD` set, the dashboard checks the signed
 `Cf-Access-Jwt-Assertion` token on every request (no token: 401). An address of `DASHBOARD_ADMINS` is admin; anyone else your Access
-policies let in reads only: Live, Players, Activity, Chat, Feedback, Moderation and Bots, without whispers or channel lines (team, room, plugins) and without any
+policies let in reads only: Live, Players, Activity, Chat, Feedback, Moderation and Bots, without whispers, channel lines (team, room, clan, plugins), positions or a ban's private evidence, and without any
 button that sends or changes something (every write answers 403, `src/proxy.ts`). The official dashboard lets its Discord
 moderators in that way. The three settings can also sit in `DATA_DIR/access.env` (`KEY=value` lines, read once at start;
-the environment wins).
+the environment wins, key by key; a file that cannot be read makes nobody admin).
 
 These paths must bypass the proxy's login (they check their own token, or none):
 
