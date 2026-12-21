@@ -47,7 +47,9 @@ async function read(nowMs: number) {
   if (!cache || nowMs - cache.at >= CACHE_MS) {
     let next = { at: nowMs, bans: cache?.bans ?? null, notice: cache?.notice ?? null };   // unreachable or refused: the last list stays
     try {
-      const res = await fetch(gameBansUrl(), { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+      // with the token: the whole reasons, the public list masks an anti-cheat ban's
+      const auth: Record<string, string> = process.env.SITE_FEED_TOKEN ? { authorization: `Bearer ${process.env.SITE_FEED_TOKEN}` } : {};
+      const res = await fetch(gameBansUrl(), { cache: 'no-store', signal: AbortSignal.timeout(4000), headers: auth });
       if (res.ok) next = parseReply(await res.json(), nowMs);
     } catch {
       /* kept */
