@@ -4,6 +4,7 @@
  */
 
 import type { T } from './i18n';
+import { closeNames, searchKey } from './search-key';
 
 /** `key`: the command's fields and help in the dictionary (`t.commands`). */
 export type Command = { name: string; key: 'w' | 'r' | 'help'; aliases: string[] };
@@ -21,6 +22,20 @@ const startsWithCi = (s: string, prefix: string) => lower(s).startsWith(lower(pr
 const distinctCi = (names: string[]) => names.filter((n, i) => n.trim() && names.findIndex((m) => lower(m) === lower(n)) === i);
 
 export const MAX_NAME_SUGGESTIONS = 6;
+
+/**
+ * Names for what is typed after « /w » or « @ »: those that start with it, case, accents, spaces and dashes ignored
+ * (« dark k » → « Dark-Knight »); else, for a single word, those a typo or two away. None once a whole name and a space
+ * are typed.
+ */
+function namesFor(partial: string, names: string[]): string[] {
+  const all = distinctCi(names);
+  if (partial.endsWith(' ') && all.some((n) => lower(n) === lower(partial.trimEnd()))) return [];
+  const key = searchKey(partial);
+  const starts = all.filter((n) => (key ? searchKey(n).startsWith(key) : startsWithCi(n, partial)));
+  if (starts.length || partial.trim().includes(' ')) return starts.slice(0, MAX_NAME_SUGGESTIONS);
+  return closeNames(all.map((name) => ({ name })), partial, MAX_NAME_SUGGESTIONS).map((r) => r.name);
+}
 
 /** A suggestion row; `fill` null for the hint of the command being typed (its fields). */
 export type Suggestion = { label: string; args: string; help: string; fill: string | null };
@@ -41,7 +56,7 @@ export function suggestions(text: string, names: string[], t: T): Suggestion[] {
   if (space >= 0 && is(COMMANDS[0], command)) {
     const partial = typed.slice(space + 1).trimStart();
     rows.push(
-      ...distinctCi(names).filter((n) => startsWithCi(n, partial)).slice(0, MAX_NAME_SUGGESTIONS)
+      ...namesFor(partial, names)
         .map((n) => ({ label: n, args: '', help: '', fill: `${command} ${n} ` })),
     );
   }
@@ -49,14 +64,17 @@ export function suggestions(text: string, names: string[], t: T): Suggestion[] {
   if (at >= 0 && (at === 0 || text[at - 1] === ' ')) {
     const partial = text.slice(at + 1);
     rows.push(
-      ...distinctCi(names).filter((n) => startsWithCi(n, partial)).slice(0, MAX_NAME_SUGGESTIONS)
+      ...namesFor(partial, names)
         .map((n) => ({ label: `@${n}`, args: '', help: '', fill: `${text.slice(0, at)}@${n} ` })),
     );
   }
   return rows;
 }
 
-/** « Fancy McLong hi there » → the longest matching name (case ignored) and a non-empty message; null without a name. */
+/**
+ * « Fancy McLong hi there » → the longest matching name (case ignored; else case, spaces and dashes ignored) and the message;
+ * null without a name.
+ */
 export function splitTarget(rest: string, names: string[]): { name: string; message: string } | null {
   let name: string | null = null;
   for (const n of names) {
@@ -64,7 +82,23 @@ export function splitTarget(rest: string, names: string[]): { name: string; mess
     if (!startsWithCi(rest, n) || (name !== null && n.length <= name.length)) continue;
     name = n;
   }
-  return name === null ? null : { name, message: rest.slice(name.length).trim() };
+  if (name !== null) return { name, message: rest.slice(name.length).trim() };
+  // typed loosely: « dark knight hi » for « Dark-Knight », the fewest words that make the name with case, spaces, dashes ignored
+  const words = rest.split(' ');
+  let best: { name: string; message: string; key: string } | null = null;
+  for (const n of names) {
+    const key = searchKey(n);
+    if (!key || (best && key.length <= best.key.length)) continue;
+    for (let k = 1; k <= words.length; k++) {
+      const typed = searchKey(words.slice(0, k).join(' '));
+      if (typed.length > key.length) break;
+      if (typed === key) {
+        best = { name: n, message: words.slice(k).join(' ').trim(), key };
+        break;
+      }
+    }
+  }
+  return best && { name: best.name, message: best.message };
 }
 
 export type Partner = { name: string; steamId: string };

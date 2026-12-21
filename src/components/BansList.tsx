@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { isBlankName } from '@/lib/player-name';
 import { useState } from 'react';
+import { looseIncludes } from '@/lib/search-key';
 import type { BanRow } from '@/lib/bans';
 import { control, smallButton, type Status, useModeration } from './BanForm';
 import { EmptyState } from './EmptyState';
@@ -34,9 +35,9 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<Status>(null);
   const { send, busy } = useModeration();
-  const needle = q.trim().toLowerCase();
-  const shown = needle
-    ? rows.filter((r) => [r.steamId, r.name, r.game?.reason, r.game?.by, ...r.servers.flatMap((s) => [s.reason, s.by])].some((v) => v?.toLowerCase().includes(needle)))
+  // case, accents, spaces and dashes ignored (« dark knight » finds « Dark-Knight »)
+  const shown = q.trim()
+    ? rows.filter((r) => [r.steamId, r.name, r.game?.reason, r.game?.by, ...r.servers.flatMap((s) => [s.reason, s.by])].some((v) => looseIncludes(v, q)))
     : rows;
 
   async function unban(r: BanRow) {

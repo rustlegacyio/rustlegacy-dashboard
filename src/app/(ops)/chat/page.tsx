@@ -1,13 +1,15 @@
 import Link from 'next/link';
 import { ChatInput } from '@/components/ChatInput';
 import { ChatLog } from '@/components/ChatLog';
+import { ChatSearch } from '@/components/ChatSearch';
+import { CloseNames } from '@/components/CloseNames';
 import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
 import { segClass, segGroup } from '@/components/tab-class';
 import { type ChatFilter, getChatView, parseChatFilter } from '@/lib/chat';
-import { Icon } from '@/components/Icon';
 import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
+import { closePlayers } from '@/lib/queries/players';
 import { getT } from '@/lib/i18n/server';
 import { liveServers, parseScope, scopeEntries, scopeTargetLabel } from '@/lib/scope';
 import { listServers } from '@/lib/servers';
@@ -49,8 +51,25 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHead title={t.screens['/chat']} icon="chat" />
+      {/* writing and searching are two panels apart: Enter in the search never sends a message */}
+      {admin ? (
+        <Panel id="chat-write" title={t.chat.write} icon="announce" aside={t.chat.writeAside}>
+          <ChatInput key={to ?? ''} online={v.online} servers={servers} label={scopeTargetLabel(scope, registry, t)} lastPartner={v.lastPartner} prefill={target ? `/w ${target.name} ` : undefined} />
+        </Panel>
+      ) : null}
       <Panel id="chat-title" title={t.chat.title} icon="chat" aside={t.chat.aside(v.lines.length, filter.from !== 'all' || filter.type !== 'all' || filter.q !== '')}>
-        {admin ? <ChatInput key={to ?? ''} online={v.online} servers={servers} label={scopeTargetLabel(scope, registry, t)} lastPartner={v.lastPartner} prefill={target ? `/w ${target.name} ` : undefined} /> : null}
+        <div className="flex flex-col gap-2">
+          <ChatSearch
+            q={filter.q}
+            hidden={{
+              ...Object.fromEntries(scopeEntries(scope)),
+              ...(order === 'asc' ? { order: 'asc' } : {}),
+              ...(filter.from !== 'all' ? { from: filter.from } : {}),
+              ...(filter.type !== 'all' ? { type: filter.type } : {}),
+            }}
+          />
+          {filter.q ? <CloseNames query={filter.q} players={closePlayers(getDb(), filter.q)} href={(p) => href({ q: p.name })} t={t} /> : null}
+        </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
           <ul className={segGroup} aria-label={t.chat.order}>
             {ORDERS.map((o) => (
@@ -79,23 +98,6 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
               </li>
             ))}
           </ul>
-          <form method="get" action="/chat" role="search" aria-label={t.chat.search} className="relative min-w-0 flex-[1_1_14rem]">
-            {Object.entries({
-              ...Object.fromEntries(scopeEntries(scope)),
-              ...(order === 'asc' ? { order: 'asc' } : {}),
-              ...(filter.from !== 'all' ? { from: filter.from } : {}),
-              ...(filter.type !== 'all' ? { type: filter.type } : {}),
-            }).map(([k, val]) => <input key={k} type="hidden" name={k} value={val} />)}
-            <label>
-              <span className="sr-only">{t.chat.searchLabel}</span>
-              <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                type="search" name="q" defaultValue={filter.q} maxLength={64} autoComplete="off" spellCheck={false}
-                placeholder={t.chat.searchPlaceholder}
-                className="min-h-10 w-full border border-muted bg-bar pl-9 pr-3 text-base text-text focus-visible:border-accent-bright focus-visible:outline-offset-0"
-              />
-            </label>
-          </form>
         </div>
         <ChatLog
           lines={order === 'desc' ? [...v.lines].reverse() : v.lines}

@@ -165,8 +165,15 @@ const es: T = {
     type: 'Tipo de mensajes',
     types: { all: 'Todo', public: 'Público', private: 'Privado (/w, /r)', actions: 'Admin y comandos' },
     search: 'Buscar en el chat',
-    searchLabel: 'Nombre o texto del mensaje (Intro para buscar)',
-    searchPlaceholder: 'Nombre o texto, luego Intro',
+    searchLabel: 'Buscar en los mensajes: nombre de un jugador o palabras (al escribir)',
+    searchPlaceholder: 'Buscar un jugador o una palabra',
+    clearSearch: 'Borrar la búsqueda',
+    write: 'Escribir en el juego',
+    writeAside: 'Intro envía a los jugadores',
+  },
+  nameSearch: {
+    close: 'Nombres parecidos:',
+    closeLabel: (q: string) => `Jugadores con un nombre parecido a «${q}»`,
   },
   chatLog: {
     noMatchTitle: 'Ningún mensaje coincide con estos filtros',

@@ -2,7 +2,8 @@ import type { Db } from '../db/client';
 import type { ServerId } from '../parse/types';
 import { type EventRow, EVENT_COLUMNS, toEventRow } from './activity';
 import { clampInt, escapeLike } from './util';
-import { shownName } from '../player-name';
+import { isBlankName, shownName } from '../player-name';
+import { closeNames, searchKey } from '../search-key';
 
 export type PlayerRow = {
   steamId: string; name: string; firstSeen: number; lastSeen: number;
@@ -58,12 +59,20 @@ export function listPlayers(
   const col = Object.hasOwn(SORT_COLUMNS, o.sort) ? SORT_COLUMNS[o.sort] : 'last_seen';
   const where: string[] = [];
   const args: (string | number)[] = [];
+  const named: Record<string, string | number> = { now: o.nowMs };
   if (o.search) {
-    const like = `%${escapeLike(o.search)}%`;
-    where.push(`(name LIKE ? ESCAPE '\\' OR steam_id = ?
-      OR steam_id IN (SELECT steam_id FROM player_names WHERE name LIKE ? ESCAPE '\\')
-      OR steam_id IN (SELECT steam_id FROM discord_accounts WHERE discord_name LIKE ? ESCAPE '\\' OR discord_id = ?))`);
-    args.push(like, o.search, like, like, o.search);
+    // names: case, accents, spaces and dashes ignored (« dark knight » finds « Dark-Knight »); ids: exact
+    const key = searchKey(o.search);
+    if (key) {
+      where.push(`(instr(search_key(name), @key) > 0 OR steam_id = @raw
+        OR steam_id IN (SELECT steam_id FROM player_names WHERE instr(search_key(name), @key) > 0)
+        OR steam_id IN (SELECT steam_id FROM discord_accounts WHERE instr(search_key(discord_name), @key) > 0 OR discord_id = @raw))`);
+    } else {
+      where.push(`(name LIKE @like ESCAPE '\\' OR steam_id IN (SELECT steam_id FROM player_names WHERE name LIKE @like ESCAPE '\\'))`);
+    }
+    named.key = key;
+    named.raw = o.search;
+    named.like = `%${escapeLike(o.search)}%`;
   }
   if (o.sinceMs !== undefined) {
     where.push('last_seen >= ?');
@@ -80,8 +89,30 @@ export function listPlayers(
   }
   const rows = db
     .prepare(`${SELECT_PLAYER} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${col} DESC, steam_id ASC LIMIT ? OFFSET ?`)
-    .all({ now: o.nowMs }, ...args, clampInt(o.limit, 1, 500), clampInt(o.offset, 0, Number.MAX_SAFE_INTEGER)) as Raw[];
+    .all(named, ...args, clampInt(o.limit, 1, 500), clampInt(o.offset, 0, Number.MAX_SAFE_INTEGER)) as Raw[];
   return rows.map(toPlayer);
+}
+
+/**
+ * Players whose current or past name is close to `query` (contains it the loose way, or a typo or two away), most recently
+ * seen first among equals: the « did you mean » of the name searches. Each player once, under the name that matched.
+ */
+export function closePlayers(db: Db, query: string, limit = 6): { steamId: string; name: string }[] {
+  if (!searchKey(query)) return [];
+  const rows = db.prepare(
+    `SELECT steam_id AS steamId, name, last_seen AS seen FROM players
+     UNION ALL SELECT steam_id, name, last_seen FROM player_names
+     ORDER BY seen DESC`,
+  ).all() as { steamId: string; name: string; seen: number }[];
+  const out: { steamId: string; name: string }[] = [];
+  const ids = new Set<string>();
+  for (const r of closeNames(rows.filter((x) => !isBlankName(x.name)), query, limit * 3)) {
+    if (ids.has(r.steamId)) continue;
+    ids.add(r.steamId);
+    out.push({ steamId: r.steamId, name: r.name.trim() });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 /** Current name of each of these SteamIDs the servers have seen. */

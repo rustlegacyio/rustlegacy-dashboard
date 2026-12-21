@@ -168,8 +168,15 @@ const fr = {
     type: 'Type de messages',
     types: { all: 'Tout', public: 'Public', private: 'Privé (/w, /r)', actions: 'Admin et commandes' },
     search: 'Rechercher dans le chat',
-    searchLabel: 'Nom ou texte du message (Entrée pour chercher)',
-    searchPlaceholder: 'Nom ou texte, puis Entrée',
+    searchLabel: 'Chercher dans les messages : nom d\'un joueur ou mots (dès la frappe)',
+    searchPlaceholder: 'Chercher un joueur ou un mot',
+    clearSearch: 'Effacer la recherche',
+    write: 'Écrire en jeu',
+    writeAside: 'Entrée envoie aux joueurs',
+  },
+  nameSearch: {
+    close: 'Noms proches :',
+    closeLabel: (q: string) => `Joueurs au nom proche de « ${q} »`,
   },
   chatLog: {
     noMatchTitle: 'Aucun message ne correspond à ces filtres',

@@ -4,6 +4,7 @@ import { announcementEvents } from './announce';
 import type { T } from './i18n';
 import { parseWhisper } from './activity-text';
 import { isBlankName } from './player-name';
+import { looseIncludes, searchKey } from './search-key';
 import { BOT_EVENT_SQL, EVENT_COLUMNS, type EventRow, PLAYER_EVENT_SQL, toEventRow } from './queries/activity';
 import { escapeLike, inServers } from './queries/util';
 import { getOnline, type OnlinePlayer } from './queries/online';
@@ -48,9 +49,16 @@ function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
   if (f.from === 'admin') where.push("kind = 'ADMIN'");
   else if (f.from !== 'all') where.push("kind <> 'ADMIN'");
   if (f.q) {
-    const like = `%${escapeLike(f.q)}%`;
-    where.push("(actor_name LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')");
-    args.push(like, like);
+    // case, accents, spaces, dashes ignored (« dark knight » finds « Dark-Knight »); a query of only signs is matched as typed
+    const key = searchKey(f.q);
+    if (key) {
+      where.push('(instr(search_key(actor_name), ?) > 0 OR instr(search_key(detail), ?) > 0)');
+      args.push(key, key);
+    } else {
+      const like = `%${escapeLike(f.q)}%`;
+      where.push("(actor_name LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')");
+      args.push(like, like);
+    }
   }
   return (
     db.prepare(`SELECT ${EVENT_COLUMNS} FROM events WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`)
@@ -61,11 +69,10 @@ function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
 /** Dashboard messages matching `f`: popup announcements and chat lines are public, whispers private. */
 function dashboardEvents(db: Db, servers: number[], nowMs: number, f: ChatFilter, t: T): EventRow[] {
   if (f.from === 'players' || f.from === 'bots' || f.type === 'actions') return [];
-  const q = f.q.toLowerCase();
   return announcementEvents(db, servers, CHAT_SIZE, nowMs, t).filter(
     (e) =>
       (f.type === 'all' || (f.type === 'private') === (e.kind === 'WHISPER')) && !(f.noWhispers && e.kind === 'WHISPER') &&
-      (!q || `${e.actorName ?? ''} ${e.detail ?? ''}`.toLowerCase().includes(q)),
+      (!f.q || looseIncludes(e.actorName, f.q) || looseIncludes(e.detail, f.q)),
   );
 }
 

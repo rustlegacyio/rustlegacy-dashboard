@@ -166,8 +166,15 @@ const en: T = {
     type: 'Message type',
     types: { all: 'All', public: 'Public', private: 'Private (/w, /r)', actions: 'Admin and commands' },
     search: 'Search the chat',
-    searchLabel: 'Name or message text (Enter to search)',
-    searchPlaceholder: 'Name or text, then Enter',
+    searchLabel: 'Search the messages: a player\'s name or words (as you type)',
+    searchPlaceholder: 'Search a player or a word',
+    clearSearch: 'Clear the search',
+    write: 'Write in game',
+    writeAside: 'Enter sends to the players',
+  },
+  nameSearch: {
+    close: 'Close names:',
+    closeLabel: (q: string) => `Players with a name close to “${q}”`,
   },
   chatLog: {
     noMatchTitle: 'No message matches these filters',

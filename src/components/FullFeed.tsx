@@ -3,6 +3,7 @@ import { type ActivityParams, activityHref } from '@/lib/screens/activity-params
 import type { ActivityView } from '@/lib/screens/views';
 import type { T } from '@/lib/i18n';
 import type { Team } from '@/lib/teams';
+import { CloseNames } from './CloseNames';
 import { EmptyState } from './EmptyState';
 import { FeedRow } from './FeedRow';
 import { FreshList } from './FreshList';
@@ -19,7 +20,10 @@ export function FullFeed({ view, params, teams = [], t }: { view: ActivityView; 
   return (
     <Panel id="feed-title" title={t.feed.full} icon="activity" aside={params.beforeId ? t.feed.olderPage : t.feed.newestFirst}>
       {view.playerNotFound ? (
-        <EmptyState title={t.feed.noPlayerTitle} reason={t.feed.noPlayer(params.player)} />
+        <>
+          <EmptyState title={t.feed.noPlayerTitle} reason={t.feed.noPlayer(params.player)} />
+          <CloseNames query={params.player} players={view.close ?? []} href={(p) => `/players/${p.steamId}`} t={t} />
+        </>
       ) : view.events.length === 0 ? (
         filtered || params.beforeId ? (
           <EmptyState title={t.feed.noMatchTitle} reason={t.feed.noMatch} />

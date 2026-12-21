@@ -4,11 +4,12 @@ import { buildRecord, type RecordItem } from '../player-record';
 import { playerModeration, recentModeration, type Sanctions, sanctionsBySteamId, type ServerModeration } from '../moderation';
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
-import { getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
+import { closePlayers, getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
 import { allAntiCheatLines, antiCheatLines } from '../queries/logs';
 import { envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst } from '../feedback';
 import { escapeLike } from '../queries/util';
+import { searchKey } from '../search-key';
 import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-params';
 import { PLAYERS_PAGE_SIZE, type PlayersParams } from './players-params';
 import { scopeServers } from '../scope';
@@ -18,6 +19,8 @@ export const STEAM_ID = /^\d{17}$/;
 
 export type PlayersView = {
   rows: (PlayerRow & { online: boolean; sanctions: Sanctions | null })[]; hasPrev: boolean; hasNext: boolean;
+  /** Nothing found for a name: the players with a close name (« did you mean »). */
+  close: { steamId: string; name: string }[];
 };
 
 export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): PlayersView {
@@ -36,6 +39,7 @@ export function getPlayersView(db: Db, p: PlayersParams, nowMs: number): Players
     rows: found.slice(0, PLAYERS_PAGE_SIZE).map((r) => ({ ...r, online: online.has(r.steamId), sanctions: sanctions.get(r.steamId) ?? null })),
     hasPrev: p.page > 1,
     hasNext: found.length > PLAYERS_PAGE_SIZE,
+    close: found.length === 0 && p.q ? closePlayers(db, p.q) : [],
   };
 }
 
@@ -71,25 +75,32 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length };
 }
 
-export type ActivityView = { events: EventRow[]; nextBeforeId: number | null; playerNotFound: boolean };
+export type ActivityView = {
+  events: EventRow[]; nextBeforeId: number | null; playerNotFound: boolean;
+  /** No player for the name: the players with a close name (« did you mean »). */
+  close?: { steamId: string; name: string }[];
+};
 
 /**
- * The player filter: 17 digits = SteamID; otherwise the most recently seen player whose name contains the text.
+ * The player filter: 17 digits = SteamID; otherwise the most recently seen player whose name contains the text (case,
+ * accents, spaces and dashes ignored).
  * Returns undefined when no player filter is set, null when nothing matches.
  */
 function resolvePlayer(db: Db, text: string): string | null | undefined {
   if (!text) return undefined;
   if (STEAM_ID.test(text)) return text;
-  const row = db
-    .prepare(`SELECT steam_id FROM players WHERE name LIKE ? ESCAPE '\\' ORDER BY last_seen DESC, steam_id ASC LIMIT 1`)
-    .get(`%${escapeLike(text)}%`) as { steam_id: string } | undefined;
+  const key = searchKey(text);
+  const row = (key
+    ? db.prepare('SELECT steam_id FROM players WHERE instr(search_key(name), ?) > 0 ORDER BY last_seen DESC, steam_id ASC LIMIT 1').get(key)
+    : db.prepare(`SELECT steam_id FROM players WHERE name LIKE ? ESCAPE '\\' ORDER BY last_seen DESC, steam_id ASC LIMIT 1`).get(`%${escapeLike(text)}%`)
+  ) as { steam_id: string } | undefined;
   return row?.steam_id ?? null;
 }
 
 /** `viewer`: the read-only role, without private and channel lines. */
 export function getActivityView(db: Db, p: ActivityParams, viewer = false): ActivityView {
   const steamId = resolvePlayer(db, p.player);
-  if (steamId === null) return { events: [], nextBeforeId: null, playerNotFound: true };
+  if (steamId === null) return { events: [], nextBeforeId: null, playerNotFound: true, close: closePlayers(db, p.player) };
   const found = listActivity(db, {
     servers: scopeServers(p.scope, listServers(db)), kinds: p.kinds, viewer, steamId, from: 'players', sinceMs: p.sinceMs, beforeId: p.beforeId, limit: ACTIVITY_PAGE_SIZE + 1,
   });

@@ -166,8 +166,15 @@ const ru: T = {
     type: 'Тип сообщений',
     types: { all: 'Все', public: 'Общие', private: 'Личные (/w, /r)', actions: 'Админ и команды' },
     search: 'Поиск по чату',
-    searchLabel: 'Имя или текст сообщения (Enter для поиска)',
-    searchPlaceholder: 'Имя или текст, затем Enter',
+    searchLabel: 'Поиск по сообщениям: имя игрока или слова (по мере ввода)',
+    searchPlaceholder: 'Найти игрока или слово',
+    clearSearch: 'Очистить поиск',
+    write: 'Написать в игре',
+    writeAside: 'Enter отправляет игрокам',
+  },
+  nameSearch: {
+    close: 'Похожие имена:',
+    closeLabel: (q: string) => `Игроки с именем, похожим на «${q}»`,
   },
   chatLog: {
     noMatchTitle: 'Нет сообщений по этим фильтрам',

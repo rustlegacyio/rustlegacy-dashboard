@@ -165,8 +165,15 @@ const de: T = {
     type: 'Art der Nachrichten',
     types: { all: 'Alle', public: 'Öffentlich', private: 'Privat (/w, /r)', actions: 'Admin und Befehle' },
     search: 'Im Chat suchen',
-    searchLabel: 'Name oder Nachrichtentext (Eingabe zum Suchen)',
-    searchPlaceholder: 'Name oder Text, dann Eingabe',
+    searchLabel: 'In den Nachrichten suchen: Spielername oder Wörter (beim Tippen)',
+    searchPlaceholder: 'Spieler oder Wort suchen',
+    clearSearch: 'Suche löschen',
+    write: 'Im Spiel schreiben',
+    writeAside: 'Eingabe sendet an die Spieler',
+  },
+  nameSearch: {
+    close: 'Ähnliche Namen:',
+    closeLabel: (q: string) => `Spieler mit einem Namen ähnlich „${q}“`,
   },
   chatLog: {
     noMatchTitle: 'Keine Nachricht passt zu diesen Filtern',

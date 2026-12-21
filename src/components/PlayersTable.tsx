@@ -3,6 +3,7 @@ import { banHref } from '@/lib/moderation-shared';
 import type { T } from '@/lib/i18n';
 import { type PlayerSort, type PlayersParams, playersHref } from '@/lib/screens/players-params';
 import type { PlayersView } from '@/lib/screens/views';
+import { CloseNames } from './CloseNames';
 import { EmptyState } from './EmptyState';
 import { Panel } from './Panel';
 import { TeamMark } from './TeamMark';
@@ -19,7 +20,10 @@ export function PlayersTable({ view, params, teams = [], t }: { view: PlayersVie
     <Panel id="players-title" title={t.players.ranking} icon="peak" aside={aside}>
       {view.rows.length === 0 ? (
         params.q || params.status !== 'all' || params.period !== 'all' ? (
-          <EmptyState title={t.players.noMatchTitle} reason={t.players.noMatch} />
+          <>
+            <EmptyState title={t.players.noMatchTitle} reason={t.players.noMatch} />
+            <CloseNames query={params.q} players={view.close} href={(p) => `/players/${p.steamId}`} t={t} />
+          </>
         ) : params.page === 1 ? (
           <EmptyState title={t.players.noneTitle} reason={t.players.none} />
         ) : (
