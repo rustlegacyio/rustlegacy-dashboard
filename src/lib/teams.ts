@@ -1,8 +1,16 @@
 import type { Db } from './db/client';
 import { isRecord, numOrNull, safeParse, strOrNull } from './queries/util';
 
-/** The game's team colours (TeamPanel.Colors), handed out per server in the order of the teams' ids. */
+/** The game's team colours (TeamPanel.Colors). */
 export const TEAM_COLORS = ['#408d4e', '#2b8acd', '#e0a030', '#cd412c', '#9b59b6', '#1abc9c', '#e91e63', '#ccff00'] as const;
+
+/**
+ * A team's colour, from its id alone: the same for as long as the team lives, whatever other teams come and go, and the same
+ * as the game's admin TEAM NAMES and map (PlayerNames.TeamHue). Ids count up from 1 on each world, so teams 8 apart share one.
+ */
+export function teamColor(team: number): string {
+  return TEAM_COLORS[Math.abs(team - 1) % TEAM_COLORS.length];
+}
 
 export type TeamMate = { id: string; name: string | null };
 /** A team of one server's world, from its latest [Access] report (game 3.4.1+): members in order of arrival, the leader first. */
@@ -24,9 +32,9 @@ export function getTeams(db: Db): Team[] {
       if (!id || !STEAM_ID.test(id) || team === null) continue;
       byId.set(team, [...(byId.get(team) ?? []), { id, name: strOrNull(e.name) }]);
     }
-    [...byId.keys()].sort((a, b) => a - b).forEach((team, i) => {
-      out.push({ server: r.server, team, color: TEAM_COLORS[i % TEAM_COLORS.length], members: byId.get(team)! });
-    });
+    for (const team of [...byId.keys()].sort((a, b) => a - b)) {
+      out.push({ server: r.server, team, color: teamColor(team), members: byId.get(team)! });
+    }
   }
   return out;
 }

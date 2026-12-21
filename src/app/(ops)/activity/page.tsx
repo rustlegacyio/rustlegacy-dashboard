@@ -7,6 +7,7 @@ import { getT } from '@/lib/i18n/server';
 import { parseActivityParams } from '@/lib/screens/activity-params';
 import type { SearchParams } from '@/lib/screens/players-params';
 import { getActivityView } from '@/lib/screens/views';
+import { getTeams } from '@/lib/teams';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     <>
       <PageHead title={t.screens['/activity']} icon="activity" />
       <ActivityFilters params={params} />
-      <FullFeed view={getActivityView(getDb(), params, (await currentRole()) !== 'admin')} params={params} t={t} />
+      <FullFeed view={getActivityView(getDb(), params, (await currentRole()) !== 'admin')} params={params} teams={getTeams(getDb())} t={t} />
     </>
   );
 }

@@ -13,6 +13,7 @@ import { liveServers, parseScope, scopeEntries, scopeTargetLabel } from '@/lib/s
 import { listServers } from '@/lib/servers';
 import type { SearchParams } from '@/lib/screens/players-params';
 import { STEAM_ID } from '@/lib/screens/views';
+import { getTeams } from '@/lib/teams';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,6 +103,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
           online={new Set(v.online.map((p) => p.steamId))}
           replyHref={(steamId) => `${href({ to: steamId })}#reply`}
           filtered={filter.from !== 'all' || filter.type !== 'all' || filter.q !== ''}
+          teams={getTeams(getDb())}
           t={t}
         />
       </Panel>

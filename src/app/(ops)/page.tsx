@@ -31,6 +31,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   const v = getLiveView(getDb(), Date.now(), servers, t, scope.kind === 'all' ? 'region' : 'server');
   const { online, peak, memory, uptime } = v.kpis;
   const known = v.agent.lastSeenMs !== null || v.online.length > 0;
+  const teams = getTeams(getDb());
 
   return (
     <>
@@ -64,7 +65,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
             <PlayersChart rows={v.chart.rows} series={v.chart.series} summary={v.chart.summary} />
           )}
         </Panel>
-        <OnlineList players={v.online} known={known} servers={servers} names={names} teams={getTeams(getDb())} t={t} />
+        <OnlineList players={v.online} known={known} servers={servers} names={names} teams={teams} t={t} />
       </div>
 
       {admin ? (
@@ -79,7 +80,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         </Panel>
       ) : null}
 
-      <ActivityFeed events={admin ? v.activity : v.activity.filter((e) => !viewerHides(e))} t={t} />
+      <ActivityFeed events={admin ? v.activity : v.activity.filter((e) => !viewerHides(e))} teams={teams} t={t} />
     </>
   );
 }

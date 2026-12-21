@@ -7,6 +7,8 @@ import { BotBadge } from './FeedRow';
 import { KindChip } from './KindChip';
 import { describeEvent } from '@/lib/activity-text';
 import { banHref } from '@/lib/moderation-shared';
+import { type Team, teamOf } from '@/lib/teams';
+import { TeamMark } from './TeamMark';
 
 const nameLink = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
 
@@ -34,8 +36,8 @@ function Message({ parts }: { parts: Segment[] }) {
  * The conversation in the order given (newest first by default: a new message does not move the scroll). « Répondre »
  * (players online only) puts « /w Nom » in the chat input.
  */
-export function ChatLog({ lines, newestFirst, online, replyHref, filtered = false, t }: {
-  lines: ChatLine[]; newestFirst: boolean; online: Set<string>; replyHref: (steamId: string) => string; filtered?: boolean; t: T;
+export function ChatLog({ lines, newestFirst, online, replyHref, filtered = false, teams = [], t }: {
+  lines: ChatLine[]; newestFirst: boolean; online: Set<string>; replyHref: (steamId: string) => string; filtered?: boolean; teams?: Team[]; t: T;
 }) {
   if (lines.length === 0) {
     if (filtered) return <EmptyState title={t.chatLog.noMatchTitle} reason={t.chatLog.noMatch} />;
@@ -52,6 +54,7 @@ export function ChatLog({ lines, newestFirst, online, replyHref, filtered = fals
               <time dateTime={new Date(l.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(l.ts)}</time>
               <KindChip chip={d.chip} label={d.label} />
               <span className="order-last min-w-0 basis-full break-words text-base sm:order-none sm:flex-1 sm:basis-auto">
+                {teams.length ? <span className="mr-1.5 inline-flex align-middle"><TeamMark team={teamOf(teams, l.authorId, l.server)} t={t} /></span> : null}
                 <Who name={l.author} id={l.authorId} t={t} />
                 {l.to ? (
                   <>

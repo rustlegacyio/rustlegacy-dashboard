@@ -15,6 +15,7 @@ import { playerModeration } from '@/lib/moderation';
 import { steamIdIn } from '@/lib/moderation-shared';
 import { playerNames } from '@/lib/queries/players';
 import { getSuspects } from '@/lib/screens/views';
+import { getTeams } from '@/lib/teams';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,7 +55,7 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
             defaultServer={null} servers={ready.map((s) => ({ server: s.server, name: s.name, online: s.online }))}
           />
         ) : null}
-        <BansList rows={rows} ready={ready.map((s) => s.server)} canGameBan={official} />
+        <BansList rows={rows} ready={ready.map((s) => s.server)} canGameBan={official} teams={getTeams(db)} />
       </Panel>
       {suspects ? (
         <Panel id="suspects-title" title={t.suspicion.title} icon="admin" aside={t.suspicion.aside}>

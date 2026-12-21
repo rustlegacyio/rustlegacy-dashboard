@@ -119,10 +119,15 @@ const ru: T = {
     olderLabel: 'Более ранние события',
   },
   teams: {
-    mark: (server: number, names: string) => `Команда на сервере #${server}: ${names}`,
+    mark: (team: number, server: number, names: string) => `Команда ${team} на сервере #${server}: ${names}`,
     title: 'Команда',
     on: (server: number) => `сервер #${server}`,
     same: (n: number, names: string) => `${n} из одной команды: ${names}`,
+    list: 'Команды',
+    listAside: (n: number) => `Команд: ${n} · у команды постоянный цвет`,
+    name: (team: number) => `Команда ${team}`,
+    noneTitle: 'Команд нет',
+    none: 'На этих серверах пока нет команд (или сервер слишком старый, чтобы их отправлять).',
   },
   feedback: {
     title: 'Отзывы игроков',

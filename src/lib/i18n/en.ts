@@ -119,10 +119,15 @@ const en: T = {
     olderLabel: 'Older events',
   },
   teams: {
-    mark: (server: number, names: string) => `Team on server #${server}: ${names}`,
+    mark: (team: number, server: number, names: string) => `Team ${team} on server #${server}: ${names}`,
     title: 'Team',
     on: (server: number) => `server #${server}`,
     same: (n: number, names: string) => `${n} from the same team: ${names}`,
+    list: 'Teams',
+    listAside: (n: number) => `${n} team${n > 1 ? 's' : ''} · a team keeps its colour`,
+    name: (team: number) => `Team ${team}`,
+    noneTitle: 'No teams',
+    none: 'No teams on these servers yet (or a server too old to send them).',
   },
   feedback: {
     title: 'Player feedback',

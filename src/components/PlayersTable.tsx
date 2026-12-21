@@ -5,13 +5,15 @@ import { type PlayerSort, type PlayersParams, playersHref } from '@/lib/screens/
 import type { PlayersView } from '@/lib/screens/views';
 import { EmptyState } from './EmptyState';
 import { Panel } from './Panel';
+import { TeamMark } from './TeamMark';
+import { type Team, teamOf } from '@/lib/teams';
 
 const COLUMNS: PlayerSort[] = ['playtime', 'kills', 'deaths', 'builds', 'last_seen'];
 
 const pageLink = 'font-bold flex min-h-11 items-center bg-bar px-[18px] text-sm hover:bg-line active:brightness-85';
 const pageOff = 'font-bold flex min-h-11 items-center border border-dashed border-line px-[18px] text-sm text-muted';
 
-export function PlayersTable({ view, params, t }: { view: PlayersView; params: PlayersParams; t: T }) {
+export function PlayersTable({ view, params, teams = [], t }: { view: PlayersView; params: PlayersParams; teams?: Team[]; t: T }) {
   const aside = params.scope.kind !== 'all' ? t.players.allServersStats : undefined;
   return (
     <Panel id="players-title" title={t.players.ranking} icon="peak" aside={aside}>
@@ -52,6 +54,7 @@ export function PlayersTable({ view, params, t }: { view: PlayersView; params: P
               {view.rows.map((r) => (
                 <tr key={r.steamId} className="border-t border-line">
                   <th scope="row" className="py-2 pr-3 text-left font-normal">
+                    {teams.length ? <span className="mr-2 inline-flex align-middle"><TeamMark team={teamOf(teams, r.steamId)} t={t} /></span> : null}
                     <Link href={`/players/${r.steamId}`} className="underline decoration-line underline-offset-2 hover:decoration-text">
                       {r.name}
                     </Link>

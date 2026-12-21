@@ -7,6 +7,8 @@ import type { BanRow } from '@/lib/bans';
 import { control, smallButton, type Status, useModeration } from './BanForm';
 import { EmptyState } from './EmptyState';
 import { useT } from './LangProvider';
+import { TeamMark } from './TeamMark';
+import type { Team } from '@/lib/teams';
 
 /** The same ban on several servers (a whole-game ban's orders, the same admin's) on one line: same end (to the hour), reason, author; the first start. */
 function fold(list: BanRow['servers']) {
@@ -26,7 +28,7 @@ function fold(list: BanRow['servers']) {
  * Every running ban, one row per player: the whole game and each server, with who set it, why, since and until when, and one
  * « Unban » that lifts what the row shows (a whole-game unban is also ordered to every server). Filtered as you type.
  */
-export function BansList({ rows, ready, canGameBan }: { rows: BanRow[]; ready: number[]; canGameBan: boolean }) {
+export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow[]; ready: number[]; canGameBan: boolean; teams?: Team[] }) {
   const t = useT();
   const b = t.bans;
   const [q, setQ] = useState('');
@@ -67,6 +69,8 @@ export function BansList({ rows, ready, canGameBan }: { rows: BanRow[]; ready: n
               <li key={r.steamId} className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-1.5 border-t border-line py-2.5">
                 <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
                   <p className="flex flex-wrap items-baseline gap-x-3">
+                    {/* their team (a cheater's mates are worth a look): types only from lib/teams, which reads the database */}
+                    <TeamMark team={teams.find((tm) => tm.members.some((m) => m.id === r.steamId))} t={t} />
                     <Link href={`/players/${r.steamId}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{isBlankName(r.name) ? r.steamId : r.name}</Link>
                     <span className="num text-xs text-muted">{r.steamId}</span>
                   </p>

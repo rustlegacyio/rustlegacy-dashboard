@@ -121,10 +121,15 @@ const fr = {
     olderLabel: 'Événements plus anciens',
   },
   teams: {
-    mark: (server: number, names: string) => `Team du serveur #${server} : ${names}`,
+    mark: (team: number, server: number, names: string) => `Team ${team} du serveur #${server} : ${names}`,
     title: 'Team',
     on: (server: number) => `serveur #${server}`,
     same: (n: number, names: string) => `${n} de la même team : ${names}`,
+    list: 'Teams',
+    listAside: (n: number) => `${n} team${n > 1 ? 's' : ''} · couleur fixe tant que la team existe`,
+    name: (team: number) => `Team ${team}`,
+    noneTitle: 'Aucune team',
+    none: "Aucune team sur ces serveurs pour l'instant (ou un serveur trop ancien pour les envoyer).",
   },
   feedback: {
     title: 'Retours des joueurs',

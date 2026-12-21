@@ -118,10 +118,15 @@ const es: T = {
     olderLabel: 'Eventos más antiguos',
   },
   teams: {
-    mark: (server: number, names: string) => `Equipo en el servidor #${server}: ${names}`,
+    mark: (team: number, server: number, names: string) => `Equipo ${team} en el servidor #${server}: ${names}`,
     title: 'Equipo',
     on: (server: number) => `servidor #${server}`,
     same: (n: number, names: string) => `${n} del mismo equipo: ${names}`,
+    list: 'Equipos',
+    listAside: (n: number) => `${n} equipo${n > 1 ? 's' : ''} · cada equipo mantiene su color`,
+    name: (team: number) => `Equipo ${team}`,
+    noneTitle: 'Ningún equipo',
+    none: 'Todavía no hay equipos en estos servidores (o un servidor es demasiado antiguo para enviarlos).',
   },
   feedback: {
     title: 'Comentarios de los jugadores',

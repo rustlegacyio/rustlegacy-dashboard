@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openDb } from '@/lib/db/client';
-import { getTeams, reportingTeams, TEAM_COLORS, teamOf } from '@/lib/teams';
+import { getTeams, reportingTeams, TEAM_COLORS, teamColor, teamOf } from '@/lib/teams';
 import { groupMessage } from '@/lib/report-alerts';
 
 const A = '76561198000000001', B = '76561198000000002', C = '76561198000000003', D = '76561198000000004';
@@ -17,14 +17,21 @@ function db() {
 }
 
 describe('teams', () => {
-  it('reads each server\'s teams, leader first, colours in the order of their ids, without bad entries', () => {
+  it('reads each server\'s teams, leader first, a colour from the team\'s id alone, without bad entries', () => {
     const teams = getTeams(db());
     expect(teams.map((t) => [t.server, t.team, t.color, t.members.map((m) => m.name)])).toEqual([
-      [1, 4, TEAM_COLORS[0], ['Al', 'Cy']], [1, 9, TEAM_COLORS[1], ['Bob']], [3, 1, TEAM_COLORS[0], ['Al', 'Di']],
+      [1, 4, TEAM_COLORS[3], ['Al', 'Cy']], [1, 9, TEAM_COLORS[0], ['Bob']], [3, 1, TEAM_COLORS[0], ['Al', 'Di']],
     ]);
     expect(teamOf(teams, D, 1)).toBeUndefined();
     expect(teamOf(teams, D)?.server).toBe(3);
     expect(teamOf(teams, A, 3)?.members.map((m) => m.id)).toEqual([A, D]);
+  });
+  it('a team keeps its colour when an older team ends (the game\'s TeamHue: id 1 is the first colour)', () => {
+    const d = db();
+    expect(teamOf(getTeams(d), B, 1)?.color).toBe(teamColor(9));
+    d.prepare('UPDATE access_snapshots SET json = ? WHERE server = 1').run(JSON.stringify({ teams: [{ id: B, name: 'Bob', team: 9 }] }));
+    expect(teamOf(getTeams(d), B, 1)?.color).toBe(teamColor(9));
+    expect([1, 2, 8, 9].map(teamColor)).toEqual([TEAM_COLORS[0], TEAM_COLORS[1], TEAM_COLORS[7], TEAM_COLORS[0]]);
   });
   it('reporters of one team, each on the server they reported from; one reporter or two reports by the same is no team', () => {
     const teams = getTeams(db());
