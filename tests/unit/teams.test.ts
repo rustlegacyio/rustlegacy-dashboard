@@ -50,6 +50,6 @@ describe('teams', () => {
       type: 'cheat' as const, version: null, mode: null, text: 'aim', target: { name: 'Zed', steamId: B },
     });
     const m = groupMessage([item(1, A, 'Al'), item(2, C, 'Cy')], undefined, getTeams(db()));
-    expect(m).toContain('👥 Même team : Al, Cy');
+    expect(m).toContain('👥 Same team: Al, Cy');
   });
 });

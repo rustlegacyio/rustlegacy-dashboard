@@ -5,6 +5,7 @@ import { shownName } from '@/lib/player-name';
 import type { T } from '@/lib/i18n';
 import { banHref } from '@/lib/moderation-shared';
 import { WEB_SERVER } from '@/lib/report-alerts';
+import { serverLabel } from '@/lib/servers';
 import { STEAM_ID } from '@/lib/screens/views';
 import { EmptyState } from './EmptyState';
 import { FeedbackReadButton } from './FeedbackReadButton';
@@ -19,7 +20,11 @@ const nameLink = 'underline decoration-line underline-offset-2 hover:decoration-
  * The feedback in the order given (newest first). Reports about one player sit together under that player, older ones
  * included, so a player reported again, or by a whole team at once, reads as one case. An unread line has an accent bar.
  */
-export function FeedbackList({ entries, filtered, teams = [], t }: { entries: FeedbackEntry[]; filtered: boolean; teams?: Team[]; t: T }) {
+export function FeedbackList({ entries, filtered, teams = [], names = {}, t }: {
+  entries: FeedbackEntry[]; filtered: boolean; teams?: Team[];
+  /** Each server's name as players see it in the game: staff know the servers by name, not by number. */
+  names?: Record<number, string>; t: T;
+}) {
   if (entries.length === 0) {
     return filtered
       ? <EmptyState title={t.feedback.noMatchTitle} reason={t.feedback.noMatch} />
@@ -28,14 +33,14 @@ export function FeedbackList({ entries, filtered, teams = [], t }: { entries: Fe
   return (
     <ol aria-label={t.feedback.list}>
       {entries.map((e) => e.kind === 'player'
-        ? <PlayerReports key={`p${e.group.target.steamId}`} g={e.group} teams={teams} t={t} />
-        : <FeedbackRow key={e.item.id} f={e.item} teams={teams} t={t} />)}
+        ? <PlayerReports key={`p${e.group.target.steamId}`} g={e.group} teams={teams} names={names} t={t} />
+        : <FeedbackRow key={e.item.id} f={e.item} teams={teams} names={names} t={t} />)}
     </ol>
   );
 }
 
 /** One reported player: who, how many times by how many players, then each report, newest first. */
-function PlayerReports({ g, teams, t }: { g: ReportGroup; teams: Team[]; t: T }) {
+function PlayerReports({ g, teams, names, t }: { g: ReportGroup; teams: Team[]; names: Record<number, string>; t: T }) {
   const name = shownName(g.target.name, g.target.steamId) ?? g.target.steamId;
   const unread = g.reports.filter((f) => !f.read);
   const types = [...new Set(g.reports.map((f) => f.type))];
@@ -66,13 +71,13 @@ function PlayerReports({ g, teams, t }: { g: ReportGroup; teams: Team[]; t: T })
         </span>
       </div>
       <ol aria-label={t.feedback.reportsOf(name)} className="mt-2 ml-1 border-l border-line pl-3">
-        {g.reports.map((f) => <FeedbackRow key={f.id} f={f} teams={teams} t={t} inGroup />)}
+        {g.reports.map((f) => <FeedbackRow key={f.id} f={f} teams={teams} names={names} t={t} inGroup />)}
       </ol>
     </li>
   );
 }
 
-function FeedbackRow({ f, teams, t, inGroup = false }: { f: FeedbackItem; teams: Team[]; t: T; inGroup?: boolean }) {
+function FeedbackRow({ f, teams, names, t, inGroup = false }: { f: FeedbackItem; teams: Team[]; names: Record<number, string>; t: T; inGroup?: boolean }) {
   const who = f.actorName?.trim() || t.common.unknown;
   const hasPos = f.x !== null && f.y !== null && f.z !== null;
   const bar = f.read ? 'text-muted' : inGroup ? '' : 'border-l-4 border-l-accent-bright pl-3';
@@ -83,7 +88,7 @@ function FeedbackRow({ f, teams, t, inGroup = false }: { f: FeedbackItem; teams:
     >
       <time dateTime={new Date(f.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(f.ts)}</time>
       <KindChip chip={f.type === 'bug' || isReport(f.type) ? 'death' : f.type === 'idea' ? 'join' : 'other'} label={t.feedback.types[f.type]} className="flex-none" />
-      <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.common.server}</span>{f.server === WEB_SERVER ? 'Site' : `#${f.server}`}</span>
+      <span className="num min-w-0 max-w-full flex-none break-words text-xs text-muted"><span className="sr-only">{t.common.server}</span>{f.server === WEB_SERVER ? 'Site' : serverLabel(names, f.server)}</span>
       <TeamMark team={teamOf(teams, f.actorId, f.server)} t={t} />
       <span className="min-w-0 flex-none font-bold text-text">
         {f.actorId && STEAM_ID.test(f.actorId) ? <Link href={`/players/${f.actorId}`} className={nameLink}>{who}</Link> : who}

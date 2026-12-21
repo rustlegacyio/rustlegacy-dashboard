@@ -9,7 +9,7 @@ import { getDb } from '@/lib/db/instance';
 import { getTeams } from '@/lib/teams';
 import { getT } from '@/lib/i18n/server';
 import { liveServers, parseScope, scopeEntries } from '@/lib/scope';
-import { listServers } from '@/lib/servers';
+import { listServers, serverNames } from '@/lib/servers';
 import type { SearchParams } from '@/lib/screens/players-params';
 
 export const dynamic = 'force-dynamic';
@@ -64,7 +64,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
             ))}
           </ul>
         </div>
-        <FeedbackList entries={entries} filtered={filtered} teams={getTeams(db)} t={t} />
+        <FeedbackList entries={entries} filtered={filtered} teams={getTeams(db)} names={serverNames(db)} t={t} />
       </Panel>
     </>
   );

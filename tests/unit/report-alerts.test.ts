@@ -120,11 +120,26 @@ describe('alertReports', () => {
     const old = store(db, 'cheat', T - 3_600_000, 'c');
     const behaviour = store(db, 'behaviour', T - 1000, 'd');
     expect(await alertReports(db, [cheat, bug, old], T, send)).toBe(1);
-    expect(send.mock.calls[0][0]).toContain('game, server #1');
+    expect(send.mock.calls[0][0]).toContain('game, Rust Legacy Official EU #1');
     expect(await alertReports(db, [cheat], T, send)).toBe(0); // the batch is re-sent
     expect(send).toHaveBeenCalledTimes(1);
     expect(await alertReports(db, [behaviour], T, send)).toBe(1);
-    expect(send.mock.calls[1][0]).toContain('game, server #1, behaviour');
+    expect(send.mock.calls[1][0]).toContain('game, Rust Legacy Official EU #1, behaviour');
+  });
+  it('names the server as players see it in the game, its number only when it has no name', async () => {
+    const db = getDb();
+    db.prepare("UPDATE servers SET name = 'Rust Legacy+ Europe' WHERE id = 1").run();
+    const send = vi.fn(async (_t: string) => {});
+    const alone = Number(db.prepare("INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (1, ?, 'FEEDBACK', '76561198000000001', 'Alice', 'type=cheat v=1 :: aim', 'n1')")
+      .run(T - 1000).lastInsertRowid);
+    const named = Number(db.prepare(`INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (1, ?, 'FEEDBACK', '76561198000000001', 'Alice', ?, 'n2')`)
+      .run(T - 1000, `type=cheat v=1 target=Bob (${BOB}) :: aim`).lastInsertRowid);
+    const unnamed = store(db, 'behaviour', T - 1000, 'n3', 7);
+    expect(await alertReports(db, [alone, named, unnamed], T, send)).toBe(3);
+    const texts = send.mock.calls.map((c) => c[0]);
+    expect(texts[0]).toContain('(game, Rust Legacy+ Europe, cheating)');
+    expect(texts[1]).toContain('(game, server #7, behaviour)');
+    expect(texts[2]).toContain('(Rust Legacy+ Europe, cheating)');
   });
   it('a failed send is released so the next try alerts again', async () => {
     const db = getDb();
@@ -269,9 +284,15 @@ describe('alertAntiCheat', () => {
     ];
     const send = async (s: string) => { out.push(s); };
     expect(await alertAntiCheat(getDb(), lines, T, send, 'https://d.test/')).toBe(2);
-    expect(out[0]).toBe(`🔨 Automatic ban (server #1)\nBanned Zed (${BOB}) for 1 d 0 h, kicked: Speed hack.\nhttps://d.test/players/${BOB}`);
+    expect(out[0]).toBe(`🔨 Automatic ban (Rust Legacy Official EU #1)\nBanned Zed (${BOB}) for 1 d 0 h, kicked: Speed hack.\nhttps://d.test/players/${BOB}`);
     expect(out[1]).toContain('🎯 Suspicious aim');
     expect(await alertAntiCheat(getDb(), lines, T, send)).toBe(0);
+  });
+  it('names the server of an anti-cheat line as players see it', async () => {
+    getDb().prepare("UPDATE servers SET name = 'Rust Legacy+ Europe' WHERE id = 1").run();
+    const out: string[] = [];
+    await alertAntiCheat(getDb(), [line('n', `[AntiCheat] Zed (${BOB}) aim: 22 headshots in 30 hits on players and bots`)], T, async (s) => { out.push(s); });
+    expect(out[0]).toContain('🎯 Suspicious aim, worth a look (Rust Legacy+ Europe)');
   });
   /** The server's [Access] report: BOB banned by `by`, from `at` (ms). */
   const banList = (by: string, at = T) =>

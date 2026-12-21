@@ -21,6 +21,15 @@ export function listServers(db: Db): ServerInfo[] {
   }));
 }
 
+/** Each server's name, the one players see in the game (its [Stats] lines send it), archived ones included: old lines still name them. */
+export function serverNames(db: Db): Record<number, string> {
+  const rows = db.prepare('SELECT id, name FROM servers').all() as { id: number; name: string }[];
+  return Object.fromEntries(rows.map((r) => [r.id, r.name]));
+}
+
+/** Where a line came from, for people: the server's name, its number only when the dashboard has no name for it. */
+export const serverLabel = (names: Record<number, string>, id: number): string => names[id]?.trim() || `#${id}`;
+
 export function allServerIds(db: Db): number[] {
   return (db.prepare('SELECT id FROM servers ORDER BY id').all() as { id: number }[]).map((r) => r.id);
 }

@@ -6,6 +6,7 @@ import { canGameBan } from './game-bans';
 import type { IngestLine } from './ingest/apply';
 import { parseLine } from './parse/line';
 import { getAccess } from './queries/access';
+import { serverNames } from './servers';
 import { type FeedbackItem, getReportsAgainst, reportedTogether } from './feedback';
 import { getTeams, reportingTeams, type Team } from './teams';
 
@@ -21,6 +22,15 @@ export type WebReport = {
 };
 
 const ONE_LINE = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** How a message names a server: by the name players see in the game (staff know no numbers), « server #N » when it has none. */
+export type ServerName = (id: number) => string;
+const byNumber: ServerName = (id) => `server #${id}`;
+/** The names the servers last sent, read once per batch. */
+export function serverNamer(db: Db): ServerName {
+  const names = serverNames(db);
+  return (id) => ONE_LINE(names[id] ?? '').slice(0, 60) || byNumber(id);
+}
 /** The name sits before the SteamID in « target=Name (SteamID) :: »: without parentheses and « :: » it cannot forge another target. */
 const NAME = (s: string) => ONE_LINE(s.replace(/[()]/g, ' ').replace(/::/g, ':'));
 
@@ -56,9 +66,9 @@ export function storeWebReport(db: Db, r: WebReport, now: number): { id: number;
 type Found = { id: number; ts: number; server: number; actorName: string | null; detail: string };
 
 /** The text of the Discord message; names and text come from players: cut, one line, no mentions (allowed_mentions is empty too). */
-export function reportMessage(f: Found, baseUrl: string | undefined): string {
+export function reportMessage(f: Found, baseUrl: string | undefined, serverName: ServerName = byNumber): string {
   const d = parseFeedbackDetail(f.detail);
-  const from = f.server === WEB_SERVER ? 'website' : `game, server #${f.server}`;
+  const from = f.server === WEB_SERVER ? 'website' : `game, ${serverName(f.server)}`;
   const who = f.server === WEB_SERVER ? '' : ` by ${ONE_LINE(f.actorName ?? '?')}`;
   const target = d.target ? ` → ${ONE_LINE(d.target.name)}` : '';
   const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback` : '';
@@ -108,8 +118,8 @@ function shownMessages(db: Db, steamId: string): { eventId: number; messageId: s
 const when = (ts: number) => `<t:${Math.floor(ts / 1000)}:f>`;
 
 /** One report in the grouped message: date, where, why, who, then its text cut to `max` (links given as proof kept). */
-function reportLine(f: FeedbackItem, max: number): string {
-  const from = f.server === WEB_SERVER ? 'website' : `#${f.server}`;
+function reportLine(f: FeedbackItem, max: number, serverName: ServerName): string {
+  const from = f.server === WEB_SERVER ? 'website' : serverName(f.server);
   const why = f.type === 'cheat' ? ', cheating' : f.type === 'behaviour' ? ', behaviour' : '';
   const who = f.server === WEB_SERVER ? '' : ` · ${ONE_LINE(f.actorName ?? '?').slice(0, 40)}`;
   const text = ONE_LINE(f.text);
@@ -124,7 +134,7 @@ const DISCORD_MAX = 1900;
  * Every report about one player in one message (`reports` newest first): how many, by how many players, and whether several
  * reported within half an hour (a team, or one fight), then the reports, as many as fit. The newest gets the longest text.
  */
-export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefined, teams: Team[] = []): string {
+export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefined, teams: Team[] = [], serverName: ServerName = byNumber): string {
   const target = reports[0].target!;
   const reporters = new Set(reports.map((f) => f.actorId ?? `#${f.id}`)).size;
   const together = reportedTogether(reports);
@@ -136,7 +146,7 @@ export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefine
   const lines: string[] = [];
   let size = head.length + link.length + 40;
   for (const [i, f] of reports.entries()) {
-    const line = reportLine(f, i === 0 ? 350 : 140);
+    const line = reportLine(f, i === 0 ? 350 : 140, serverName);
     if (size + line.length + 1 > DISCORD_MAX) {
       lines.push(`… and ${reports.length - i} older on the dashboard`);
       break;
@@ -201,11 +211,12 @@ export async function alertReports(
     if (d.target && isReport(d.type)) byTarget.set(d.target.steamId, [...(byTarget.get(d.target.steamId) ?? []), f]);
     else alone.push(f);
   }
+  const serverName = serverNamer(db);
   const release = (fs: Found[]) => { for (const f of fs) db.prepare('DELETE FROM report_alerts WHERE event_id = ?').run(f.id); };
   let sent = 0;
   for (const f of alone) {
     try {
-      await send(reportMessage(f, baseUrl));
+      await send(reportMessage(f, baseUrl, serverName));
       sent++;
     } catch (e) {
       console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
@@ -215,7 +226,7 @@ export async function alertReports(
   for (const [target, fs] of byTarget) {
     const shown = shownMessages(db, target);
     try {
-      const messageId = await send(groupMessage(getReportsAgainst(db, target, 50), baseUrl, getTeams(db)));
+      const messageId = await send(groupMessage(getReportsAgainst(db, target, 50), baseUrl, getTeams(db), serverName));
       sent += fs.length;
       const newest = Math.max(...fs.map((f) => f.id));
       if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, newest);
@@ -300,12 +311,12 @@ export async function banForGood(db: Db, steamId: string, reason: string, server
 }
 
 /** What staff should see at once: a ban the server set by itself, an aim no player has. Null for any other line. */
-export function antiCheatMessage(l: IngestLine, baseUrl: string | undefined): string | null {
+export function antiCheatMessage(l: IngestLine, baseUrl: string | undefined, serverName: ServerName = byNumber): string | null {
   const m = ANTICHEAT.exec(l.line);
   if (!m) return null;
   const id = m[3] ?? antiCheatBan(l.line)?.steamId;
   const link = baseUrl && id ? `\n${baseUrl.replace(/\/+$/, '')}/players/${id}` : '';
-  return `${m[1] ? '🔨 Automatic ban' : '🎯 Suspicious aim, worth a look'} (server #${l.server})\n${ONE_LINE(m[1] ?? m[2]).slice(0, 350)}${link}`;
+  return `${m[1] ? '🔨 Automatic ban' : '🎯 Suspicious aim, worth a look'} (${serverName(l.server)})\n${ONE_LINE(m[1] ?? m[2]).slice(0, 350)}${link}`;
 }
 
 /** The author the game's automatic ban writes into the server's ban list (RustPlayer.AutoBan), never an admin's name. */
@@ -334,14 +345,15 @@ async function settleAutoBans(
   db: Db, now: number, send: (text: string) => Promise<void>, ban: (steamId: string, reason: string, server: number) => Promise<boolean>,
 ): Promise<void> {
   db.exec(PENDING_TABLE);
+  const serverName = serverNamer(db);
   const rows = db.prepare('SELECT server, steam_id AS steamId, reason, ts FROM anticheat_pending').all() as { server: number; steamId: string; reason: string; ts: number }[];
   for (const r of rows) {
     const confirmed = confirmedByServer(db, r.server, r.steamId, r.ts, now);
     if (!confirmed && now - r.ts < AUTO_BAN_CONFIRM_MS) continue;
     if (db.prepare('DELETE FROM anticheat_pending WHERE server = ? AND steam_id = ?').run(r.server, r.steamId).changes !== 1) continue; // another batch took it
     const text = !confirmed
-      ? `⚠️ No whole-game ban for ${r.steamId} (server #${r.server}): the server did not confirm a ban by its anti-cheat. An admin's ban? It stays a ban of that server only.`
-      : `🔨 Automatic ban confirmed by server #${r.server} (${r.steamId})${(await ban(r.steamId, r.reason, r.server)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
+      ? `⚠️ No whole-game ban for ${r.steamId} (${serverName(r.server)}): the server did not confirm a ban by its anti-cheat. An admin's ban? It stays a ban of that server only.`
+      : `🔨 Automatic ban confirmed by its server, ${serverName(r.server)} (${r.steamId})${(await ban(r.steamId, r.reason, r.server)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
     await send(text).catch((e) => console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e));
   }
 }
@@ -354,8 +366,9 @@ export async function alertAntiCheat(
   ban?: (steamId: string, reason: string, server: number) => Promise<boolean>,
 ): Promise<number> {
   let sent = 0;
+  const serverName = serverNamer(db);
   for (const l of lines) {
-    const text = now - l.ts > REPORT_RECENT_MS ? null : antiCheatMessage(l, baseUrl);
+    const text = now - l.ts > REPORT_RECENT_MS ? null : antiCheatMessage(l, baseUrl, serverName);
     if (!text) continue;
     db.exec('CREATE TABLE IF NOT EXISTS anticheat_alerts (server INTEGER NOT NULL, cursor TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (server, cursor))');
     if (db.prepare('INSERT OR IGNORE INTO anticheat_alerts (server, cursor, sent_at) VALUES (?, ?, ?)').run(l.server, l.cursor, now).changes !== 1) continue;

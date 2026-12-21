@@ -10,6 +10,7 @@ import { getLetIn } from '@/lib/limited-ok';
 import { getT } from '@/lib/i18n/server';
 import { getSboxCountry } from '@/lib/sbox';
 import { getPlayerView } from '@/lib/screens/views';
+import { serverNames } from '@/lib/servers';
 import { getTeams } from '@/lib/teams';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export default async function PlayerPage({ params, searchParams }: {
   return (
     <>
       <Link href="/players" className="font-bold text-sm text-muted hover:text-text">{t.player.allPlayers}</Link>
-      <PlayerCard view={view} teams={getTeams(db).filter((tm) => tm.members.some((m) => m.id === view.player.steamId))} country={country} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan()} ban={ban} t={t} />
+      <PlayerCard view={view} teams={getTeams(db).filter((tm) => tm.members.some((m) => m.id === view.player.steamId))} country={country} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan()} ban={ban} serverNames={serverNames(db)} t={t} />
     </>
   );
 }

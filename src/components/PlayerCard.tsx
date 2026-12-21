@@ -16,7 +16,9 @@ import { TeamMark } from './TeamMark';
 import Link from 'next/link';
 import type { Team } from '@/lib/teams';
 
-export function PlayerCard({ view, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams = [], t }: {
+export function PlayerCard({ view, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams = [], serverNames = {}, t }: {
+  /** Each server's name as players see it in the game. */
+  serverNames?: Record<number, string>;
   /** The player's teams, one per server world. */
   teams?: Team[];
   view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
@@ -123,7 +125,7 @@ export function PlayerCard({ view, country = null, gameBan = null, letIn, canGam
 
         <Panel id="player-record-title" title={t.record.title} icon="feedback" aside={t.record.aside} className="lg:col-span-2">
           <SuspicionLine s={view.suspicion} hidden={view.hiddenLines} t={t} />
-          <PlayerRecord steamId={p.steamId} items={view.record} nowMs={nowMs} t={t} />
+          <PlayerRecord steamId={p.steamId} items={view.record} nowMs={nowMs} names={serverNames} t={t} />
         </Panel>
 
         <Panel id="sessions-title" title={t.player.sessions} icon="calendar" aside={t.player.last20f}>
