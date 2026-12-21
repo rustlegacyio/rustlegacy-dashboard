@@ -1,4 +1,4 @@
-import { VIEWER_HIDDEN_SQL } from './auth/role';
+import { forViewer, VIEWER_HIDDEN_SQL } from './auth/role';
 import type { Db } from './db/client';
 import { announcementEvents } from './announce';
 import type { T } from './i18n';
@@ -145,8 +145,9 @@ export function getChatView(db: Db, servers: number[], nowMs: number, t: T, f: C
       .filter((p) => !isBlankName(p.name))
       .map((p) => [p.name.trim().toLowerCase(), p.steam_id]),
   );
+  const said = chatEvents(db, servers, f);
   const events = [
-    ...chatEvents(db, servers, f),
+    ...(f.noWhispers ? forViewer(said) : said),
     ...dashboardEvents(db, servers, nowMs, f, t),
   ]
     .sort((a, b) => b.ts - a.ts || b.id - a.id)

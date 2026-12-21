@@ -99,6 +99,13 @@ describe('chat view', () => {
     expect(kinds({}, false)).toEqual(['WHISPER', 'CHAT', 'CHAT']);
     expect(kinds({}, true)).toEqual(['CHAT']); // no whisper, no [Team] line
     expect(kinds({ type: 'private' }, true)).toEqual([]);
+    applyBatch(db, { agent_version: 't', batch: [
+      { server: 1, ts: T0 - 30, cursor: 'w4', line: `[Activity] COMMAND Alice (${ALICE}) /c raid tonight` },
+      { server: 1, ts: T0 - 20, cursor: 'w5', line: `[Admin] Mo (${BOB}): free camera at 12 -340 5 m` },
+    ] }, T0);
+    const seen = getChatView(db, [1], T0, fr, { ...parseChatFilter({}), noWhispers: true }).lines.map((l) => l.message.map((m) => m.text).join(''));
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toContain('free camera at …');
   });
   it('shows the admin actions and the commands players type, and isolates them', () => {
     applyBatch(db, {

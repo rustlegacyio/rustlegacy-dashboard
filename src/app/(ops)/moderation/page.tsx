@@ -29,7 +29,10 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
   const nowMs = Date.now();
   const official = canGameBan();
   const [t, game] = await Promise.all([getT(), official ? getGameBans(nowMs) : null]);
-  const rows = listAllBans(db, game ?? undefined, nowMs);
+  const admin = (await currentRole()) === 'admin';
+  // the evidence of a ban may be a whisper or a log line: a moderator reads only a report's
+  const rows = listAllBans(db, game ?? undefined, nowMs).map((r) => admin || !r.game || r.game.evidenceHref?.startsWith('/feedback') ? r
+    : { ...r, game: { ...r.game, evidence: null, evidenceHref: null } });
   const typed = typeof sp.ban === 'string' ? sp.ban : '';
   const steamId = typed ? steamIdIn(typed) : null;
   const states = playerModeration(db, steamId ?? '0', nowMs);
@@ -62,12 +65,12 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
           <SuspectsList rows={suspects} t={t} />
         </Panel>
       ) : null}
-      {official && (await currentRole()) === 'admin' ? (
+      {official && admin ? (
         <Panel id="letin-title" title={t.mod.letInTitle} icon="join">
           <LetInPanel rows={await letInRows(db)} />
         </Panel>
       ) : null}
-      {(await currentRole()) === 'admin' ? (
+      {admin ? (
         <Panel id="roles-title" title={t.roles.title} icon="players">
           <RolesPanel servers={serverRoles(db, nowMs)} />
         </Panel>

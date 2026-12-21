@@ -5,6 +5,7 @@ import { playerModeration, recentModeration, type Sanctions, sanctionsBySteamId,
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
 import { closePlayers, getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
+import { forViewer, withoutPlaces } from '../auth/role';
 import { allAntiCheatLines, antiCheatLines } from '../queries/logs';
 import { envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst } from '../feedback';
@@ -75,6 +76,19 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length };
 }
 
+/**
+ * A player's page for a viewer: moderators play too, so no whereabouts, and nothing they could not read elsewhere. A ban's evidence
+ * may be a whisper or a log line: only a report's text stays.
+ */
+export function playerForViewer(v: PlayerView): PlayerView {
+  return {
+    ...v, events: forViewer(v.events), lastPosition: null,
+    record: v.record.map((r) => r.kind === 'anticheat' ? { ...r, line: withoutPlaces(r.line) }
+      : r.kind === 'sanction' && !r.sanction.evidenceHref?.startsWith('/feedback') ? { ...r, sanction: { ...r.sanction, evidence: null, evidenceHref: null } }
+      : r),
+  };
+}
+
 export type ActivityView = {
   events: EventRow[]; nextBeforeId: number | null; playerNotFound: boolean;
   /** No player for the name: the players with a close name (« did you mean »). */
@@ -104,7 +118,8 @@ export function getActivityView(db: Db, p: ActivityParams, viewer = false): Acti
   const found = listActivity(db, {
     servers: scopeServers(p.scope, listServers(db)), kinds: p.kinds, viewer, steamId, from: 'players', sinceMs: p.sinceMs, beforeId: p.beforeId, limit: ACTIVITY_PAGE_SIZE + 1,
   });
-  const events = found.slice(0, ACTIVITY_PAGE_SIZE);
+  const page = found.slice(0, ACTIVITY_PAGE_SIZE);
+  const events = viewer ? forViewer(page) : page;
   return {
     events,
     nextBeforeId: found.length > ACTIVITY_PAGE_SIZE ? events[events.length - 1].id : null,

@@ -57,7 +57,7 @@ export async function postStaffLog(
         + (done ? '' : '\n⚠️ Le site n\'a pas pris le ban de tout le jeu : à poser à la main (page Modération), sinon il ne vaut que pour ce serveur.');
     }
     try {
-      await send(text);
+      await send(text.replace(/\]\(/g, '] ('));   // a name or a note is a player's words: no link under other words
       sent++;
     } catch (e) {
       console.error('staff-log : message non envoyé', e instanceof Error ? e.message : e);

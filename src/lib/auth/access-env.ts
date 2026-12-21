@@ -17,15 +17,15 @@ export function parseSettings(text: string): AccessEnv {
 }
 
 let fileEnv: AccessEnv | null = null;
-/** The environment, or else DATA_DIR/access.env (read once: restart after changing it), like anticheat-rules.txt. */
+/** Each key from the environment, or else from DATA_DIR/access.env (read once: restart after changing it), like anticheat-rules.txt. */
 export function accessEnv(): AccessEnv {
-  if (ACCESS_KEYS.some((k) => process.env[k])) return Object.fromEntries(ACCESS_KEYS.map((k) => [k, process.env[k]]));
+  const set = Object.fromEntries([...ACCESS_KEYS, 'SITE_FEED_TOKEN'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
   if (!fileEnv) {
     try {
       fileEnv = parseSettings(readFileSync(join(process.env.DATA_DIR ?? '', 'access.env'), 'utf8'));
     } catch {
-      fileEnv = {};
+      return set; // not kept: a file unreadable for a moment is read again at the next request
     }
   }
-  return fileEnv;
+  return { ...fileEnv, ...set };
 }

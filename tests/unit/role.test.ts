@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseSettings } from '../../src/lib/auth/access-env';
-import { isOpenPath, roleOf, viewerHides, viewerMay } from '../../src/lib/auth/role';
+import { accessEnv, parseSettings } from '../../src/lib/auth/access-env';
+import { forViewer, isOpenPath, roleOf, viewerHides, viewerMay, withoutPlaces } from '../../src/lib/auth/role';
 
 const TEAM = 'team.cloudflareaccess.com';
 const env = { ACCESS_TEAM: TEAM, ACCESS_AUD: 'old-app, new-app', DASHBOARD_ADMINS: 'boss@example.com' };
@@ -85,6 +86,26 @@ describe('viewerMay', () => {
   });
 });
 
+describe('settings gone missing', () => {
+  it('nobody is admin by accident: half the settings, or none on the official dashboard', async () => {
+    expect(await roleOf(null, {})).toBe('admin'); // a self-hosted dashboard without Access
+    expect(await roleOf(null, { DASHBOARD_ADMINS: 'a@b.c' })).toBeNull();
+    expect(await roleOf(null, { SITE_FEED_TOKEN: 'x' })).toBeNull();
+    expect(await roleOf(null, { ACCESS_TEAM: 't' })).toBeNull();
+  });
+  it('one key in the environment does not drop the others of the file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rl-role-'));
+    writeFileSync(join(dir, 'access.env'), 'ACCESS_TEAM=t\nACCESS_AUD=a\nDASHBOARD_ADMINS=old@b.c');
+    vi.stubEnv('DATA_DIR', join(dir, 'missing'));
+    vi.stubEnv('DASHBOARD_ADMINS', 'new@b.c');
+    expect(accessEnv()).toEqual({ DASHBOARD_ADMINS: 'new@b.c' });
+    vi.stubEnv('DATA_DIR', dir); // the failed read was not kept
+    expect(accessEnv()).toEqual({ ACCESS_TEAM: 't', ACCESS_AUD: 'a', DASHBOARD_ADMINS: 'new@b.c' });
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
 describe('parseSettings (DATA_DIR/access.env)', () => {
   it('reads the three keys, trims, ignores the rest', () => {
     expect(parseSettings('ACCESS_TEAM= t.cloudflareaccess.com \r\n# note\nACCESS_AUD=a,b\nOTHER=x\nDASHBOARD_ADMINS=a@b.c')).toEqual({
@@ -100,5 +121,16 @@ describe('viewerHides', () => {
     expect(viewerHides({ kind: 'CHAT', detail: '[My Plugin] hi' })).toBe(true);
     expect(viewerHides({ kind: 'CHAT', detail: 'hello [Team]' })).toBe(false);
     expect(viewerHides({ kind: 'KILL', detail: null })).toBe(false);
+  });
+  it('a clan line typed as a command, and a private message of the staff', () => {
+    expect(viewerHides({ kind: 'COMMAND', detail: '/c raid tonight' })).toBe(true);
+    expect(viewerHides({ kind: 'COMMAND', detail: '/clan create x' })).toBe(false);
+    expect(viewerHides({ kind: 'ADMIN', detail: 'Mo: Message sent to Bob: hi' })).toBe(true);
+  });
+  it('no position in what a viewer reads', () => {
+    expect(withoutPlaces('went through Wood Wall (own) at 822,-940')).toBe('went through Wood Wall (own) at …');
+    const [a, c] = forViewer([{ kind: 'ADMIN', detail: 'removed the base of 7 at 12 -340 5 m (31 pieces)' }, { kind: 'CHAT', detail: 'come to 1,2' }]);
+    expect(a.detail).toBe('removed the base of 7 at … (31 pieces)');
+    expect(c.detail).toBe('come to 1,2');
   });
 });

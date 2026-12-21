@@ -3,13 +3,12 @@ import { notFound } from 'next/navigation';
 import { PlayerCard } from '@/components/PlayerCard';
 import { banEvidence } from '@/lib/bans';
 import { currentRole } from '@/lib/auth/current-role';
-import { viewerHides } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { canGameBan, getGameBan } from '@/lib/game-bans';
 import { getLetIn } from '@/lib/limited-ok';
 import { getT } from '@/lib/i18n/server';
 import { getSboxCountry } from '@/lib/sbox';
-import { getPlayerView } from '@/lib/screens/views';
+import { getPlayerView, playerForViewer } from '@/lib/screens/views';
 import { serverNames } from '@/lib/servers';
 import { getTeams } from '@/lib/teams';
 
@@ -23,7 +22,7 @@ export default async function PlayerPage({ params, searchParams }: {
   const found = getPlayerView(db, (await params).steamId);
   if (!found) notFound();
   const admin = (await currentRole()) === 'admin';
-  const view = admin ? found : { ...found, events: found.events.filter((e) => !viewerHides(e)), lastPosition: null } // moderators play too: no player's whereabouts;
+  const view = admin ? found : playerForViewer(found);
   const from = (await searchParams).ban;
   const [t, country, gameBan, letIn] = await Promise.all([
     getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId), admin && canGameBan() ? getLetIn(view.player.steamId) : undefined,

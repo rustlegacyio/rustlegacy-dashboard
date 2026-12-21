@@ -1,7 +1,8 @@
 /**
  * Who may do what. With Cloudflare Access settings (ACCESS_TEAM, ACCESS_AUD), the identity comes from the signed
  * `Cf-Access-Jwt-Assertion` token, never from a plain header: an address in DASHBOARD_ADMINS is « admin », any other signed-in
- * identity is « viewer » (moderators: read only, some pages). Without those settings every request is admin, as before.
+ * identity is « viewer » (moderators: read only, some pages). With none of those settings every request is admin; half of them, or
+ * none on the dashboard that bans from the whole game (SITE_FEED_TOKEN), is a mistake and lets nobody in.
  */
 export type Role = 'admin' | 'viewer';
 export const ROLE_HEADER = 'x-dashboard-role';
@@ -19,12 +20,19 @@ export const VIEWER_PAGES = ['/', '/players', '/activity', '/chat', '/feedback',
 const VIEWER_API = ['/api/live', '/api/sbox/live'];
 /**
  * What a viewer never reads: private messages (whispers, to or from the staff) and channel lines (« [Team] … », « [Room] … », plugin
- * channels): moderators also play on the servers they moderate (RedFive, 20/12), so no enemy team's plans.
+ * channels, « /c … » to a clan): moderators also play on the servers they moderate (RedFive, 20/12), so no enemy team's plans.
  */
 export const viewerHides = (e: { kind: string; detail: string | null }) =>
-  e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[[^\]]+\] /.test(e.detail ?? ''));
+  e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[[^\]]+\] /.test(e.detail ?? ''))
+  || (e.kind === 'COMMAND' && /^\/c /i.test(e.detail ?? '')) || (e.kind === 'ADMIN' && (e.detail ?? '').includes('Message sent to '));
 /** The same as SQL over the events table. */
-export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT' AND detail GLOB '[[]*] *'))";
+export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT' AND detail GLOB '[[]*] *')"
+  + " OR (kind = 'COMMAND' AND detail LIKE '/c %') OR (kind = 'ADMIN' AND instr(detail, 'Message sent to ') > 0))";
+/** A text of the game without its positions (« at 822,940 », « at 12 -340 5 m »): a viewer never reads where a base or a player is. */
+export const withoutPlaces = (text: string) => text.replace(/-?\d+,-?\d+\b|-?\d+ -?\d+ -?\d+ m\b/g, '…');
+/** What a viewer reads of these events. */
+export const forViewer = <E extends { kind: string; detail: string | null }>(events: E[]): E[] =>
+  events.filter((e) => !viewerHides(e)).map((e) => (e.kind === 'ADMIN' && e.detail ? { ...e, detail: withoutPlaces(e.detail) } : e));
 
 export function viewerMay(method: string, path: string): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;
@@ -32,7 +40,7 @@ export function viewerMay(method: string, path: string): boolean {
   return VIEWER_PAGES.some((p) => (p === '/' ? path === '/' : path === p || path.startsWith(`${p}/`)));
 }
 
-export type AccessEnv = { ACCESS_TEAM?: string; ACCESS_AUD?: string; DASHBOARD_ADMINS?: string };
+export type AccessEnv = { ACCESS_TEAM?: string; ACCESS_AUD?: string; DASHBOARD_ADMINS?: string; SITE_FEED_TOKEN?: string };
 type Jwk = JsonWebKey & { kid: string };
 
 const list = (s: string | undefined) => (s ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
@@ -53,7 +61,7 @@ async function keys(team: string, now: number, kid: string): Promise<Jwk[]> {
 export async function roleOf(token: string | null, env: AccessEnv, now = Date.now()): Promise<Role | null> {
   const team = env.ACCESS_TEAM?.trim();
   const auds = list(env.ACCESS_AUD);
-  if (!team && !auds.length) return 'admin';
+  if (!team && !auds.length) return list(env.DASHBOARD_ADMINS).length || env.SITE_FEED_TOKEN?.trim() ? null : 'admin';
   if (!team || !auds.length || !token) return null;
   try {
     const [head, body, sig] = token.split('.');

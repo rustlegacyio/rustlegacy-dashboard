@@ -4,7 +4,6 @@ import { getDb } from '@/lib/db/instance';
 import { applyBatch, type IngestBody } from '@/lib/ingest/apply';
 import { publishBatch, readJsonBody } from '@/lib/ingest/http';
 import { feedbackEventIds, notifyAntiCheat, notifyReports } from '@/lib/report-alerts';
-import { canGameBan } from '@/lib/game-bans';
 import { notifyStaffLog } from '@/lib/staff-log';
 import { v1ServerIds } from '@/lib/servers';
 
@@ -75,7 +74,8 @@ export async function POST(req: Request): Promise<Response> {
 
   publishBatch(body, result);
   void notifyReports(getDb(), feedbackEventIds(getDb(), body.batch)); // staff channel, not awaited: the agent must not wait for Discord
-  void notifyAntiCheat(getDb(), body.batch);
-  void notifyStaffLog(getDb(), body.batch, canGameBan());
+  // told to the staff, never a ban from the whole game: only a server that sends its own lines (v2) can order one
+  void notifyAntiCheat(getDb(), body.batch, false);
+  void notifyStaffLog(getDb(), body.batch, false);
   return Response.json(result);
 }

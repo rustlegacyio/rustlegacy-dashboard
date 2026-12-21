@@ -21,7 +21,8 @@ export type WebReport = {
   category: ReportCategory; who: string; steamId?: string; server?: string; text: string; proof?: string; discord?: string;
 };
 
-const ONE_LINE = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** One line, and no `[text](link)` that would show a player's link under other words. */
+export const ONE_LINE = (s: string) => s.replace(/\s+/g, ' ').replace(/\]\(/g, '] (').trim();
 
 /** How a message names a server: by the name players see in the game (staff know no numbers), « server #N » when it has none. */
 export type ServerName = (id: number) => string;
@@ -394,9 +395,9 @@ export async function alertAntiCheat(
 }
 
 /** Production wiring: messages in the reports' channel, and on the official dashboard the ban from the whole game, with or without it. Never throws. */
-export async function notifyAntiCheat(db: Db, lines: IngestLine[]): Promise<void> {
+export async function notifyAntiCheat(db: Db, lines: IngestLine[], mayBan = true): Promise<void> {
   const url = process.env.REPORT_WEBHOOK_URL?.trim();
-  const ban = canGameBan() ? (steamId: string, reason: string, server: number) => banForGood(db, steamId, reason, server) : undefined;
+  const ban = mayBan && canGameBan() ? (steamId: string, reason: string, server: number) => banForGood(db, steamId, reason, server) : undefined;
   if (!url && !ban) return;
   try {
     await alertAntiCheat(db, lines, Date.now(), url ? reportSender(url) : async () => {}, process.env.DASHBOARD_URL?.trim(), ban);

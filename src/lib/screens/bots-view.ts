@@ -12,10 +12,10 @@ export const BOT_HISTORY_LIMIT = 50;
 /** Current bot (latest [Bots] snapshot) with its kills and deaths counted from events over the period. */
 export type BotView = BotRow & { periodKills: number; periodDeaths: number };
 
-/** `chat`: bot messages and players' whispers to bots, oldest first; `history`: every other bot event. Both over the period. */
+/** `viewer`: the read-only role, without the whispers. `chat`: bot messages and players' whispers to bots, oldest first; `history`: every other bot event. Both over the period. */
 export type BotsView = { hasSnapshot: boolean; bots: BotView[]; chat: ChatLine[]; history: EventRow[]; historyLimit: number };
 
-export function getBotsView(db: Db, p: Pick<BotsParams, 'scope' | 'sinceMs'>, t: T, nowMs = Date.now()): BotsView {
+export function getBotsView(db: Db, p: Pick<BotsParams, 'scope' | 'sinceMs'>, t: T, nowMs = Date.now(), viewer = false): BotsView {
   const registry = listServers(db);
   const ids = scopeServers(p.scope, registry);
   const all = getBots(db);
@@ -27,7 +27,7 @@ export function getBotsView(db: Db, p: Pick<BotsParams, 'scope' | 'sinceMs'>, t:
       return { ...b, periodKills: s?.kills ?? 0, periodDeaths: s?.deaths ?? 0 };
     });
   const since = p.sinceMs ?? -Infinity;
-  const chat = getChatView(db, liveServers(p.scope, registry), nowMs, t, { from: 'bots', type: 'all', q: '' }).lines
+  const chat = getChatView(db, liveServers(p.scope, registry), nowMs, t, { from: 'bots', type: 'all', q: '', noWhispers: viewer }).lines
     .filter((l) => l.ts >= since)
     .slice(-BOT_HISTORY_LIMIT);
   const history = listActivity(db, { from: 'bots', exceptKinds: CHAT_KINDS, servers: ids, sinceMs: p.sinceMs, limit: BOT_HISTORY_LIMIT });

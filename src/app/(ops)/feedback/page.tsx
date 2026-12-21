@@ -5,6 +5,7 @@ import { Panel } from '@/components/Panel';
 import { segClass, segGroup } from '@/components/tab-class';
 import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, getReportsAgainstAll, groupFeedback, parseFeedbackFilter } from '@/lib/feedback';
 import { WEB_SERVER } from '@/lib/report-alerts';
+import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
 import { getTeams } from '@/lib/teams';
 import { getT } from '@/lib/i18n/server';
@@ -25,10 +26,14 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   const filter = parseFeedbackFilter(sp);
   const t = await getT();
   const db = getDb();
-  const v = getFeedbackView(db, servers, filter);
+  const admin = (await currentRole()) === 'admin';
+  // where a player stood when they wrote is often their base: not for the moderators, who play too
+  const place = <F extends { x: number | null; y: number | null; z: number | null }>(f: F): F => (admin ? f : { ...f, x: null, y: null, z: null });
+  const found = getFeedbackView(db, servers, filter);
+  const v = { ...found, items: found.items.map(place) };
   // a reported player brings their older reports along, from any server: « already reported » is what a moderator needs
   const history = getReportsAgainstAll(db, [...new Set(v.items.flatMap((f) => (f.target ? [f.target.steamId] : [])))]);
-  const entries = groupFeedback(v.items, (steamId) => history.get(steamId) ?? []);
+  const entries = groupFeedback(v.items, (steamId) => (history.get(steamId) ?? []).map(place));
   const filtered = filter.type !== 'all' || filter.state !== 'all';
   const href = (p: Partial<FeedbackFilter>) => {
     const f = { ...filter, ...p };

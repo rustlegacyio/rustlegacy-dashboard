@@ -40,6 +40,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('lines read from a console', () => {
+  it('never order a ban from the whole game, only tell the staff', async () => {
+    process.env.SITE_FEED_URL = 'https://site.test/api/feed'; process.env.SITE_FEED_TOKEN = 'site'; process.env.DISCORD_BOT_TOKEN = 'bot'; process.env.STAFF_LOG_CHANNEL_ID = '1';
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (u: string | URL | Request) => { calls.push(String(u instanceof Request ? u.url : u)); return new Response('{"id":"1"}'); });
+    try {
+      const ts = Date.now(), staff = '76561198000000002', bob = '76561198000000003', S = Math.floor(ts / 1000);
+      const batch = [
+        `[Access] {"admins":[{"id":"${staff}","name":"B"}],"moderators":[],"bans":[{"id":"${bob}","name":"Bob","by":"the anti-cheat","at":${S},"until":${S + 86400},"reason":"x"}],"mutes":[]}`,
+        `[Admin] B (${staff}): whole game ban ${bob} (Bob): seen · proof https://v.test/a`,
+        `[Admin] Anti-cheat: Banned Bob (${bob}) for 365 d 0 h, kicked: Speed hack.`,
+      ].map((line, i) => ({ server: 1, cursor: `f${i}`, ts, line: `12:00:00 Generic  ${line}` }));
+      expect((await POST(req(JSON.stringify({ agent_version: '1.0.0', batch })))).status).toBe(200);
+      await vi.waitFor(() => expect(calls.some((u) => u.includes('discord'))).toBe(true)); // still told to the staff
+      await new Promise((ok) => setTimeout(ok, 50));
+      expect(calls.filter((u) => u.includes('game-bans'))).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+      delete process.env.SITE_FEED_URL; delete process.env.SITE_FEED_TOKEN; delete process.env.DISCORD_BOT_TOKEN; delete process.env.STAFF_LOG_CHANNEL_ID;
+    }
+  });
+});
+
 describe('checkIngestToken whitespace', () => {
   it('trims the expected token (pasted trailing space/newline)', () => {
     expect(checkIngestToken('Bearer tok', 'tok \n')).toBe(true);

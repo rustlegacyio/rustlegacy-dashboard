@@ -9,7 +9,7 @@ import { Panel } from '@/components/Panel';
 import { PlayersChart } from '@/components/PlayersChart';
 import { ServerStates } from '@/components/ServerStates';
 import { currentRole } from '@/lib/auth/current-role';
-import { viewerHides } from '@/lib/auth/role';
+import { forViewer } from '@/lib/auth/role';
 import { getDb } from '@/lib/db/instance';
 import { getTeams } from '@/lib/teams';
 import { canGameBan, getNotice } from '@/lib/game-bans';
@@ -80,7 +80,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         </Panel>
       ) : null}
 
-      <ActivityFeed events={admin ? v.activity : v.activity.filter((e) => !viewerHides(e))} teams={teams} t={t} />
+      <ActivityFeed events={admin ? v.activity : forViewer(v.activity)} teams={teams} t={t} />
     </>
   );
 }

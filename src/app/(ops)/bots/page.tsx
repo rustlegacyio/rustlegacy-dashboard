@@ -1,6 +1,7 @@
 import { PageHead } from '@/components/PageHead';
 import { BotsChat, BotsHistory, BotsTable } from '@/components/BotsTable';
 import { PeriodNav } from '@/components/PeriodNav';
+import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
 import { BOTS_PERIODS, botsHref, parseBotsParams } from '@/lib/screens/bots-params';
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function BotsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = parseBotsParams(await searchParams, Date.now());
   const t = await getT();
-  const view = getBotsView(getDb(), params, t);
+  const view = getBotsView(getDb(), params, t, Date.now(), (await currentRole()) !== 'admin');
   const label = t.periods[params.period];
   const periodLabel = params.period === 'all' ? t.bots.overAll : t.bots.over(label);
   return (
