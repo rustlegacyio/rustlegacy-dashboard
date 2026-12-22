@@ -633,7 +633,7 @@ const pt: T = {
     fresh: 'Novos',
     others: 'Outros',
     preset: 'Predefinição',
-    presets: { vanilla: 'Vanilla 2015', enhanced: 'Legacy+', modded: 'Modded', unknown: 'Desconhecida' },
+    presets: { vanilla: 'Classic', enhanced: 'Reforged', modded: 'Modded', unknown: 'Desconhecida' },
     sessions: 'Aberturas',
     sessionsSub: 'jogos abertos no menu principal; chegar direto a um servidor não conta',
     firstLaunches: 'Primeiras aberturas',
@@ -721,7 +721,7 @@ const pt: T = {
     values: {
       panel: { browser: 'Navegador de servidores', host: 'Hospedar', options: 'Opções', achievements: 'Conquistas', patchnotes: 'Notas da versão', hostingguide: 'Guia de hospedagem', server: 'Ficha do servidor', store: 'Loja' },
       server_tab: { official: 'Oficiais', community: 'Comunidade', lobbies: 'Lobbies', history: 'Histórico' },
-      filter: { all: 'Todos', enhanced: 'Legacy+', vanilla: 'Vanilla 2015', modded: 'Modded' },
+      filter: { all: 'Todos', enhanced: 'Reforged', vanilla: 'Classic', modded: 'Modded' },
       card_tab: { server: 'Este servidor', all: 'Todas as regras', compare: 'Comparar os dois' },
       use: { inventory: 'Inventário', craft: 'Fabricação', map: 'Mapa', build: 'Construção', chat: 'Chat', vehicle: 'Veículo', team: 'Equipe', gamepad: 'Controle' },
     },
