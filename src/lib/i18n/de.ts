@@ -179,6 +179,15 @@ const de: T = {
     close: 'Ähnliche Namen:',
     closeLabel: (q: string) => `Spieler mit einem Namen ähnlich „${q}“`,
   },
+  playerChat: {
+    title: 'Nachrichten und Befehle',
+    aside: '90 Tage gespeichert',
+    last: (n, total) => `letzte ${n} von ${total}`,
+    all: 'Alle in Aktivität ansehen',
+    of: (name) => `Nachrichten von ${name}`,
+    none: 'Nachrichten (öffentlich, Team, privat) und Befehle dieses Spielers erscheinen hier, sobald er welche sendet.',
+    types: { all: 'Alle', public: 'Öffentlich', team: 'Team', channels: 'Andere Kanäle', private: 'Privat (/w, /r)', commands: 'Befehle' },
+  },
   chatLog: {
     noMatchTitle: 'Keine Nachricht passt zu diesen Filtern',
     noMatch: 'Wieder „Alle“ wählen oder die Suche leeren.',

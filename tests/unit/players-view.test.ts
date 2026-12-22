@@ -16,6 +16,7 @@ import { getActivityView, getPlayerView, getPlayersView } from '@/lib/screens/vi
 import { SCREENS } from '@/lib/screens';
 import { PlayersTable } from '@/components/PlayersTable';
 import { ActivityFilters } from '@/components/ActivityFilters';
+import { getPlayerChat } from '@/lib/chat';
 import { PlayerCard } from '@/components/PlayerCard';
 import { FullFeed } from '@/components/FullFeed';
 import { LangProvider } from '@/components/LangProvider';
@@ -272,7 +273,7 @@ describe('player profile', () => {
 
 describe('components', () => {
   it('PlayerCard shows profile, French closed_by words, position in metres and no-session empty state', () => {
-    const out = renderToString(createElement(PlayerCard, { t: fr, view: getPlayerView(db, CAROL)! }));
+    const out = renderToString(createElement(PlayerCard, { t: fr, chat: getPlayerChat(db, CAROL, undefined, fr), view: getPlayerView(db, CAROL)! }));
     expect(out).toContain('Carol');
     expect(out).toContain(CAROL);
     expect(out).toContain('Départ du joueur');
@@ -281,7 +282,7 @@ describe('components', () => {
     empty.events = [];
     empty.sessions = [];
     empty.lastPosition = null;
-    const out2 = renderToString(createElement(PlayerCard, { t: fr, view: empty }));
+    const out2 = renderToString(createElement(PlayerCard, { t: fr, chat: getPlayerChat(db, CAROL, undefined, fr), view: empty }));
     expect(out2).toContain('Aucune session enregistrée');
     expect(out2).toContain('Aucun événement');
     expect(out2).toContain('Position inconnue');
@@ -327,14 +328,14 @@ describe('components', () => {
     for (const q of ['oldbo', 'bob_disc', '222', BOB]) {
       expect(getPlayersView(db, parsePlayersParams({ q }), T0).rows.map((r) => r.steamId)).toEqual([BOB]);
     }
-    const out = renderToString(inFrench(PlayerCard, { t: fr, view: getPlayerView(db, BOB)! }));
+    const out = renderToString(inFrench(PlayerCard, { t: fr, chat: getPlayerChat(db, BOB, undefined, fr), view: getPlayerView(db, BOB)! }));
     expect(out).toContain('OldBob (');
     expect(out).not.toContain('Bob (le) Bricoleur (');
     expect(out).toContain('https://discord.com/users/111');
     expect(out.split('à vérifier').length - 1).toBe(1); // only the community link
   });
   it('PlayerCard links to the Steam profile in a new tab', () => {
-    const out = renderToString(createElement(PlayerCard, { t: fr, view: getPlayerView(db, ALICE)! }));
+    const out = renderToString(createElement(PlayerCard, { t: fr, chat: getPlayerChat(db, ALICE, undefined, fr), view: getPlayerView(db, ALICE)! }));
     expect(out).toContain(`href="https://steamcommunity.com/profiles/${ALICE}"`);
     expect(out).toContain('rel="noopener noreferrer"');
   });

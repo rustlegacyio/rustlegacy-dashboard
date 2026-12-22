@@ -1,8 +1,8 @@
-import { forViewer, publicText, VIEWER_HIDDEN_SQL } from './auth/role';
+import { forViewer, VIEWER_HIDDEN_SQL } from './auth/role';
 import type { Db } from './db/client';
 import { announcementEvents } from './announce';
 import type { T } from './i18n';
-import { parseWhisper } from './activity-text';
+import { chatLine, type ChipKey, describeEvent, parseWhisper } from './activity-text';
 import { isBlankName } from './player-name';
 import { looseIncludes, searchKey } from './search-key';
 import { BOT_EVENT_SQL, EVENT_COLUMNS, type EventRow, PLAYER_EVENT_SQL, toEventRow } from './queries/activity';
@@ -81,6 +81,8 @@ function dashboardEvents(db: Db, servers: number[], nowMs: number, f: ChatFilter
 export type Segment = { text: string; steamId?: string };
 export type ChatLine = {
   id: number; server: ServerId; ts: number; kind: string;
+  /** Public, team, whisper, command… (describeEvent) */
+  chip: ChipKey; label: string;
   author: string; authorId: string | null;
   /** Whisper target: name and SteamID (or « bot », « dashboard »). */
   to: { name: string; id: string } | null;
@@ -124,29 +126,32 @@ export function splitMentions(text: string, names: Map<string, string>): Segment
   return out;
 }
 
-function toLine(e: EventRow, names: Map<string, string>): ChatLine {
+function toLine(e: EventRow, names: Map<string, string>, t: T): ChatLine {
   const d = e.detail?.trim() ?? '';
   const w = e.kind === 'WHISPER' || e.kind === 'REPLY' ? parseWhisper(d) : null;
+  const { chip, label } = describeEvent(e, t);
   return {
-    id: e.id, server: e.server, ts: e.ts, kind: e.kind,
+    id: e.id, server: e.server, ts: e.ts, kind: e.kind, chip, label,
     author: e.actorName?.trim() || (e.kind === 'ANNOUNCE' ? 'Annonce' : 'Inconnu'),
     authorId: e.actorId,
     to: w ? { name: w.toName, id: w.toId } : null,
-    message: splitMentions(w ? w.text : e.kind === 'CHAT' ? publicText(d) : d, names),
+    message: splitMentions(w ? w.text : e.kind === 'CHAT' ? chatLine(d).text : d, names),
   };
 }
+
+/** Every known name in lowercase → SteamID, for the @ links. Fine for a few thousand players, index by prefix past that. */
+const nameIndex = (db: Db) => new Map(
+  (db.prepare('SELECT steam_id, name FROM players ORDER BY last_seen ASC').all() as { steam_id: string; name: string }[])
+    .filter((p) => !isBlankName(p.name))
+    .map((p) => [p.name.trim().toLowerCase(), p.steam_id]),
+);
 
 /**
  * The last 200 lines matching `f` (public chat, /w, /r, dashboard messages, admin actions and players' commands), oldest
  * first, and who is online to answer.
  */
 export function getChatView(db: Db, servers: number[], nowMs: number, t: T, f: ChatFilter = NO_CHAT_FILTER): ChatView {
-  // shortcut: every known name is loaded for the @ links; fine for a few thousand players, index by prefix past that.
-  const names = new Map(
-    (db.prepare('SELECT steam_id, name FROM players ORDER BY last_seen ASC').all() as { steam_id: string; name: string }[])
-      .filter((p) => !isBlankName(p.name))
-      .map((p) => [p.name.trim().toLowerCase(), p.steam_id]),
-  );
+  const names = nameIndex(db);
   const said = chatEvents(db, servers, f);
   const events = [
     ...(f.noWhispers ? forViewer(said) : said),
@@ -155,6 +160,48 @@ export function getChatView(db: Db, servers: number[], nowMs: number, t: T, f: C
     .sort((a, b) => b.ts - a.ts || b.id - a.id)
     .slice(0, CHAT_SIZE)
     .reverse();
-  const lines = events.map((e) => toLine(e, names));
+  const lines = events.map((e) => toLine(e, names, t));
   return { lines, online: getOnline(db, nowMs).filter((p) => servers.includes(p.server)), lastPartner: lastPartner(lines) };
+}
+
+/** What one player wrote, by where it went: `channels` = every channel but the team's (room, watchers, plugins). */
+export const PLAYER_CHAT_TYPES = ['public', 'team', 'channels', 'private', 'commands'] as const;
+export type PlayerChatType = (typeof PLAYER_CHAT_TYPES)[number];
+export const PLAYER_CHAT_SIZE = 100;
+const PLAYER_CHAT_KINDS = [...CHAT_KINDS, 'COMMAND'];
+const PLAYER_CHAT_TYPE_SQL = "CASE WHEN kind = 'COMMAND' THEN 'commands' WHEN kind <> 'CHAT' THEN 'private'"
+  + " WHEN COALESCE(detail, '') GLOB '[[]Team] *' THEN 'team' WHEN COALESCE(detail, '') GLOB '[[]*] *' THEN 'channels' ELSE 'public' END";
+
+export type PlayerChat = {
+  type: 'all' | PlayerChatType;
+  /** The types offered, with their number of lines: a viewer only has the ones they may read. */
+  types: { type: 'all' | PlayerChatType; count: number }[];
+  /** Newest first, PLAYER_CHAT_SIZE at most. */
+  lines: ChatLine[];
+};
+
+/** One player's messages and commands on every server, whispers to bots included; `type`: `?chat=` of their page, unknown = all. */
+export function getPlayerChat(db: Db, steamId: string, type: string | string[] | undefined, t: T, viewer = false): PlayerChat {
+  const offered = PLAYER_CHAT_TYPES.filter((k) => !viewer || k === 'public' || k === 'commands');
+  const chosen = offered.find((k) => k === type) ?? 'all';
+  const where = `actor_id = ? AND kind IN (${PLAYER_CHAT_KINDS.map(() => '?').join(', ')})${viewer ? ` AND NOT ${VIEWER_HIDDEN_SQL}` : ''}`;
+  const args = [steamId, ...PLAYER_CHAT_KINDS];
+  const counts = new Map(
+    (db.prepare(`SELECT ${PLAYER_CHAT_TYPE_SQL} AS type, COUNT(*) AS n FROM events WHERE ${where} GROUP BY 1`).all(...args) as { type: string; n: number }[])
+      .map((r) => [r.type, r.n]),
+  );
+  const rows = db.prepare(
+    `SELECT ${EVENT_COLUMNS} FROM events WHERE ${where}${chosen === 'all' ? '' : ` AND ${PLAYER_CHAT_TYPE_SQL} = ?`} ORDER BY ts DESC, id DESC LIMIT ?`,
+  ).all(...args, ...(chosen === 'all' ? [] : [chosen]), PLAYER_CHAT_SIZE) as Parameters<typeof toEventRow>[0][];
+  const events = rows.map(toEventRow);
+  const names = nameIndex(db);
+  return {
+    type: chosen,
+    types: [
+      { type: 'all' as const, count: [...counts.values()].reduce((a, n) => a + n, 0) },
+      // the other channels are rare: offered only to a player who wrote in one
+      ...offered.map((k) => ({ type: k, count: counts.get(k) ?? 0 })).filter((k) => k.type !== 'channels' || k.count > 0),
+    ],
+    lines: (viewer ? forViewer(events) : events).map((e) => toLine(e, names, t)),
+  };
 }

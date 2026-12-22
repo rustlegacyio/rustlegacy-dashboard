@@ -180,6 +180,15 @@ const en: T = {
     close: 'Close names:',
     closeLabel: (q: string) => `Players with a name close to “${q}”`,
   },
+  playerChat: {
+    title: 'Messages and commands',
+    aside: 'kept 90 days',
+    last: (n, total) => `last ${n} of ${total}`,
+    all: 'See all in Activity',
+    of: (name) => `Messages of ${name}`,
+    none: "This player's messages (public, team, private) and commands will appear here as soon as they send some.",
+    types: { all: 'All', public: 'Public', team: 'Team', channels: 'Other channels', private: 'Private (/w, /r)', commands: 'Commands' },
+  },
   chatLog: {
     noMatchTitle: 'No message matches these filters',
     noMatch: 'Go back to “All” or clear the search.',

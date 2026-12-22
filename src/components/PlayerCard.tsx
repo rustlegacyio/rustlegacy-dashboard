@@ -1,3 +1,4 @@
+import type { PlayerChat } from '@/lib/chat';
 import type { GameBan } from '@/lib/game-bans';
 import { serverLabel } from '@/lib/server-label';
 import type { T } from '@/lib/i18n';
@@ -10,6 +11,7 @@ import { Icon } from './Icon';
 import { FeedRow } from './FeedRow';
 import { Panel } from './Panel';
 import type { BanEvidence } from './BanForm';
+import { PlayerChatPanel } from './PlayerChatPanel';
 import { PlayerModeration } from './PlayerModeration';
 import { PlayerRecord } from './PlayerRecord';
 import { SuspicionLine } from './Suspicion';
@@ -17,12 +19,15 @@ import { TeamMark } from './TeamMark';
 import Link from 'next/link';
 import type { Team } from '@/lib/teams';
 
-export function PlayerCard({ view, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams = [], serverNames = {}, t }: {
+export function PlayerCard({ view, chat, banParam, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams = [], serverNames = {}, t }: {
   /** Each server's name as players see it in the game. */
   serverNames?: Record<number, string>;
   /** The player's teams, one per server world. */
   teams?: Team[];
-  view: PlayerView; country?: string | null; gameBan?: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
+  view: PlayerView;
+  /** Their messages and commands; `banParam`: `?ban=` of the page, for the links that must keep it. */
+  chat: PlayerChat; banParam?: string;
+  country?: string | null; gameBan?: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
   /** The page was opened on the ban form (`?ban=`), with what it was opened from. */
   ban?: { evidence: BanEvidence | null; defaultServer: number | null } | null; t: T;
 }) {
@@ -128,6 +133,8 @@ export function PlayerCard({ view, country = null, gameBan = null, letIn, canGam
           <SuspicionLine s={view.suspicion} hidden={view.hiddenLines} t={t} />
           <PlayerRecord steamId={p.steamId} items={view.record} nowMs={nowMs} names={serverNames} t={t} />
         </Panel>
+
+        <PlayerChatPanel steamId={p.steamId} name={p.name} chat={chat} online={online} ban={banParam} t={t} />
 
         <Panel id="sessions-title" title={t.player.sessions} icon="calendar" aside={t.player.last20f}>
           {sessions.length === 0 ? (

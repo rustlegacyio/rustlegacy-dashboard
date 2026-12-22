@@ -161,6 +161,17 @@ test.describe('écrans', () => {
     await expect(page.getByRole('heading', { name: 'Joueur introuvable' })).toBeVisible();
   });
 
+  test('fiche joueur : ses messages et commandes, filtrés par type', async () => {
+    await page.goto('/players/76561198100000001');
+    const panel = page.getByRole('region', { name: 'Messages et commandes' });
+    await expect(panel.getByText('raid tonight, bring the c4')).toBeVisible();
+    await expect(panel.getByText('/kit starter')).toBeVisible();
+    await panel.getByRole('link', { name: /^Équipe/ }).click();
+    await expect(page).toHaveURL(/chat=team/);
+    await expect(panel.getByText('/kit starter')).toHaveCount(0);
+    await expect(panel.getByText('raid tonight, bring the c4')).toBeVisible();
+  });
+
   test('un lot envoyé par un faux agent fait apparaître le joueur dans « En ligne »', async ({ request }) => {
     const id = '76561198123456789';
     const name = 'JoueurE2E';

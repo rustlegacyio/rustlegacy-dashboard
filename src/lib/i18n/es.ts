@@ -179,6 +179,15 @@ const es: T = {
     close: 'Nombres parecidos:',
     closeLabel: (q: string) => `Jugadores con un nombre parecido a «${q}»`,
   },
+  playerChat: {
+    title: 'Mensajes y comandos',
+    aside: 'se guardan 90 días',
+    last: (n, total) => `últimos ${n} de ${total}`,
+    all: 'Ver todo en Actividad',
+    of: (name) => `Mensajes de ${name}`,
+    none: 'Los mensajes de este jugador (públicos, de equipo, privados) y sus comandos aparecerán aquí en cuanto envíe alguno.',
+    types: { all: 'Todo', public: 'Público', team: 'Equipo', channels: 'Otros canales', private: 'Privado (/w, /r)', commands: 'Comandos' },
+  },
   chatLog: {
     noMatchTitle: 'Ningún mensaje coincide con estos filtros',
     noMatch: 'Vuelve a «Todos» y «Todo» o vacía la búsqueda.',

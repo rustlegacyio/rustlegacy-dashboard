@@ -377,7 +377,7 @@ describe('colour contrast (WCAG AA)', () => {
     const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
   };
-  it.each(['kill', 'build', 'join', 'sleeper', 'death', 'leave', 'admin', 'other'])('chip %s text >= 4.5', (k) => {
+  it.each(['kill', 'build', 'join', 'sleeper', 'death', 'leave', 'admin', 'chat', 'team', 'whisper', 'command', 'other'])('chip %s text >= 4.5', (k) => {
     expect(ratio(token(`chip-${k}-bg`), token(`chip-${k}-fg`))).toBeGreaterThanOrEqual(4.5);
   });
   it.each(['bg', 'panel', 'bar'])('muted and text on %s >= 4.5', (s) => {
@@ -406,7 +406,7 @@ describe('colour contrast (WCAG AA)', () => {
       expect(ratio(light(`map-${k}`), light('bar'))).toBeGreaterThanOrEqual(3);
       expect(ratio(light(`map-${k}`), light('panel'))).toBeGreaterThanOrEqual(3);
     });
-    it.each(['kill', 'build', 'join', 'sleeper', 'death', 'leave', 'admin', 'chat', 'other'])('chip %s text >= 4.5', (k) => {
+    it.each(['kill', 'build', 'join', 'sleeper', 'death', 'leave', 'admin', 'chat', 'team', 'whisper', 'command', 'other'])('chip %s text >= 4.5', (k) => {
       expect(ratio(light(`chip-${k}-bg`), light(`chip-${k}-fg`))).toBeGreaterThanOrEqual(4.5);
     });
     it.each(['bg', 'panel', 'bar'])('focus/chart accent on %s >= 3', (s) => {

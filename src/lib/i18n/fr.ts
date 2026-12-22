@@ -182,6 +182,15 @@ const fr = {
     close: 'Noms proches :',
     closeLabel: (q: string) => `Joueurs au nom proche de « ${q} »`,
   },
+  playerChat: {
+    title: 'Messages et commandes',
+    aside: 'gardés 90 jours',
+    last: (n: number, total: number) => `${n} derniers sur ${total}`,
+    all: 'Tout voir dans Activité',
+    of: (name: string) => `Messages de ${name}`,
+    none: "Les messages de ce joueur (public, équipe, privé) et ses commandes apparaîtront ici dès qu'il en enverra.",
+    types: { all: 'Tout', public: 'Public', team: 'Équipe', channels: 'Autres canaux', private: 'Privé (/w, /r)', commands: 'Commandes' },
+  },
   chatLog: {
     noMatchTitle: 'Aucun message ne correspond à ces filtres',
     noMatch: 'Remettez « Tous » et « Tout » ou videz la recherche.',

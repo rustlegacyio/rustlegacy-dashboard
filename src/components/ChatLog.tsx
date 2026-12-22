@@ -5,7 +5,6 @@ import type { T } from '@/lib/i18n';
 import { EmptyState } from './EmptyState';
 import { BotBadge } from './FeedRow';
 import { KindChip } from './KindChip';
-import { describeEvent } from '@/lib/activity-text';
 import { banHref } from '@/lib/moderation-shared';
 import { type Team, teamOf } from '@/lib/teams';
 import { TeamMark } from './TeamMark';
@@ -35,10 +34,10 @@ function Message({ parts }: { parts: Segment[] }) {
 
 /**
  * The conversation in the order given (newest first by default: a new message does not move the scroll). « Répondre »
- * (players online only) puts « /w Nom » in the chat input.
+ * (players online only) puts « /w Nom » in the chat input. `own`: every line is the same player's (their page), whose name is left out.
  */
-export function ChatLog({ lines, newestFirst, online, replyHref, filtered = false, teams = [], t }: {
-  lines: ChatLine[]; newestFirst: boolean; online: Set<string>; replyHref: (steamId: string) => string; filtered?: boolean; teams?: Team[]; t: T;
+export function ChatLog({ lines, newestFirst, online, replyHref, filtered = false, own = false, teams = [], t }: {
+  lines: ChatLine[]; newestFirst: boolean; online: Set<string>; replyHref: (steamId: string) => string; filtered?: boolean; own?: boolean; teams?: Team[]; t: T;
 }) {
   if (lines.length === 0) {
     if (filtered) return <EmptyState title={t.chatLog.noMatchTitle} reason={t.chatLog.noMatch} />;
@@ -48,22 +47,21 @@ export function ChatLog({ lines, newestFirst, online, replyHref, filtered = fals
     <div role="region" aria-label={t.chatLog.region(newestFirst)}>
       <ol aria-label={t.chatLog.list}>
         {lines.map((l) => {
-          const d = describeEvent({ kind: l.kind, actorName: null, detail: null }, t);
           const privateLine = l.to !== null;
           return (
             <li key={l.id} className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-[7px] ${privateLine ? 'bg-panel-2/40' : ''}`}>
               <time dateTime={new Date(l.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(l.ts)}</time>
-              <KindChip chip={d.chip} label={d.label} />
+              <KindChip chip={l.chip} label={l.label} />
               <span className="order-last min-w-0 basis-full break-words text-base sm:order-none sm:flex-1 sm:basis-auto">
                 {teams.length ? <span className="mr-1.5 inline-flex align-middle"><TeamMark team={teamOf(teams, l.authorId, l.server)} t={t} /></span> : null}
-                <Who name={l.author} id={l.authorId} t={t} />
+                {own ? null : <Who name={l.author} id={l.authorId} t={t} />}
                 {l.to ? (
                   <>
-                    {' → '}
+                    {own ? '→ ' : ' → '}
                     <Who name={l.to.name} id={l.to.id} t={t} />
                   </>
                 ) : null}
-                {t.common.colon}
+                {own && !l.to ? null : t.common.colon}
                 <Message parts={l.message} />
               </span>
               <span className="num ml-auto flex flex-none items-baseline gap-3 text-xs text-muted sm:ml-0">

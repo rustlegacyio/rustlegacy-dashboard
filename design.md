@@ -71,7 +71,7 @@ Mesurés avec la formule WCAG ; testés dans `tests/unit/live-view.test.ts` (lec
 | `--accent-bright` (nouveau) | | `#E2644A` | anneau de focus et courbe #2 sur panneau (accent `#D6452B` : 2,63:1 ; il faut 3:1) |
 | puce KILL | `#D6452B` / blanc | `#D4442B` / blanc | idem accent-strong |
 
-Puces d'activité : **une teinte douce de la famille du type, texte de la même famille** (4,5:1 ou plus, testé dans les deux modes). Combat (KILL, SLEEPER) rouille, mort ocre, connexion vert, chat bleu, admin violet, construction gris chaud, le reste neutre. Plus de blanc pur ni d'aplat saturé. Valeurs dans `globals.css` (`--chip-<type>-bg/-fg`, sombre et clair).
+Puces d'activité : **une teinte douce de la famille du type, texte de la même famille** (4,5:1 ou plus, testé dans les deux modes). Combat (KILL, SLEEPER) rouille, mort ocre, connexion vert, chat public bleu, équipe et canaux turquoise, messages privés rose, commandes sombre, admin violet, construction gris chaud, le reste neutre. Plus de blanc pur ni d'aplat saturé. Valeurs dans `globals.css` (`--chip-<type>-bg/-fg`, sombre et clair).
 L'accent `#D6452B` n'est pas utilisé comme couleur de texte.
 
 Contrôles du bord des champs et du texte, ajoutés à l'audit de la tâche 14 (mesurés dans le navigateur, tous les textes visibles des huit pages) :

@@ -34,7 +34,7 @@
   --heat-3: #f08a3c;
   --heat-4: #ffd88a;
   /* Activity chips: a tint of the kind colour, text in the same family (>= 4.5:1). Combat rust, death ochre,
-     connection green, chat blue, admin violet, building warm grey, the rest neutral. */
+     connection green, chat blue, team turquoise, whisper pink, command dark, admin violet, building warm grey, the rest neutral. */
   --chip-kill-bg: #5b2f26;
   --chip-kill-fg: #ffb7a3;
   --chip-build-bg: #45403a;
@@ -51,6 +51,12 @@
   --chip-admin-fg: #cfc1f7;
   --chip-chat-bg: #23404f;
   --chip-chat-fg: #a3d3ec;
+  --chip-team-bg: #1f4a40;
+  --chip-team-fg: #8fe3c8;
+  --chip-whisper-bg: #553049;
+  --chip-whisper-fg: #f5bade;
+  --chip-command-bg: #232326;
+  --chip-command-fg: #e9e6df;
   --chip-other-bg: #434348;
   --chip-other-fg: #cbc8c1;
 }
@@ -102,6 +108,12 @@
   --chip-admin-fg: #4c3c84;
   --chip-chat-bg: #d8e9f2;
   --chip-chat-fg: #1c5573;
+  --chip-team-bg: #cdeae0;
+  --chip-team-fg: #14594a;
+  --chip-whisper-bg: #f3dbea;
+  --chip-whisper-fg: #7d2a60;
+  --chip-command-bg: #4a4a50;
+  --chip-command-fg: #f5f4f1;
   --chip-other-bg: #e4e2de;
   --chip-other-fg: #4c4944;
 }
@@ -212,6 +224,9 @@ body {
 .chip-leave { background: var(--chip-leave-bg); color: var(--chip-leave-fg); }
 .chip-admin { background: var(--chip-admin-bg); color: var(--chip-admin-fg); }
 .chip-chat { background: var(--chip-chat-bg); color: var(--chip-chat-fg); }
+.chip-team { background: var(--chip-team-bg); color: var(--chip-team-fg); }
+.chip-whisper { background: var(--chip-whisper-bg); color: var(--chip-whisper-fg); }
+.chip-command { background: var(--chip-command-bg); color: var(--chip-command-fg); }
 .chip-other { background: var(--chip-other-bg); color: var(--chip-other-fg); }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,7 +3,7 @@ import { parseFeedbackDetail } from './feedback-detail';
 import { publicText } from './auth/role';
 import type { EventRow } from './queries/activity';
 
-export type ChipKey = 'kill' | 'build' | 'join' | 'sleeper' | 'death' | 'leave' | 'admin' | 'chat' | 'other';
+export type ChipKey = 'kill' | 'build' | 'join' | 'sleeper' | 'death' | 'leave' | 'admin' | 'chat' | 'team' | 'whisper' | 'command' | 'other';
 
 const CHIP: Record<string, { chip: ChipKey; label: string }> = {
   KILL: { chip: 'kill', label: 'KILL' },
@@ -17,19 +17,33 @@ const CHIP: Record<string, { chip: ChipKey; label: string }> = {
   LEAVE: { chip: 'leave', label: 'LEAVE' },
   ADMIN: { chip: 'admin', label: 'ADMIN' },
   CHAT: { chip: 'chat', label: 'CHAT' },
-  COMMAND: { chip: 'chat', label: 'CMD' },
+  COMMAND: { chip: 'command', label: 'CMD' },
   SERVER_START: { chip: 'other', label: 'START' },
   BOT_RESPAWN: { chip: 'other', label: 'RESPAWN' },
   ANNOUNCE: { chip: 'admin', label: 'ANNOUNCE' },
   SAY: { chip: 'admin', label: 'CHAT' },
   FEEDBACK: { chip: 'other', label: 'FEEDBACK' },
-  WHISPER: { chip: 'chat', label: 'WHISPER' },
-  REPLY: { chip: 'chat', label: 'REPLY' },
+  WHISPER: { chip: 'whisper', label: 'WHISPER' },
+  REPLY: { chip: 'whisper', label: 'REPLY' },
 };
+
+/** The game's own channels, whose name is the chip; a plugin's is « CHANNEL », its name stays in the text. */
+const CHANNEL_LABEL: Record<string, string> = { Team: 'TEAM', Room: 'ROOM', Watchers: 'WATCH' };
+
+/**
+ * A CHAT line's chip and text: public, or written in a channel (« [Team] raid at f10 », RustPlayer.Channels.cs), where only its
+ * members read it.
+ */
+export function chatLine(detail: string): { chip: ChipKey; label: string; text: string } {
+  const m = /^\[([^\]]+)\] (.*)$/s.exec(detail);
+  if (!m) return { ...CHIP.CHAT, text: publicText(detail) };
+  const label = CHANNEL_LABEL[m[1]];
+  return { chip: 'team', label: label ?? 'CHANNEL', text: label ? m[2] : detail };
+}
 
 /** Chip (colour key + short tag) and a one-line sentence in the dictionary's language for an activity event. */
 export function describeEvent(e: Pick<EventRow, 'kind' | 'actorName' | 'detail'>, t: T): { chip: ChipKey; label: string; text: string } {
-  const meta = CHIP[e.kind] ?? { chip: 'other' as const, label: e.kind.slice(0, 8) };
+  let meta = CHIP[e.kind] ?? { chip: 'other' as const, label: e.kind.slice(0, 8) };
   const who = e.actorName?.trim() || t.common.unknown;
   const d = e.detail?.trim() || '';
   const v = t.events;
@@ -49,7 +63,12 @@ export function describeEvent(e: Pick<EventRow, 'kind' | 'actorName' | 'detail'>
       break;
     }
     case 'ADMIN': text = d ? v.said(who, d) : v.admin(who); break;
-    case 'CHAT': text = d ? v.said(who, publicText(d)) : v.wrote(who); break;
+    case 'CHAT': {
+      const { text: said, ...chip } = chatLine(d);
+      meta = chip;
+      text = said ? v.said(who, said) : v.wrote(who);
+      break;
+    }
     case 'COMMAND': text = v.command(who, d || '…'); break;
     case 'FEEDBACK': {
       const f = parseFeedbackDetail(d);

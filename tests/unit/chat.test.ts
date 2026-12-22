@@ -9,7 +9,7 @@ import { migrate } from '@/lib/db/migrate';
 import { getDb, resetDb } from '@/lib/db/instance';
 import { createAnnouncements, pendingAnnouncements } from '@/lib/announce';
 import { describeEvent } from '@/lib/activity-text';
-import { getChatView, parseChatFilter, splitMentions } from '@/lib/chat';
+import { getChatView, getPlayerChat, parseChatFilter, splitMentions } from '@/lib/chat';
 import { applyBatch } from '@/lib/ingest/apply';
 import { getLiveView } from '@/lib/live-data';
 import { wipeText } from '@/components/ServerStates';
@@ -135,6 +135,32 @@ describe('chat view', () => {
     expect(ban).toMatchObject({ author: `RedFive (${ALICE})`, authorId: null, to: null });
     expect(ban.message[0].text).toBe(`Banned Bob (${BOB}) for 1 day: Cheating.`);
     expect(parseChatFilter({ type: 'actions' }).type).toBe('actions');
+  });
+  it("a player's page: their lines by type, every server, whispers to bots included", () => {
+    applyBatch(db, { agent_version: 't', batch: [
+      { server: 1, ts: T0 - 90, cursor: 'p1', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 salut` },
+      { server: 2, ts: T0 - 80, cursor: 'p2', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 [Team] raid at f10` },
+      { server: 1, ts: T0 - 70, cursor: 'p3', line: `[Activity] WHISPER Alice (${ALICE}) at 1 2 3 to=Gizmo (bot) :: psst` },
+      { server: 1, ts: T0 - 60, cursor: 'p4', line: `[Activity] COMMAND Alice (${ALICE}) at 1 2 3 /kit starter` },
+      { server: 1, ts: T0 - 50, cursor: 'p5', line: `[Activity] COMMAND Alice (${ALICE}) at 1 2 3 /c secret` },
+      { server: 1, ts: T0 - 40, cursor: 'p6', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 \\[x] hello` },
+      { server: 1, ts: T0 - 30, cursor: 'p7', line: `[Activity] CHAT Bob (${BOB}) at 1 2 3 [Team] not hers` },
+    ] }, T0);
+    const read = (type?: string, viewer = false) =>
+      getPlayerChat(db, ALICE, type, fr, viewer).lines.map((l) => `${l.server} ${l.label} ${l.message.map((m) => m.text).join('')}`);
+    expect(read()).toEqual(['1 CHAT [x] hello', '1 CMD /c secret', '1 CMD /kit starter', '1 WHISPER psst', '2 TEAM raid at f10', '1 CHAT salut']);
+    expect(read('team')).toEqual(['2 TEAM raid at f10']);
+    expect(read('public')).toEqual(['1 CHAT [x] hello', '1 CHAT salut']);
+    expect(read('private')).toEqual(['1 WHISPER psst']);
+    expect(getPlayerChat(db, ALICE, undefined, fr).types).toEqual([
+      { type: 'all', count: 6 }, { type: 'public', count: 2 }, { type: 'team', count: 1 }, { type: 'private', count: 1 }, { type: 'commands', count: 2 },
+    ]); // no other channel: not offered
+    applyBatch(db, { agent_version: 't', batch: [{ server: 1, ts: T0 - 20, cursor: 'p8', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 [Room] hi` }] }, T0);
+    expect(read('channels')).toEqual(['1 ROOM hi']);
+    expect(getPlayerChat(db, ALICE, 'nope', fr).type).toBe('all');
+    // the read-only role: neither team, room, whisper nor clan line, by the filter or by its count
+    expect(read(undefined, true)).toEqual(['1 CHAT [x] hello', '1 CMD /kit starter', '1 CHAT salut']);
+    expect(getPlayerChat(db, ALICE, 'team', fr, true)).toMatchObject({ type: 'all', types: [{ type: 'all', count: 3 }, { type: 'public', count: 2 }, { type: 'commands', count: 1 }] });
   });
   it('labels a typed command in the feeds', () => {
     expect(describeEvent({ kind: 'COMMAND', actorName: 'Alice', detail: '/kit starter' }, fr)).toMatchObject({
