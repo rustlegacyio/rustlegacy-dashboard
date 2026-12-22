@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dict, LANGS } from '@/lib/i18n';
 import { openDb } from '@/lib/db/client';
 import {
-  countryShares, parseAchievements, parseBoard, parseStats, parseUsage, PLAYTIME_BUCKETS, playtimeBuckets,
+  countryShares, fetchUsage, parseAchievements, parseBoard, parseStats, parseUsage, PLAYTIME_BUCKETS, playtimeBuckets,
 } from '@/lib/sbox';
 import { breakGaps, rawMax, softRows } from '@/lib/sbox-chart';
 import { dailyGrowth, getSboxHistory, hourlyPeaks, recordSample } from '@/lib/sbox-history';
+import { parisDayStart } from '@/lib/time';
 
 // Shapes copied from public.facepunch.com/sbox on 2026-11-09 (trimmed).
 const BOARD = '{"Stat":"minutes_played","TotalEntries":1147,"Entries":[{"Rank":1,"Value":17561,"SteamId":76561198000000008,'
@@ -109,6 +110,18 @@ describe('sbox history', () => {
     ]);
   });
 
+  it('days of 25 h and 23 h (clock changes) and a gap of several days keep the same Paris midnights', () => {
+    for (const from of [Date.UTC(2026, 9, 23), Date.UTC(2027, 2, 26)]) {
+      const rows = Array.from({ length: 5 * 48 }, (_, i) => row(from + i * H / 2, i, 0, 0)).filter((_, i) => i < 150 || i > 220);
+      const want = new Map<number, number>();
+      for (let i = 1; i < rows.length; i++) {
+        const day = parisDayStart(rows[i].ts);
+        want.set(day, (want.get(day) ?? 0) + rows[i].users - rows[i - 1].users);
+      }
+      expect(dailyGrowth(rows).map((d) => [d.ts, d.users])).toEqual([...want]);
+    }
+  });
+
   it('getSboxHistory reads the samples back; empty table gives empty series', () => {
     const db = openDb(':memory:');
     expect(getSboxHistory(db, NOON)).toMatchObject({ day: [], days: [], peak24h: null, sinceMs: null });
@@ -140,5 +153,26 @@ describe('softRows', () => {
     expect(out.map((r) => r.now_soft)).toEqual([3, 4.5, 3, null, 6]);
     expect(rawMax(out, ['now'])).toBe(9);
     expect(rawMax([], ['now'])).toBe(1);
+  });
+});
+
+describe('Facepunch out of reach', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+  it('after a failure pages answer at once, the retry runs behind them a minute later', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+    const ok = '{"UsageStats":{"Total":{"Users":5},"UsersNow":2}}';
+    let answer: () => Promise<Response> = async () => new Response('', { status: 503 });
+    const fetched = vi.fn(() => answer());
+    vi.stubGlobal('fetch', fetched);
+    expect(await fetchUsage()).toBeNull();
+    answer = () => new Promise(() => {}); // would hang a page that waits for it
+    expect(await fetchUsage()).toBeNull();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    answer = async () => new Response(ok);
+    vi.setSystemTime(1_061_000);
+    expect(await fetchUsage()).toBeNull();
+    expect(fetched).toHaveBeenCalledTimes(2);
+    await vi.waitFor(async () => expect((await fetchUsage())?.now).toBe(2));
+    expect(fetched).toHaveBeenCalledTimes(2);
   });
 });

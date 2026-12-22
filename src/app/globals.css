@@ -249,16 +249,13 @@ body {
   animation: bar-grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-/* Pages: the blocks rise in one after the other on first paint (not on live refreshes, which keep them mounted). */
-@keyframes rise {
-  from { opacity: 0; transform: translateY(8px); }
+/* Pages: the blocks come up from the skeleton that held their place (loading.tsx), without moving nor passing through blank; the
+   title is already there. Only on first paint: live refreshes keep them mounted. A skeleton shows at once, with no fade. */
+@keyframes settle {
+  from { opacity: 0.4; }
 }
-#contenu > * { animation: rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-#contenu > :nth-child(2) { animation-delay: 50ms; }
-#contenu > :nth-child(3) { animation-delay: 100ms; }
-#contenu > :nth-child(4) { animation-delay: 150ms; }
-#contenu > :nth-child(5) { animation-delay: 200ms; }
-#contenu > :nth-child(n + 6) { animation-delay: 250ms; }
+#contenu > * + * { animation: settle 250ms ease-out both; }
+#contenu:has(> [aria-busy="true"]) > * { animation: none; }
 
 /* A feed line that arrives slides in over a fading accent wash. */
 @keyframes row-in {

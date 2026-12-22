@@ -1,4 +1,3 @@
-import { notFound } from 'next/navigation';
 import { CommunityList } from '@/components/CommunityList';
 import { CommunityChart } from '@/components/MachineCharts';
 import { PageHead } from '@/components/PageHead';
@@ -12,7 +11,6 @@ const WEEK = 7 * 86_400_000;
 
 /** Community (official dashboard only): servers and lobbies seen through their telemetry, our official servers apart. */
 export default async function CommunityPage() {
-  if (process.env.TELEMETRY_ENABLED !== '1') notFound();
   const nowMs = Date.now();
   const t = await getT();
   const v = getCommunityView(getDb(), nowMs - WEEK, nowMs);

@@ -98,6 +98,31 @@ test.describe('écrans', () => {
     expect(errors).toEqual([]);
   });
 
+  test('un clic sur un onglet montre aussitôt la page en gris, même si le serveur tarde', async () => {
+    errors.length = 0;
+    await page.goto('/');
+    await page.waitForLoadState('networkidle'); // the skeletons are prefetched
+    // the page itself is held back; prefetches (the skeletons) pass
+    const slow = (url: URL) => url.searchParams.has('_rsc');
+    let release = () => {};
+    await page.route(slow, async (route) => {
+      if (!route.request().headers()['next-router-prefetch']) await new Promise<void>((r) => { release = r; });
+      await route.continue();
+    });
+    const main = page.locator('#contenu');
+    for (const s of SCREENS.filter((x) => x.href !== '/')) {
+      await page.getByRole('navigation', { name: 'Écrans' }).getByRole('link', { name: new RegExp(`^${s.label}( \\d+ non lus)?$`) }).click();
+      await expect(main.locator('[aria-busy=true]'), s.href).toBeVisible({ timeout: 1000 });
+      await expect(page).toHaveURL(new RegExp(`${s.href}(\\?.*)?$`));
+      const title = await main.getByRole('heading', { level: 1 }).textContent();
+      release();
+      await expect(main.locator('[aria-busy=true]'), s.href).toHaveCount(0);
+      expect(await main.getByRole('heading', { level: 1 }).textContent(), s.href).toBe(title);
+    }
+    await page.unroute(slow);
+    expect(errors).toEqual([]);
+  });
+
   test('scope picker filters by region then server', async () => {
     await page.goto('/');
     const opener = page.getByRole('button', { name: /Serveur/ });
@@ -204,15 +229,16 @@ test.describe('écrans', () => {
 
     await page.getByRole('list', { name: 'État de lecture' }).getByRole('link', { name: 'Lus', exact: true }).click();
     await expect(page).toHaveURL(/state=read/);
-    await expect(list.getByRole('listitem')).toHaveCount(1);
-    await expect(list).toContainText('RetourE2E');
+    // other reports may be read too (feedback-close.spec.ts closes some, on the same server)
+    await expect(list.getByRole('button', { name: 'Marquer lu' })).toHaveCount(0);
+    await expect(row).toHaveCount(1);
     await page.getByRole('list', { name: 'Type de retour' }).getByRole('link', { name: 'Idée' }).click();
     await expect(page.getByText('Aucun retour ne correspond à ces filtres')).toBeVisible();
     if (process.env.FEEDBACK_SHOTS) await page.screenshot({ path: `${process.env.FEEDBACK_SHOTS}/feedback-no-match.png`, fullPage: true });
 
     await page.goto('/feedback?state=read');
     await list.getByRole('listitem').filter({ hasText: 'RetourE2E' }).getByRole('button', { name: 'Marquer non lu' }).click();
-    await expect(page.getByText('Aucun retour ne correspond à ces filtres')).toBeVisible();
+    await expect(row).toHaveCount(0);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/feedback');
     await page.waitForLoadState('networkidle');

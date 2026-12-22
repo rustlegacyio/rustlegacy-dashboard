@@ -37,10 +37,16 @@ export function hourlyPeaks(rows: SboxPoint[]): SboxPoint[] {
  */
 export function dailyGrowth(rows: Row[]): SboxDay[] {
   const days = new Map<number, SboxDay>();
+  // finding a Paris midnight is slow (Intl) and there are 288 samples a day: once per day is enough, the rows being in order
+  let ts = 0;
+  let nextTs = 0;
   for (let i = 1; i < rows.length; i++) {
     const a = rows[i - 1];
     const b = rows[i];
-    const ts = parisDayStart(b.ts);
+    if (b.ts < ts || b.ts >= nextTs) {
+      ts = parisDayStart(b.ts);
+      nextTs = parisDayStart(ts + 36 * HOUR); // a day lasts 23 to 25 h: 36 h later is always the next one
+    }
     const d = days.get(ts) ?? { ts, users: 0, hours: 0, sessions: 0 };
     d.users += Math.max(0, b.users - a.users);
     d.hours += Math.max(0, b.seconds - a.seconds) / 3600;

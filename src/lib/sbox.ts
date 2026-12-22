@@ -144,6 +144,15 @@ const cache = new Map<string, { at: number; text: string }>();
 const inflight = new Map<string, Promise<string | null>>();
 /** Older than this, a cached answer is not shown any more: the page waits for Facepunch (or says it is unavailable). */
 const STALE_MAX_MS = 60 * 60_000;
+/** When each path last failed: pages show it unavailable at once instead of waiting up to 5 s again, a retry runs behind them. */
+const failedAt = new Map<string, number>();
+const RETRY_MS = 60_000;
+
+function failed(path: string): null {
+  if (failedAt.size > 64) failedAt.clear();
+  failedAt.set(path, Date.now());
+  return null;
+}
 
 /** One fetch per path at a time; a success replaces the cached answer, a failure keeps it. */
 function refresh(path: string): Promise<string | null> {
@@ -152,13 +161,14 @@ function refresh(path: string): Promise<string | null> {
   const p = (async () => {
     try {
       const res = await fetch(`${BASE}${path}`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-      if (!res.ok) return null;
+      if (!res.ok) return failed(path);
       const text = await res.text();
       if (cache.size > 64) cache.clear();
       cache.set(path, { at: Date.now(), text });
+      failedAt.delete(path);
       return text;
     } catch {
-      return null;
+      return failed(path);
     } finally {
       inflight.delete(path);
     }
@@ -176,6 +186,11 @@ async function get(path: string, fresh = false, nowMs = Date.now()): Promise<str
   if (hit && !fresh && nowMs - hit.at < STALE_MAX_MS) {
     if (nowMs - hit.at >= CACHE_MS) void refresh(path);
     return hit.text;
+  }
+  const failure = failedAt.get(path);
+  if (!fresh && failure !== undefined) {
+    if (nowMs - failure >= RETRY_MS) void refresh(path);
+    return null;
   }
   // fresh (the sampler) never gets a cached answer: it would record an old value as a new reading
   return refresh(path);

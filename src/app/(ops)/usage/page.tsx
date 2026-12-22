@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { DataTable, td, th } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
 import { KpiTile } from '@/components/KpiTile';
@@ -82,7 +81,6 @@ function Shares({ kind, view, t }: { kind: UsageShare; view: UsageView; t: T }) 
 
 /** Usage (official dashboard only): what the players who agreed do in the game, from its anonymous events. */
 export default async function UsagePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  if (process.env.TELEMETRY_ENABLED !== '1') notFound();
   const sp = await searchParams;
   const period = USAGE_PERIODS.find((p) => p.value === sp.period) ?? USAGE_PERIODS[1];
   const tab = sp.tab === 'perf' ? 'perf' : 'players';
