@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { FeedbackList } from '@/components/FeedbackList';
 import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
+import { ScrollToTarget } from '@/components/ScrollToTarget';
 import { segClass, segGroup } from '@/components/tab-class';
-import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, getReportsAgainstAll, groupFeedback, parseFeedbackFilter } from '@/lib/feedback';
+import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, getReportsAgainst, getReportsAgainstAll, groupFeedback, parseFeedbackFilter } from '@/lib/feedback';
 import { WEB_SERVER } from '@/lib/report-alerts';
 import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
@@ -11,6 +12,7 @@ import { getTeams } from '@/lib/teams';
 import { getT } from '@/lib/i18n/server';
 import { liveServers, parseScope, scopeEntries } from '@/lib/scope';
 import { listServers, serverNames } from '@/lib/servers';
+import { STEAM_ID } from '@/lib/screens/views';
 import type { SearchParams } from '@/lib/screens/players-params';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +32,10 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   // where a player stood when they wrote is often their base: not for the moderators, who play too
   const place = <F extends { x: number | null; y: number | null; z: number | null }>(f: F): F => (admin ? f : { ...f, x: null, y: null, z: null });
   const found = getFeedbackView(db, servers, filter);
-  const v = { ...found, items: found.items.map(place) };
+  // ?player=: the player a Discord report links to, shown even when their reports are older than the latest ones listed
+  const player = typeof sp.player === 'string' && STEAM_ID.test(sp.player) ? sp.player : undefined;
+  const missing = player && !found.items.some((f) => f.target?.steamId === player) ? getReportsAgainst(db, player) : [];
+  const v = { ...found, items: [...found.items, ...missing].map(place) };
   // a reported player brings their older reports along, from any server: « already reported » is what a moderator needs
   const history = getReportsAgainstAll(db, [...new Set(v.items.flatMap((f) => (f.target ? [f.target.steamId] : [])))]);
   const entries = groupFeedback(v.items, (steamId) => (history.get(steamId) ?? []).map(place));
@@ -70,6 +75,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
           </ul>
         </div>
         <FeedbackList entries={entries} filtered={filtered} teams={getTeams(db)} names={serverNames(db)} t={t} />
+        <ScrollToTarget id={player && `player-${player}`} />
       </Panel>
     </>
   );

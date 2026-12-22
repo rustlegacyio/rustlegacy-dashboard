@@ -95,7 +95,7 @@ describe('POST /api/reports', () => {
     expect(url).toBe(`${HOOK}?wait=true`); // Discord answers with the message: the next report about him takes it down
     expect(sent.allowed_mentions).toEqual({ parse: [] });
     expect(sent.content).toContain('(website)');
-    expect(sent.content).toContain(`https://dash.test/feedback#player-${BOB}`);
+    expect(sent.content).toContain(`https://dash.test/feedback?player=${BOB}`);
     expect(sent.content).toContain('reported 1 time by 1 player');
   });
   it('without REPORT_WEBHOOK_URL the report is still stored, nothing is sent', async () => {
@@ -186,7 +186,7 @@ describe('one message per reported player', () => {
     expect(posted[1]).toContain('⏱️ 2 players within 30 min');
     expect(posted[1].indexOf('Carol')).toBeLessThan(posted[1].indexOf('Alice')); // newest first
     expect(posted[1]).toContain('https://x.test/clip');
-    expect(posted[1]).toContain(`https://dash.test/feedback#player-${ZED}`);
+    expect(posted[1]).toContain(`https://dash.test/feedback?player=${ZED}`);
     expect(removed).toEqual(['1']);
     const other = report(db, CAROL, 'Carol', BOB, T - 500);
     expect(await alertReports(db, [other], T, channel)).toBe(1);
@@ -231,7 +231,7 @@ describe('one message per reported player', () => {
     }));
     const m = groupMessage(reports, 'https://dash.test');
     expect(m.length).toBeLessThanOrEqual(1900);
-    expect(m).toMatch(/… and \d+ older on the dashboard\nhttps:\/\/dash\.test\/feedback#player-/);
+    expect(m).toMatch(/… and \d+ older on the dashboard\nhttps:\/\/dash\.test\/feedback\?player=/);
     expect(m).toContain('reported 50 times by 50 players');
   });
 

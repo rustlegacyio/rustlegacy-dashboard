@@ -143,7 +143,8 @@ export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefine
   const head = `🚩 ${ONE_LINE(target.name).slice(0, 40) || target.steamId} (${target.steamId}): reported ${reports.length} time${reports.length > 1 ? 's' : ''} by ${reporters} player${reporters > 1 ? 's' : ''}`
     + sameTeam.map(({ names }) => `\n👥 Same team: ${names.map((n) => ONE_LINE(n).slice(0, 40)).join(', ')}`).join('')
     + (together > 1 && !sameTeam.length ? `\n⏱️ ${together} players within 30 min: same team or same fight?` : '');
-  const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback#player-${target.steamId}` : '';
+  // never a #: Cloudflare Access's sign-in page adds it to the login's state, which then ends in « Invalid login session »
+  const link = baseUrl ? `\n${baseUrl.replace(/\/+$/, '')}/feedback?player=${target.steamId}` : '';
   const lines: string[] = [];
   let size = head.length + link.length + 40;
   for (const [i, f] of reports.entries()) {
