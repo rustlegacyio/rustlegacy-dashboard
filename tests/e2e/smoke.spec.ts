@@ -172,6 +172,44 @@ test.describe('écrans', () => {
     await expect(panel.getByText('raid tonight, bring the c4')).toBeVisible();
   });
 
+  test('page laissée ouverte : une actualisation coupée ou un serveur absent ne laisse pas d’écran d’erreur', async () => {
+    const own = await page.context().newPage();
+    await own.clock.install();
+    const url = '/players/76561198100000001';
+    const panel = own.getByRole('region', { name: 'Messages et commandes' });
+    const rsc = (u: URL) => u.searchParams.has('_rsc');
+    await own.goto(url);
+    await expect(panel).toBeVisible();
+
+    // no server (new version going live): the page stays, no refresh is sent
+    let sent = 0;
+    await own.route(rsc, (route) => { if (!route.request().headers()['next-router-prefetch']) sent++; return route.fulfill({ status: 502, body: 'Bad Gateway' }); });
+    await own.route('**/api/health', (route) => route.fulfill({ status: 502, body: 'Bad Gateway' }));
+    const asked = own.waitForResponse('**/api/health');
+    await own.clock.runFor(15_100);
+    await asked;
+    await own.clock.runFor(3000);
+    await expect(panel).toBeVisible();
+    expect(sent).toBe(0);
+    await own.unrouteAll();
+
+    // an answer cut half-way, then no server: the reconnection screen, and the page again without a click once it answers
+    let up = true;
+    await own.route('**/api/health', (route) => (up ? route.continue() : route.fulfill({ status: 502, body: 'Bad Gateway' })));
+    await own.route(rsc, async (route) => {
+      const res = await route.fetch();
+      const body = await res.body();
+      up = false;
+      await route.fulfill({ response: res, body: body.subarray(0, body.length / 2) });
+    });
+    await own.clock.runFor(15_100);
+    await expect(own.getByRole('heading', { name: 'Reconnecting…' })).toBeVisible();
+    await own.unrouteAll();
+    await own.clock.runFor(4000);
+    await expect(panel).toBeVisible();
+    await own.close();
+  });
+
   test('un lot envoyé par un faux agent fait apparaître le joueur dans « En ligne »', async ({ request }) => {
     const id = '76561198123456789';
     const name = 'JoueurE2E';

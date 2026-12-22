@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ACTIVITY_EVENT, type ActivityPing } from './Ambiance';
+import { serverUp } from '@/lib/server-up';
 import { useT } from './LangProvider';
 
 type State = 'connecting' | 'live' | 'retry' | 'closed';
@@ -12,6 +13,7 @@ const POLL_MS = 15_000;
 /**
  * Opens the SSE stream and asks the server components to re-read the database (debounced to
  * once per 2 s). A 15 s poll also refreshes, so the silence banner appears even when no event comes.
+ * No answer from the server: the page stays as it is until the next try (serverUp).
  * The connection state is written in words, not only shown by a colour.
  */
 export function LiveRefresh() {
@@ -21,11 +23,15 @@ export function LiveRefresh() {
 
   useEffect(() => {
     let pending: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    const refreshIfUp = async () => {
+      if ((await serverUp()) && !gone) router.refresh();
+    };
     const refresh = () => {
       if (pending) return; // already scheduled: coalesce bursts
       pending = setTimeout(() => {
         pending = undefined;
-        router.refresh();
+        void refreshIfUp();
       }, DEBOUNCE_MS);
     };
     const es = new EventSource('/api/live');
@@ -46,8 +52,9 @@ export function LiveRefresh() {
       }
     });
     es.addEventListener('snapshots', refresh);
-    const poll = setInterval(() => router.refresh(), POLL_MS);
+    const poll = setInterval(() => void refreshIfUp(), POLL_MS);
     return () => {
+      gone = true;
       es.close();
       clearInterval(poll);
       if (pending) clearTimeout(pending);
