@@ -143,5 +143,7 @@ describe('viewerHides', () => {
     const [a, c] = forViewer([{ kind: 'ADMIN', detail: 'removed the base of 7 at 12 -340 5 m (31 pieces)' }, { kind: 'CHAT', detail: 'come to 1,2' }]);
     expect(a.detail).toBe('removed the base of 7 at … (31 pieces)');
     expect(c.detail).toBe('come to 1,2');
+    const [trade] = forViewer([{ kind: 'TRADE', x: 1, y: 2, z: 3, detail: 'gave 250 Wood to Bob (76561190000000001), got C4 x2' }]);
+    expect(trade).toEqual({ kind: 'TRADE', x: null, y: null, z: null, detail: 'gave 250 Wood to Bob (76561190000000001), got C4 x2' });
   });
 });

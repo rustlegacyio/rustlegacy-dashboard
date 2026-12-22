@@ -1,4 +1,5 @@
 import type { Db } from '../db/client';
+import { featureUses } from '../feature-uses';
 import { GRAPHICS, PLAYED_MARKS, SETTINGS_KEY, USAGE_HOUR, USAGE_VALUES } from '../usage';
 
 /** « all » is everything kept (USAGE_DAYS). */
@@ -29,6 +30,8 @@ export type UsageView = {
   still: { preset: Preset; fresh: boolean; games: number; shares: (number | null)[] }[];
   /** What was done at least once: `use` by the sessions in a game, the others by the launches. */
   shares: Record<UsageShare, ({ value: string } & Split)[]>;
+  /** How often each feature was used on the servers, by everyone (the game's FeatureCounts). */
+  uses: ReturnType<typeof featureUses>;
   /** Frame rate by graphics setting, over the measures of the games started in the period (one every played mark). */
   fps: { graphics: string; games: number; measures: number; median: number; p10: number; under30: number; gpuMs: number | null; stutter: number | null;
     /** Medians of the 1 % low and of the GPU-bound share (%); means of the time under 30 FPS (%) and of the freezes per hour, mostly 0. */
@@ -245,6 +248,7 @@ export function getUsageView(db: Db, sinceMs: number, nowMs: number): UsageView 
       });
       return [{ ...g, games: rows.length, shares }];
     }),
-    shares: { panel: shareOf('panel'), server_tab: shareOf('server_tab'), filter: shareOf('filter'), card_tab: shareOf('card_tab'), use: shareOf('use') },
+    shares: { panel: shareOf('panel'), server_tab: shareOf('server_tab'), filter: shareOf('filter'), card_tab: shareOf('card_tab'), use: shareOf('use'), store_item: shareOf('store_item') },
+    uses: featureUses(db, since),
   };
 }

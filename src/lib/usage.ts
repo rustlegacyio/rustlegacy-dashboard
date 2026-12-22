@@ -20,6 +20,8 @@ export const USAGE_VALUES = {
   filter: ['all', 'enhanced', 'vanilla', 'modded'],
   card_tab: ['server', 'all', 'compare'],
   use: ['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team', 'gamepad'],
+  // skins of StoreCatalog.cs
+  store_item: ['ferraille', 'topo_rouille', 'chevalier', 'laiton', 'forge', 'eclats', 'malle'],
 } as const;
 
 const s = z.number().int().min(0).max(604_800);
@@ -36,7 +38,7 @@ export const usageSchema = z.object({
   game_version: z.string().regex(/^[\w.-]{1,32}$/),
   first: z.boolean(),
   events: z.array(z.discriminatedUnion('e', [
-    plain('panel'), plain('server_tab'), plain('filter'), plain('card_tab'), plain('use'),
+    plain('panel'), plain('server_tab'), plain('filter'), plain('card_tab'), plain('use'), plain('store_item'),
     z.object({ s, e: z.literal('card_open'), v: z.enum(['auto', 'badge'].flatMap((how) => PRESETS.map((p) => `${how}:${p}`))) }).strict(),
     z.object({ s, e: z.literal('card_close'), v: z.enum(['join', 'closed']), n: z.number().int().min(0).max(3600) }).strict(),
     // the menu left for a server: the game then starts again, under another session

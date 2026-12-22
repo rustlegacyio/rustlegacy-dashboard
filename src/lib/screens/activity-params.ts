@@ -9,6 +9,8 @@ export const ACTIVITY_KINDS = [
   { kind: 'KILL' },
   { kind: 'DEATH' },
   { kind: 'PLACE' },
+  { kind: 'DEMOLISH' },
+  { kind: 'TRADE' },
   { kind: 'CHAT' },
   { kind: 'WHISPER' },
   { kind: 'REPLY' },
@@ -20,9 +22,9 @@ export const ACTIVITY_KINDS = [
 
 /** The same kinds sorted into families for the filter panel (each kind in exactly one family, tested). */
 export const ACTIVITY_GROUPS: readonly { key: keyof T['groups']; kinds: readonly (typeof ACTIVITY_KINDS)[number]['kind'][] }[] = [
-  { key: 'players', kinds: ['JOIN', 'LEAVE'] },
+  { key: 'players', kinds: ['JOIN', 'LEAVE', 'TRADE'] },
   { key: 'fights', kinds: ['KILL', 'DEATH', 'SLEEPER_KILL'] },
-  { key: 'builds', kinds: ['PLACE'] },
+  { key: 'builds', kinds: ['PLACE', 'DEMOLISH'] },
   { key: 'chat', kinds: ['CHAT', 'WHISPER', 'REPLY', 'ADMIN', 'COMMAND'] },
   { key: 'server', kinds: ['SERVER_START'] },
 ];

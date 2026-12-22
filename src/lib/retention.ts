@@ -156,6 +156,7 @@ export function runRetention(db: Db, nowMs: number, promisedOnly = false): { del
   deleted.community_servers = byAge('community_servers', COMMUNITY_SAMPLE_DAYS, 'last_seen');
   deleted.usage_events = byAge('usage_events', USAGE_DAYS);
   deleted.error_counts = byAge('error_counts', USAGE_DAYS);
+  deleted.feature_uses = byAge('feature_uses', USAGE_DAYS);
   deleted.web_reports = db.transaction(() => {
     // `events` also holds the game's whole history: only rows under the website's server id are reports from its form
     const old = `FROM events WHERE server = ${WEB_SERVER} AND kind = 'FEEDBACK' AND ts < ?`;

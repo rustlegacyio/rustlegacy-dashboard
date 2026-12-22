@@ -10,6 +10,8 @@ const CHIP: Record<string, { chip: ChipKey; label: string }> = {
   BOT_KILL: { chip: 'kill', label: 'KILL' },
   PLACE: { chip: 'build', label: 'BUILD' },
   BUILD: { chip: 'build', label: 'BUILD' },
+  DEMOLISH: { chip: 'build', label: 'DEMOLISH' },
+  TRADE: { chip: 'other', label: 'TRADE' },
   JOIN: { chip: 'join', label: 'JOIN' },
   SLEEPER_KILL: { chip: 'sleeper', label: 'SLEEPER' },
   DEATH: { chip: 'death', label: 'DEATH' },
@@ -43,6 +45,13 @@ export function describeEvent(e: Pick<EventRow, 'kind' | 'actorName' | 'detail'>
     case 'BOT_DEATH': text = d ? v.death(who, d) : v.deathAny(who); break;
     case 'PLACE':
     case 'BUILD': text = d ? v.place(who, d) : v.build(who); break;
+    case 'DEMOLISH': text = d ? v.demolish(who, d) : v.demolishAny(who); break;
+    case 'TRADE': {
+      // « gave <items> to <name> (<steamid>), got <items> » (TradeSystem.cs)
+      const m = /^gave (.+?) to (.+) \(\d{17}\), got (.+)$/s.exec(d);
+      text = m ? v.trade(who, m[2], m[1], m[3]) : v.tradeAny(who);
+      break;
+    }
     case 'SLEEPER_KILL': {
       const victim = /^victim=(.+?)(?: \(\d{17}\))?$/.exec(d)?.[1];
       text = victim ? v.sleeper(who, victim) : v.sleeperAny(who);

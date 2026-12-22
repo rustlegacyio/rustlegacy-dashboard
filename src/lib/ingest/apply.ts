@@ -1,3 +1,4 @@
+import { recordFeatureUses } from '../feature-uses';
 import type { Db } from '../db/client';
 import { recordServerErrors } from '../errors';
 import { closeFromAdminLine, closeFromGame } from '../report-sync';
@@ -178,6 +179,7 @@ export function applyBatch(
         // the name players see in the game wins over the one typed here: one name everywhere (older games send none)
         const name = typeof p.data.name === 'string' ? p.data.name.trim().slice(0, NAME_MAX) : '';
         if (name) setName.run(name, l.server);
+        recordFeatureUses(db, l.server, l.ts, p.data.uses);
       }
       else if (p.type === 'players') {
         insSnap.players.run(l.server, l.ts, JSON.stringify(p.data));
