@@ -172,6 +172,14 @@ describe('chat view', () => {
       .run(1, T0 - 30, 'WHISPER', BOB, 'Bob', 'to=Admin (dashboard) :: aide', 'k1');
     expect(getChatView(db, [1, 2], T0, fr).lastPartner).toEqual({ name: 'Bob', steamId: BOB });
   });
+  it('describes trades and demolitions, without the SteamID', () => {
+    const trade = `gave 250 Wood, Metal Fragments to Road to Bo (b) (${BOB}), got nothing`;
+    expect(describeEvent({ kind: 'TRADE', actorName: 'Alice', detail: trade }, fr)).toMatchObject({
+      label: 'TRADE', text: 'Alice a échangé avec Road to Bo (b) : donné 250 Wood, Metal Fragments, reçu nothing',
+    });
+    expect(describeEvent({ kind: 'TRADE', actorName: 'Alice', detail: 'garbage' }, fr).text).toBe('Alice a échangé avec un joueur');
+    expect(describeEvent({ kind: 'DEMOLISH', actorName: 'Alice', detail: 'Wood Wall of Bob (neighbour)' }, fr).text).toBe('Alice a démoli Wood Wall of Bob (neighbour)');
+  });
   it('describes whispers and replies in the feeds', () => {
     expect(describeEvent({ kind: 'WHISPER', actorName: 'Bob', detail: `to=Alice (${ALICE}) :: yo` }, fr).text).toBe('Bob → Alice : yo');
     expect(describeEvent({ kind: 'REPLY', actorName: 'Bob', detail: 'garbage' }, fr).text).toBe('Bob a chuchoté');

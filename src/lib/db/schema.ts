@@ -216,6 +216,15 @@ CREATE TABLE IF NOT EXISTS usage_events (
 CREATE INDEX IF NOT EXISTS idx_usage_events_ts ON usage_events (ts);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_events_once ON usage_events (session, s, e, v, IFNULL(n, -1));
 
+-- How often the features of the game are used on each server, per hour (feature-uses.ts): totals, no player.
+CREATE TABLE IF NOT EXISTS feature_uses (
+  ts INTEGER NOT NULL,
+  server INTEGER NOT NULL,
+  k TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (ts, server, k)
+) WITHOUT ROWID;
+
 -- Errors of the game and warnings of its code, counted per hour (errors.ts), never their text. server 0: the players who agreed to the
 -- usage statistics (official dashboard only), under the session of usage_events; otherwise a server, with an empty session.
 CREATE TABLE IF NOT EXISTS error_counts (

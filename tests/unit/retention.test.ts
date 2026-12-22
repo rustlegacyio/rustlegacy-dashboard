@@ -192,7 +192,7 @@ describe('runRetention: plain tables', () => {
 
   it('returns a count for every managed table (0 when nothing to do)', () => {
     const r = runRetention(openDb(':memory:'), NOW);
-    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, community_servers: 0, usage_events: 0, error_counts: 0, web_reports: 0, chat: 0, joins_leaves: 0, sessions: 0 });
+    expect(r.deleted).toEqual({ raw_logs: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, community_servers: 0, usage_events: 0, error_counts: 0, feature_uses: 0, web_reports: 0, chat: 0, joins_leaves: 0, sessions: 0 });
   });
 });
 
@@ -602,7 +602,7 @@ describe('clock guards (fix round 1)', () => {
 
   it('silent servers: the durations promised to players are kept, the technical tables wait', () => {
     const db = openDb(':memory:');
-    const tables = { raw_logs: 14, players_snapshots: 30, usage_events: 90, error_counts: 90, community_samples: 7, community_servers: 7, stats_snapshots: 30 };
+    const tables = { raw_logs: 14, players_snapshots: 30, usage_events: 90, error_counts: 90, feature_uses: 90, community_samples: 7, community_servers: 7, stats_snapshots: 30 };
     const count = (t: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
     for (const [t, days] of Object.entries(tables)) {
       // one row past its limit and one a day short of it; NOT NULL columns get a placeholder

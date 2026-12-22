@@ -4,7 +4,7 @@ import type { ServerId } from '../parse/types';
 import { createServer } from '../servers';
 import { recordTelemetry } from '../telemetry';
 import { recordErrors, recordServerErrors } from '../errors';
-import { PLAYED_MARKS, recordUsage, type UsageBody } from '../usage';
+import { PLAYED_MARKS, recordUsage, USAGE_VALUES, type UsageBody } from '../usage';
 
 // Fictional example data for developing the screens. It goes through applyBatch, the same code as
 // the real agent, so sessions, player counters and snapshots are produced by the real pipeline.
@@ -150,6 +150,7 @@ export function seedDemo(db: Db, nowMs: number): void {
         bots_alive: 2 + Math.floor(rand() * 2),
         // wiped 1 day ago (#1) / 9 days ago (#2), next wipe in 6 days, Unix seconds like the game
         wiped: Math.floor((nowMs - (s === 1 ? 1 : 9) * 86_400_000) / 1000), next_wipe: Math.floor((nowMs + 6 * 86_400_000) / 1000),
+        uses: demoUses,
       })}`);
       const bots = BOTS.filter((b) => b.server === (s === na ? 3 : s)).map((b) => {
         const hp = rand() < 0.12 ? 0 : 30 + Math.floor(rand() * 71);
@@ -321,6 +322,12 @@ export function seedDemo(db: Db, nowMs: number): void {
   }
 }
 
+/** What one [Stats] line counts, the same every time: a queue where 2 of 3 get in after a minute and a half. */
+const demoUses = {
+  trade_asked: 4, trade_accepted: 2, trade_refused: 1, trade_unanswered: 1, trade_done: 2, drive_buggy: 2, drive_motorbike: 3, airdrop_launched: 1,
+  airdrop_opened: 1, kill_sight_none: 3, kill_sight_holo: 2, kill_sight_2x: 1, emote_wave: 5, emote_dance: 2, queue_joined: 3, queue_admitted: 2, queue_left: 1, queue_wait_s: 180,
+};
+
 /** Sessions of players who agreed to the usage statistics, over 40 days: what a launch does, in the order the game sends it. */
 function seedUsage(db: Db, nowMs: number): void {
   const rand = rng(20261211);
@@ -337,6 +344,7 @@ function seedUsage(db: Db, nowMs: number): void {
       let s = 5 + Math.floor(rand() * 60);
       const after = (sec: number) => (s += 1 + Math.floor(rand() * sec));
       for (const v of some(['browser', 'host', 'options', 'patchnotes', 'achievements', 'hostingguide', 'store'] as const, first ? 0.4 : 0.25)) events.push({ s: after(20), e: 'panel', v });
+      if (i % 7 === 0) for (const v of USAGE_VALUES.store_item.slice(0, 1 + (i % 5))) events.push({ s: after(8), e: 'store_item', v });
       for (const v of some(['official', 'community', 'lobbies', 'history'] as const, 0.3)) events.push({ s: after(15), e: 'server_tab', v });
       for (const v of some(['enhanced', 'vanilla', 'all'] as const, 0.12)) events.push({ s: after(15), e: 'filter', v });
       const preset = rand() < 0.6 ? 'enhanced' as const : 'vanilla' as const;

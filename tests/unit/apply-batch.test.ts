@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { featureUses } from '@/lib/feature-uses';
 import { openDb, type Db } from '@/lib/db/client';
 import { applyBatch, type IngestBody, type IngestLine, type MachineSample } from '@/lib/ingest/apply';
 import { closeOpenSessions } from '@/lib/ingest/sessions';
@@ -156,6 +157,23 @@ describe('applyBatch', () => {
     const reasons = db.prepare('SELECT line, unreadable_reason r FROM raw_logs ORDER BY rowid').all() as { line: string; r: string | null }[];
     expect(reasons.filter((r) => r.r !== null)).toEqual([{ line: bad.line, r: expect.any(String) }]);
     expect(reasons.find((r) => r.line !== bad.line)?.r).toBeNull();
+  });
+
+  it('counts the uses of a [Stats] line once, by hour and server, and drops what it does not know', () => {
+    const stats = (server: number, ts: number, uses: unknown): IngestLine => ({ server, cursor: `u${server}${ts}`, ts, line: `[Stats] ${JSON.stringify({ players: 1, uses })}` });
+    const first = body([stats(1, T0, { trade_done: 2, emote_wave: 1, someone: 9, trade_asked: -1, queue_joined: 1.5, queue_left: '3', drive_buggy: 1e9 })]);
+    applyBatch(db, first, T0);
+    applyBatch(db, first, T0); // sent again
+    applyBatch(db, body([stats(1, T0 + 1000, { trade_done: 3 }), stats(2, T0, { trade_done: 1 }), stats(1, T0 + 3_600_000, { trade_done: 4 })]), T0);
+    for (const [i, bad] of [null, 'x', 5, [7]].entries()) applyBatch(db, body([stats(3, T0 + i, bad)]), T0);
+    const hour = Math.floor(T0 / 3_600_000) * 3_600_000;
+    expect(db.prepare('SELECT ts, server, k, n FROM feature_uses ORDER BY ts, server, k').all()).toEqual([
+      { ts: hour, server: 1, k: 'emote_wave', n: 1 }, { ts: hour, server: 1, k: 'trade_done', n: 5 },
+      { ts: hour, server: 2, k: 'trade_done', n: 1 }, { ts: hour + 3_600_000, server: 1, k: 'trade_done', n: 4 },
+    ]);
+    expect(featureUses(db, hour)).toEqual({ emote_wave: 1, trade_done: 10 });
+    expect(featureUses(db, hour + 1)).toEqual({ trade_done: 4 });
+    expect(featureUses(db, -Infinity)).toEqual({ emote_wave: 1, trade_done: 10 });
   });
 
   it('stores stats, players and bots snapshots', () => {

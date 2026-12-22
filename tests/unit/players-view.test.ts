@@ -303,7 +303,7 @@ describe('components', () => {
     expect(out).toContain("Filtres actifs");
     expect(out).toContain("Joueur : Al");
     expect(out).toContain("Période : 7 j");
-    expect(out).toContain("Types : 1 sur 12");
+    expect(out).toContain("Types : 1 sur 14");
     expect(out).toMatch(/<input[^>]*type="hidden"[^>]*name="server"[^>]*value="1"|<input[^>]*name="server"[^>]*type="hidden"[^>]*value="1"/);
     expect(out.match(/<input[^>]*name="period"[^>]*value="7d"[^>]*>/)![0]).toContain('checked=""');
     expect(out.match(/<input[^>]*name="period"[^>]*value="all"[^>]*>/)![0]).not.toContain('checked=""');

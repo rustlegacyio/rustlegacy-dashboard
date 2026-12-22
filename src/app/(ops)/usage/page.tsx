@@ -6,6 +6,7 @@ import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
 import { segClass, segGroup } from '@/components/tab-class';
 import { getDb } from '@/lib/db/instance';
+import { FEATURE_USES, type FeatureGroup } from '@/lib/feature-uses';
 import type { T } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { USAGE_DAYS } from '@/lib/retention';
@@ -79,6 +80,23 @@ function Shares({ kind, view, t }: { kind: UsageShare; view: UsageView; t: T }) 
   );
 }
 
+/** One feature of the game: how many times each thing was done, on every server together. */
+function Uses({ group, uses, t }: { group: FeatureGroup; uses: UsageView['uses']; t: T }) {
+  const u = t.usage;
+  const title = u.usesGroups[group];
+  return (
+    <DataTable label={title} caption={title} min="min-w-0" head={<><th scope="col" className={th}>{title}</th><th scope="col" className={rightHead}>{u.usesCount}</th></>}>
+      {FEATURE_USES[group].map((k) => (
+        <tr key={k} className="border-t border-line">
+          <th scope="row" className={rowHead}>{u.usesNames[k]}</th>
+          {/* the seconds are only sent to work out the average wait */}
+          <td className={right}>{k !== 'queue_wait_s' ? t.num(uses[k] ?? 0) : uses.queue_admitted ? t.duration(Math.round((uses[k] ?? 0) / uses.queue_admitted)) : '—'}</td>
+        </tr>
+      ))}
+    </DataTable>
+  );
+}
+
 /** Usage (official dashboard only): what the players who agreed do in the game, from its anonymous events. */
 export default async function UsagePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
@@ -91,7 +109,9 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const v = getUsageView(getDb(), nowMs - period.ms, nowMs);
   const sessions = v.sessions.fresh + v.sessions.others;
   const joined = v.joined.fresh + v.joined.others;
-  const empty = sessions + v.inGame.fresh + v.inGame.others === 0;
+  const used = Object.keys(v.uses).length > 0;
+  // the counters of the servers need no player's agreement
+  const empty = sessions + v.inGame.fresh + v.inGame.others === 0 && !(used && tab === 'players');
   const none = <p className="text-sm text-muted">{u.none}</p>;
   const official = (rows: { kind: string; median: number }[]) => rows.find((r) => r.kind === 'official')?.median ?? null;
   const share = (label: string, part: number, whole: number) =>
@@ -361,8 +381,18 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
               <div className="flex flex-col gap-6">
                 <Shares kind="filter" view={v} t={t} />
                 <Shares kind="card_tab" view={v} t={t} />
+                <Shares kind="store_item" view={v} t={t} />
               </div>
             </div>
+          </Panel>
+
+          <Panel id="usage-features" title={u.usesTitle} icon="chart">
+            <p className="text-sm text-muted">{u.usesNote}</p>
+            {used ? (
+              <div className="grid items-start gap-x-10 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
+                {(Object.keys(FEATURE_USES) as FeatureGroup[]).map((g) => <Uses key={g} group={g} uses={v.uses} t={t} />)}
+              </div>
+            ) : none}
           </Panel>
         </>
       )}

@@ -116,6 +116,9 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
   game's code, counted by kind, with the first message of each. The Errors page groups them, kept 90 days.
 - The server's name: from the game version after 3.1.4, `[Stats]` carries it (`+hostname`) and it replaces the one typed on
   the Servers page, which can then no longer be edited there.
+- In the versions after 3.6.0, `[Stats]` also counts how often some features were used since the last line (`uses`: trades,
+  vehicles, airdrops, sights, emotes, queue), as totals of the server without a player. The list of keys is closed
+  ([`src/lib/feature-uses.ts`](src/lib/feature-uses.ts)), shown on the Usage page and kept 90 days.
 - Telemetry: every 5 min, a dedicated server (by default, `rl_telemetry_enabled 0` to turn it off) or a lobby (only if its
   host accepted the usage statistics below) sends the **official** dashboard its name, version, players and slots, uptime,
   next wipe, whether it is a dedicated server or a lobby, its frame time (average, worst, hitches) and aggregated network
