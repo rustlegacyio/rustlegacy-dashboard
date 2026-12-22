@@ -719,7 +719,7 @@ const en: T = {
     sharesNote: 'Share that did it at least once (number in brackets): of launches for the menus, of games for the features.',
     shares: { panel: 'Menu panel', server_tab: 'Browser tab', filter: 'Preset filter', card_tab: 'Server window tab', use: 'Function' },
     values: {
-      panel: { browser: 'Server browser', host: 'Host', options: 'Options', achievements: 'Achievements', patchnotes: 'Patch notes', hostingguide: 'Hosting guide', server: 'Server details' },
+      panel: { browser: 'Server browser', host: 'Host', options: 'Options', achievements: 'Achievements', patchnotes: 'Patch notes', hostingguide: 'Hosting guide', server: 'Server details', store: 'Store' },
       server_tab: { official: 'Official', community: 'Community', lobbies: 'Lobbies', history: 'History' },
       filter: { all: 'All', enhanced: 'Legacy+', vanilla: 'Vanilla 2015', modded: 'Modded' },
       card_tab: { server: 'This server', all: 'All rules', compare: 'Compare the two' },

@@ -719,7 +719,7 @@ const pt: T = {
     sharesNote: 'Parte que fez isso ao menos uma vez (número entre parênteses): das aberturas nos menus, das partidas nas funções.',
     shares: { panel: 'Painel do menu', server_tab: 'Aba do navegador', filter: 'Filtro de predefinição', card_tab: 'Aba da janela do servidor', use: 'Função' },
     values: {
-      panel: { browser: 'Navegador de servidores', host: 'Hospedar', options: 'Opções', achievements: 'Conquistas', patchnotes: 'Notas da versão', hostingguide: 'Guia de hospedagem', server: 'Ficha do servidor' },
+      panel: { browser: 'Navegador de servidores', host: 'Hospedar', options: 'Opções', achievements: 'Conquistas', patchnotes: 'Notas da versão', hostingguide: 'Guia de hospedagem', server: 'Ficha do servidor', store: 'Loja' },
       server_tab: { official: 'Oficiais', community: 'Comunidade', lobbies: 'Lobbies', history: 'Histórico' },
       filter: { all: 'Todos', enhanced: 'Legacy+', vanilla: 'Vanilla 2015', modded: 'Modded' },
       card_tab: { server: 'Este servidor', all: 'Todas as regras', compare: 'Comparar os dois' },

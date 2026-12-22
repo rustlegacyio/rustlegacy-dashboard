@@ -723,7 +723,7 @@ const fr = {
     sharesNote: "Part de ceux qui l'ont fait au moins une fois (nombre entre parenthèses) : des lancements pour les menus, des parties pour les fonctions.",
     shares: { panel: 'Panneau du menu', server_tab: 'Onglet du navigateur', filter: 'Filtre de réglage', card_tab: 'Onglet de la fenêtre du serveur', use: 'Fonction' },
     values: {
-      panel: { browser: 'Navigateur de serveurs', host: 'Héberger', options: 'Options', achievements: 'Succès', patchnotes: 'Notes de version', hostingguide: "Guide d'hébergement", server: 'Fiche du serveur' },
+      panel: { browser: 'Navigateur de serveurs', host: 'Héberger', options: 'Options', achievements: 'Succès', patchnotes: 'Notes de version', hostingguide: "Guide d'hébergement", server: 'Fiche du serveur', store: 'Boutique' },
       server_tab: { official: 'Officiels', community: 'Communauté', lobbies: 'Lobbys', history: 'Historique' },
       filter: { all: 'Tous', enhanced: 'Legacy+', vanilla: 'Vanilla 2015', modded: 'Modded' },
       card_tab: { server: 'Ce serveur', all: 'Toutes les règles', compare: 'Comparer les deux' },

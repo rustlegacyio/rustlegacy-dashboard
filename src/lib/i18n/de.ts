@@ -718,7 +718,7 @@ const de: T = {
     sharesNote: 'Anteil, bei dem es mindestens einmal vorkam (Anzahl in Klammern): der Starts bei den Menüs, der Spiele bei den Funktionen.',
     shares: { panel: 'Menübereich', server_tab: 'Browser-Tab', filter: 'Voreinstellungsfilter', card_tab: 'Tab des Serverfensters', use: 'Funktion' },
     values: {
-      panel: { browser: 'Serverbrowser', host: 'Hosten', options: 'Optionen', achievements: 'Erfolge', patchnotes: 'Patchnotes', hostingguide: 'Hosting-Anleitung', server: 'Serverdetails' },
+      panel: { browser: 'Serverbrowser', host: 'Hosten', options: 'Optionen', achievements: 'Erfolge', patchnotes: 'Patchnotes', hostingguide: 'Hosting-Anleitung', server: 'Serverdetails', store: 'Shop' },
       server_tab: { official: 'Offiziell', community: 'Community', lobbies: 'Lobbys', history: 'Verlauf' },
       filter: { all: 'Alle', enhanced: 'Legacy+', vanilla: 'Vanilla 2015', modded: 'Modded' },
       card_tab: { server: 'Dieser Server', all: 'Alle Regeln', compare: 'Beide vergleichen' },

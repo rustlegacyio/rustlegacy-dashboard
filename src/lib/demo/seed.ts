@@ -333,7 +333,7 @@ function seedUsage(db: Db, nowMs: number): void {
       const events: UsageBody['events'] = [];
       let s = 5 + Math.floor(rand() * 60);
       const after = (sec: number) => (s += 1 + Math.floor(rand() * sec));
-      for (const v of some(['browser', 'host', 'options', 'patchnotes', 'achievements', 'hostingguide'] as const, first ? 0.4 : 0.25)) events.push({ s: after(20), e: 'panel', v });
+      for (const v of some(['browser', 'host', 'options', 'patchnotes', 'achievements', 'hostingguide', 'store'] as const, first ? 0.4 : 0.25)) events.push({ s: after(20), e: 'panel', v });
       for (const v of some(['official', 'community', 'lobbies', 'history'] as const, 0.3)) events.push({ s: after(15), e: 'server_tab', v });
       for (const v of some(['enhanced', 'vanilla', 'all'] as const, 0.12)) events.push({ s: after(15), e: 'filter', v });
       const preset = rand() < 0.6 ? 'enhanced' as const : 'vanilla' as const;

@@ -719,7 +719,7 @@ const ru: T = {
     sharesNote: 'Доля тех, кто сделал это хотя бы раз (число в скобках): от запусков для меню, от игр для функций.',
     shares: { panel: 'Панель меню', server_tab: 'Вкладка браузера', filter: 'Фильтр режима', card_tab: 'Вкладка окна сервера', use: 'Функция' },
     values: {
-      panel: { browser: 'Браузер серверов', host: 'Создать игру', options: 'Настройки', achievements: 'Достижения', patchnotes: 'Список изменений', hostingguide: 'Руководство по хостингу', server: 'О сервере' },
+      panel: { browser: 'Браузер серверов', host: 'Создать игру', options: 'Настройки', achievements: 'Достижения', patchnotes: 'Список изменений', hostingguide: 'Руководство по хостингу', server: 'О сервере', store: 'Магазин' },
       server_tab: { official: 'Официальные', community: 'Сообщество', lobbies: 'Лобби', history: 'История' },
       filter: { all: 'Все', enhanced: 'Legacy+', vanilla: 'Vanilla 2015', modded: 'Modded' },
       card_tab: { server: 'Этот сервер', all: 'Все правила', compare: 'Сравнить оба' },

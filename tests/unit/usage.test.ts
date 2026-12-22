@@ -49,6 +49,10 @@ describe('the closed list of events', () => {
     }
   });
 
+  it('takes the store panel of 3.6.0: one refused value would refuse the whole batch', () => {
+    expect(usageSchema.safeParse(body([{ s: 4, e: 'panel', v: 'browser' }, { s: 5, e: 'panel', v: 'store' }])).success).toBe(true);
+  });
+
   it.each([
     ['an unknown event', { s: 1, e: 'login', v: 'browser' }],
     ['a value of another event', { s: 1, e: 'panel', v: 'inventory' }],
