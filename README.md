@@ -107,6 +107,9 @@ That's it: the server sends its events every 5 s and picks up the dashboard's an
 - If the dashboard is unreachable, the server keeps up to 5,000 lines and retries (5 s to 60 s).
 - If its token is refused (401), it stops until `rl_dashboard_url` or `rl_dashboard_token` changes. "New token" on the
   Servers page revokes the old one at once.
+- Player reports are the same in the game's admin menu and on the Feedback page (from the game version after 3.6.0): the
+  server sends the state it holds (`reports_rev`) and gets its reports back only when they changed, with who closed them and
+  their note. A report closed in game is marked read here, also from older games (read from their `[Admin]` line).
 - Lines sent: game events (`[Activity]`, `[Bot]`, `[Stats]`...) and the game's server-side warnings and errors (world
   save, Hall of Fame, console commands), shown with a `Warning:` / `Error:` prefix on the Logs page. From the game version
   after 3.1.0, also `[Errors]`: every minute, the errors and uncaught exceptions of the server and the warnings of the

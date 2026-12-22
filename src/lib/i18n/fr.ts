@@ -157,6 +157,10 @@ const fr = {
     noMatchTitle: 'Aucun retour ne correspond à ces filtres',
     noMatch: 'Remettez « Tous » dans le type et l’état de lecture.',
     failed: 'Impossible de changer l’état : réessayez.',
+    note: 'Note pour les autres admins (facultatif)',
+    addNote: 'Note…',
+    notACheat: 'Pas un cheat',
+    closed: (by: string | null) => (by ? `Fermé par ${by}` : 'Fermé'),
   },
   chat: {
     title: 'Discussion',

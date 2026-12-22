@@ -1,5 +1,6 @@
 import type { Db } from '../db/client';
 import { recordServerErrors } from '../errors';
+import { closeFromAdminLine, closeFromGame } from '../report-sync';
 import { parseLine } from '../parse/line';
 import type { ServerId } from '../parse/types';
 import { snapshotEntries } from '../queries/online';
@@ -24,9 +25,10 @@ export { closeOpenSessions };
  * (accepted) and how many were already known (ignored). Activity lines are
  * deduplicated on (server, cursor); the other lines have no cursor column, so they
  * are deduplicated on (server, ts, line) in raw_logs. `source` 'game' (v2 ingest) leaves agent_state alone.
+ * `sendsReports`: this game names each report it closes in a [Report] line; an older one is read from its [Admin] line.
  */
 export function applyBatch(
-  db: Db, body: IngestBody, now: number, source: 'agent' | 'game' = 'agent',
+  db: Db, body: IngestBody, now: number, source: 'agent' | 'game' = 'agent', sendsReports = false,
 ): { accepted: number; ignored: number } {
   const run = db.transaction((): { accepted: number; ignored: number } => {
     const touch = db.prepare('UPDATE servers SET last_seen = ? WHERE id = ?');
@@ -124,6 +126,7 @@ export function applyBatch(
           startedHere.add(l.server);
           closeOpenSessions(db, l.server, l.ts, 'restart');
         }
+        if (p.kind === 'ADMIN' && !sendsReports) closeFromAdminLine(db, l.server, p.actorName, p.detail, l.ts);
         const id = p.actorId;
         if (id && !id.startsWith('bot:')) {
           const kills = p.kind === 'KILL' ? 1 : 0;
@@ -189,6 +192,7 @@ export function applyBatch(
         trimStructures.run(l.server, l.server);
       }
       else if (p.type === 'errors') recordServerErrors(db, l.server, l.ts, p.data);
+      else if (p.type === 'report') closeFromGame(db, l.server, p.data, l.ts);
       else if (p.type === 'access') insSnap.access.run(l.server, l.ts, JSON.stringify(p.data));
     }
 

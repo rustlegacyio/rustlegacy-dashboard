@@ -7,6 +7,8 @@ export const TIMED_ACTIONS: readonly ModerationAction[] = ['ban', 'mute', 'voice
 /** One year, the game's limit (LegacyAdminArguments.TryBan). */
 export const MAX_MINUTES = 525_600;
 export const REASON_MAX = 200;
+/** A note left when a report is closed, as long as the game's (RequestAdminResolveReport). */
+export const NOTE_MAX = 200;
 /** Duration choices in minutes: 10 min, 1 h, 1 d, 7 d, 30 d, 1 year. */
 export const DURATIONS = [10, 60, 1440, 10_080, 43_200, MAX_MINUTES] as const;
 

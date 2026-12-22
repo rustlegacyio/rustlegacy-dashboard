@@ -1,5 +1,6 @@
 import type { Db } from './db/client';
 import { FEEDBACK_TYPES, isReport, parseFeedbackDetail, type FeedbackDetail, type FeedbackTarget, type FeedbackType } from './feedback-detail';
+import { NOTE_MAX, shownActor } from './moderation-shared';
 import { EVENT_COLUMNS, type EventRow, toEventRow } from './queries/activity';
 import { inServers } from './queries/util';
 
@@ -22,6 +23,8 @@ export function parseFeedbackFilter(sp: Record<string, string | string[] | undef
 export type FeedbackItem = {
   id: number; server: number; ts: number; actorId: string | null; actorName: string | null;
   x: number | null; y: number | null; z: number | null; read: boolean;
+  /** Who marked it read and what they wrote for the other admins, when known. */
+  closedBy?: string | null; note?: string | null;
 } & FeedbackDetail;
 
 /** The latest FEEDBACK events matching `f`, newest first. */
@@ -38,20 +41,20 @@ export function getFeedbackView(db: Db, servers: number[], f: FeedbackFilter = N
   const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
   const rows = db
     .prepare(
-      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
+      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read, r.actor AS read_by, r.note AS read_note FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
        WHERE ${where.join(' AND ')} ORDER BY e.id DESC LIMIT ?`,
     )
     .all(...args, FEEDBACK_SIZE) as FeedbackRow[];
   return { items: rows.map(toFeedbackItem), unread: unreadFeedbackCount(db, servers) };
 }
 
-type FeedbackRow = Parameters<typeof toEventRow>[0] & { is_read: number };
+type FeedbackRow = Parameters<typeof toEventRow>[0] & { is_read: number; read_by: string | null; read_note: string | null };
 
 function toFeedbackItem(r: FeedbackRow): FeedbackItem {
   const e: EventRow = toEventRow(r);
   return {
     id: e.id, server: e.server, ts: e.ts, actorId: e.actorId, actorName: e.actorName, x: e.x, y: e.y, z: e.z,
-    read: r.is_read === 1, ...parseFeedbackDetail(e.detail),
+    read: r.is_read === 1, closedBy: shownActor(r.read_by), note: r.read_note, ...parseFeedbackDetail(e.detail),
   };
 }
 
@@ -61,7 +64,7 @@ export function getReportsAgainst(db: Db, steamId: string, limit = 20): Feedback
   const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
   const rows = db
     .prepare(
-      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
+      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read, r.actor AS read_by, r.note AS read_note FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
        WHERE e.kind = 'FEEDBACK' AND e.detail LIKE ? ORDER BY e.id DESC LIMIT ?`,
     )
     .all(`type=% target=% (${steamId}) :: %`, limit) as FeedbackRow[];
@@ -76,7 +79,7 @@ export function getReportsAgainstAll(db: Db, steamIds: string[], perPlayer = 50)
   const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
   const rows = db
     .prepare(
-      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
+      `SELECT ${cols}, r.event_id IS NOT NULL AS is_read, r.actor AS read_by, r.note AS read_note FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
        WHERE e.kind = 'FEEDBACK' AND e.detail LIKE 'type=% target=% (%) :: %' ORDER BY e.id DESC`,
     )
     .all() as FeedbackRow[];
@@ -100,19 +103,28 @@ export function unreadFeedbackCount(db: Db, servers?: number[]): number {
   return row.n;
 }
 
-/** Marks one FEEDBACK event read or unread. False when the id is not a FEEDBACK event. */
-export function setFeedbackRead(db: Db, eventId: number, read: boolean, nowMs: number): boolean {
+/** A note for the other admins: one line, no control characters, « » for nothing. The game shows it too. */
+export const cleanNote = (raw: string | null | undefined): string =>
+  (raw ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+
+/** Marks one FEEDBACK event read or unread. False when the id is not a FEEDBACK event. Already read: the first author and note stay. */
+export function setFeedbackRead(
+  db: Db, eventId: number, read: boolean, nowMs: number, by: { actor?: string | null; note?: string | null } = {},
+): boolean {
   const ev = db.prepare("SELECT 1 FROM events WHERE id = ? AND kind = 'FEEDBACK'").get(eventId);
   if (!ev) return false;
-  if (read) db.prepare('INSERT OR IGNORE INTO feedback_reads (event_id, read_at) VALUES (?, ?)').run(eventId, nowMs);
+  if (read) {
+    db.prepare('INSERT OR IGNORE INTO feedback_reads (event_id, read_at, actor, note) VALUES (?, ?, ?, ?)')
+      .run(eventId, nowMs, by.actor?.trim().slice(0, 200) || null, cleanNote(by.note) || null);
+  }
   else db.prepare('DELETE FROM feedback_reads WHERE event_id = ?').run(eventId);
   return true;
 }
 
 /** Marks read every report naming one of `steamIds` (every server): once banned from the whole game, their case is closed. How many. */
-export function closeReportsAgainst(db: Db, steamIds: string[], nowMs: number): number {
+export function closeReportsAgainst(db: Db, steamIds: string[], nowMs: number, by: { actor?: string | null; note?: string | null } = {}): number {
   const reports = steamIds.length === 1 ? getReportsAgainst(db, steamIds[0], 1000) : [...getReportsAgainstAll(db, steamIds, 1000).values()].flat();
-  return db.transaction(() => reports.filter((f) => !f.read && setFeedbackRead(db, f.id, true, nowMs)).length)();
+  return db.transaction(() => reports.filter((f) => !f.read && setFeedbackRead(db, f.id, true, nowMs, by)).length)();
 }
 
 /** Reports closer than this from different players read as one team, or one fight, reporting the same player. */

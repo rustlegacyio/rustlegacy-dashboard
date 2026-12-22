@@ -154,6 +154,10 @@ const es: T = {
     noMatchTitle: 'Ningún comentario coincide con estos filtros',
     noMatch: 'Vuelve a poner « Todos » en el tipo y el estado de lectura.',
     failed: 'No se pudo cambiar el estado: inténtalo de nuevo.',
+    note: 'Nota para los otros admins (opcional)',
+    addNote: 'Nota…',
+    notACheat: 'No es un cheat',
+    closed: (by) => (by ? `Cerrado por ${by}` : 'Cerrado'),
   },
   chat: {
     title: 'Conversación',

@@ -155,6 +155,10 @@ const en: T = {
     noMatchTitle: 'No feedback matches these filters',
     noMatch: 'Set the type and the read state back to « All ».',
     failed: 'Could not change the state: try again.',
+    note: 'Note for the other admins (optional)',
+    addNote: 'Note…',
+    notACheat: 'Not a cheat',
+    closed: (by) => (by ? `Closed by ${by}` : 'Closed'),
   },
   chat: {
     title: 'Conversation',

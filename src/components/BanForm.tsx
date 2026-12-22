@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import {
   BAN_DURATIONS, BAN_REASONS, type BanScope, banPreset, type EvidenceKind, MAX_MINUTES, REASON_MAX,
 } from '@/lib/moderation-shared';
+import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 import { segClass, segGroup } from './tab-class';
 import { useServerName } from './ServerName';
@@ -18,24 +19,35 @@ export const keyButton =
 
 export type Status = { ok: boolean; msg: string } | null;
 
-/** One POST to /api/moderation (the only moderation route), then a refresh of the page so it shows the new state. */
+/**
+ * One POST to /api/moderation (the only moderation route), then a refresh of the page so it shows the new state. `busy` until then;
+ * `spins(key)`: for the button that sent it (BusyLabel). One order at a time: another meanwhile answers -1 and sends nothing.
+ */
 export function useModeration() {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const send = async (body: object): Promise<{ status: number; data: { servers?: number[] } | null }> => {
-    setBusy(true);
+  const [sending, setSending] = useState<string | null>(null);
+  const [refreshing, startRefresh] = useTransition();
+  const last = useRef('');
+  const out = useRef(false); // set at once: two clicks in one frame both read the old state
+  const busy = sending !== null || refreshing;
+  const send = async (body: object, key = ''): Promise<{ status: number; data: { servers?: number[] } | null }> => {
+    if (out.current) return { status: -1, data: null };
+    out.current = true;
+    last.current = key;
+    setSending(key);
     try {
       const res = await fetch('/api/moderation', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => null);
-      if (res.ok) router.refresh();
+      if (res.ok) startRefresh(() => router.refresh());
       return { status: res.status, data };
     } catch {
       return { status: 0, data: null };
     } finally {
-      setBusy(false);
+      out.current = false;
+      setSending(null);
     }
   };
-  return { send, busy };
+  return { send, busy, spins: (key = '') => busy && last.current === key };
 }
 
 export type BanEvidence = { kind: EvidenceKind; from: string; server: number | null; ts: number; text: string; href: string; closesReport: boolean };
@@ -59,7 +71,7 @@ export function BanForm({ steamId, name, servers, evidence, defaultServer, canGa
   const [minutes, setMinutes] = useState<number>(preset.minutes);
   const [reason, setReason] = useState(preset.reason);
   const [status, setStatus] = useState<Status>(null);
-  const { send, busy } = useModeration();
+  const { send, busy, spins } = useModeration();
 
   // on one server, « permanent » is the game's longest ban
   const serverMinutes = (m: number) => (m === 0 ? MAX_MINUTES : m);
@@ -153,7 +165,7 @@ export function BanForm({ steamId, name, servers, evidence, defaultServer, canGa
       </fieldset>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={!canSend} className={keyButton}>{b.submit(where)}</button>
+        <button type="submit" disabled={!canSend} className={keyButton}><BusyLabel busy={spins()}>{b.submit(where)}</BusyLabel></button>
         <p role="status" className={`text-sm ${status && !status.ok ? 'text-warn' : 'text-muted'}`}>{status?.msg ?? (scope === 'game' ? b.gameHint : b.serverHint)}</p>
       </div>
     </form>

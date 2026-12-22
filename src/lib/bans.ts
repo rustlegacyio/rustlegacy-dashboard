@@ -102,6 +102,7 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
     servers = states.filter((s) => !s.blocker && s.server !== r.except && (!ban || !s.ban || s.ban.until < untilMs)).map((s) => s.server);
   }
   const evidence = ban ? resolveEvidence(db, r.from, r.steamId) : null;
+  const closed = { actor: r.actor, note: `Banned${reason ? `: ${reason}` : ''}` };
   db.transaction(() => {
     if (servers.length) {
       queueModeration(db, {
@@ -114,9 +115,9 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
       r.steamId, r.action, r.scope, servers.join(','), ban ? minutes : null, ban ? reason || null : null,
       evidence?.text ?? null, evidence?.href ?? null, evidence?.reportId ?? null, r.actor ?? null, nowMs,
     );
-    if (evidence?.reportId) setFeedbackRead(db, evidence.reportId, true, nowMs);
+    if (evidence?.reportId) setFeedbackRead(db, evidence.reportId, true, nowMs, closed);
     // a ban from a report, or any ban from the whole game (the anti-cheat's too), closes the whole case: every report about that player
-    if (evidence?.reportId || (ban && r.scope === 'game')) closeReportsAgainst(db, [r.steamId], nowMs);
+    if (evidence?.reportId || (ban && r.scope === 'game')) closeReportsAgainst(db, [r.steamId], nowMs, closed);
   })();
   return { ok: true, servers };
 }

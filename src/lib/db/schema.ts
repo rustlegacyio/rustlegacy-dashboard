@@ -154,9 +154,12 @@ CREATE TABLE IF NOT EXISTS sanctions (
 CREATE INDEX IF NOT EXISTS idx_sanctions_player ON sanctions (steam_id, created_at);
 
 -- Players' in-game reports (events of kind FEEDBACK) that an admin marked as read. No row = unread.
+-- actor: who closed it, the admin's name in game or their Access e-mail (shownActor); note: what they wrote for the other admins.
 CREATE TABLE IF NOT EXISTS feedback_reads (
   event_id INTEGER PRIMARY KEY,
-  read_at INTEGER NOT NULL
+  read_at INTEGER NOT NULL,
+  actor TEXT,
+  note TEXT
 );
 
 -- Registry of game servers. 1 and 2 are the agent (v1) servers; the others are created in Gestion with a token (v2).

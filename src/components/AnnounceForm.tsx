@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ANNOUNCE_MAX_CHARS } from '@/lib/announce-shared';
+import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 
 const control =
@@ -60,7 +61,7 @@ export function AnnounceForm({ servers, label }: { servers: number[]; label: str
         disabled={busy || !text.trim() || servers.length === 0}
         className="key min-h-11 bg-accent-strong px-5 font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright"
       >
-        {t.send.send}
+        <BusyLabel busy={busy}>{t.send.send}</BusyLabel>
       </button>
       <p role="status" className={`text-sm sm:col-span-2 ${status && !status.ok ? 'text-warn' : 'text-muted'}`}>
         {status?.msg ?? t.send.announceHint(`${text.length}/${ANNOUNCE_MAX_CHARS}`, label)}

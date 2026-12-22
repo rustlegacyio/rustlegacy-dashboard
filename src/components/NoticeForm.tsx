@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { Notice } from '@/lib/game-bans';
 import { NOTICE_MAX_CHARS } from '@/lib/notice-shared';
 import { control, keyButton, smallButton, type Status } from './BanForm';
+import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 
 /**
@@ -72,7 +73,7 @@ export function NoticeForm({ notice, servers }: { notice: Notice | null | undefi
         <label htmlFor="notice-text" className="text-sm font-bold text-muted">{n.text}</label>
         <input id="notice-text" className={control} value={text} maxLength={NOTICE_MAX_CHARS} onChange={(e) => setText(e.target.value)} placeholder="We are installing the new anti-cheat" autoComplete="off" />
       </div>
-      <button type="submit" disabled={busy || !back || down.size === 0} className={keyButton}>{n.publish}</button>
+      <button type="submit" disabled={busy || !back || down.size === 0} className={keyButton}><BusyLabel busy={busy}>{n.publish}</BusyLabel></button>
       <p role="status" className={`text-sm sm:col-span-3 ${status && !status.ok ? 'text-warn' : 'text-muted'}`}>{status?.msg ?? n.hint}</p>
     </form>
   );

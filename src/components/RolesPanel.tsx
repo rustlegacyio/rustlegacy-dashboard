@@ -6,6 +6,7 @@ import type { ServerRoles } from '@/lib/bans';
 import { type Role, steamIdIn } from '@/lib/moderation-shared';
 import type { AccessAdmin } from '@/lib/queries/access';
 import { control, keyButton, smallButton, type Status, useModeration } from './BanForm';
+import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 import { isBlankName } from '@/lib/player-name';
 
@@ -17,12 +18,12 @@ export function RolesPanel({ servers }: { servers: ServerRoles[] }) {
   const t = useT();
   const r = t.roles;
   const [status, setStatus] = useState<Status>(null);
-  const { send, busy } = useModeration();
+  const { send, busy, spins } = useModeration();
 
   async function order(server: number, steamId: string, role: Role, question: string): Promise<boolean> {
     if (!window.confirm(question)) return false;
     setStatus(null);
-    const res = await send({ action: 'role', server, steamId, role });
+    const res = await send({ action: 'role', server, steamId, role }, role === 'none' ? `${server}:${steamId}` : `give:${server}`);
     setStatus(res.status === 200 ? { ok: true, msg: r.sent } : { ok: false, msg: res.status === 409 ? r.refused : res.status === 0 ? t.send.network : t.send.refused });
     return res.status === 200;
   }
@@ -40,12 +41,12 @@ export function RolesPanel({ servers }: { servers: ServerRoles[] }) {
             {s.owners.length ? <People title={r.owners} people={s.owners} hint={r.ownersHint} /> : null}
             <People
               title={r.names.admin} people={s.admins}
-              remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.admin, s.name)) : undefined} busy={busy}
+              remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.admin, s.name)) : undefined} busy={busy} spins={(id) => spins(`${s.server}:${id}`)}
             />
             {s.writable || s.moderators.length ? (
               <People
                 title={r.names.moderator} people={s.moderators}
-                remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.moderator, s.name)) : undefined} busy={busy}
+                remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.moderator, s.name)) : undefined} busy={busy} spins={(id) => spins(`${s.server}:${id}`)}
               />
             ) : null}
             {s.pending.length ? (
@@ -53,7 +54,7 @@ export function RolesPanel({ servers }: { servers: ServerRoles[] }) {
                 {s.pending.map((p) => <li key={`${p.steamId}-${p.createdAt}`} className="num">{p.steamId} → {r.names[p.role]} · {r.pending}</li>)}
               </ul>
             ) : null}
-            {s.writable ? <Give server={s.server} busy={busy} onGive={(id, role) => order(s.server, id, role, r.confirmGive(id, r.names[role], s.name))} /> : null}
+            {s.writable ? <Give server={s.server} busy={busy} spins={spins(`give:${s.server}`)} onGive={(id, role) => order(s.server, id, role, r.confirmGive(id, r.names[role], s.name))} /> : null}
           </section>
         ))}
       </div>
@@ -61,8 +62,8 @@ export function RolesPanel({ servers }: { servers: ServerRoles[] }) {
   );
 }
 
-function People({ title, people, hint, remove, busy = false }: {
-  title: string; people: AccessAdmin[]; hint?: string; remove?: (p: AccessAdmin) => void; busy?: boolean;
+function People({ title, people, hint, remove, busy = false, spins }: {
+  title: string; people: AccessAdmin[]; hint?: string; remove?: (p: AccessAdmin) => void; busy?: boolean; spins?: (steamId: string) => boolean;
 }) {
   const t = useT();
   return (
@@ -75,7 +76,7 @@ function People({ title, people, hint, remove, busy = false }: {
             <li key={p.id} className="flex min-h-10 flex-wrap items-center gap-x-3 border-t border-line">
               <Link href={`/players/${p.id}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{isBlankName(p.name) ? p.id : p.name}</Link>
               <span className="num text-xs text-muted">{p.id}</span>
-              {remove ? <button type="button" disabled={busy} className={`${smallButton} ml-auto`} onClick={() => remove(p)}>{t.roles.remove}</button> : null}
+              {remove ? <button type="button" disabled={busy} className={`${smallButton} ml-auto`} onClick={() => remove(p)}><BusyLabel busy={spins?.(p.id) ?? false}>{t.roles.remove}</BusyLabel></button> : null}
             </li>
           ))}
         </ul>
@@ -84,7 +85,7 @@ function People({ title, people, hint, remove, busy = false }: {
   );
 }
 
-function Give({ server, busy, onGive }: { server: number; busy: boolean; onGive: (steamId: string, role: Role) => Promise<boolean> }) {
+function Give({ server, busy, spins, onGive }: { server: number; busy: boolean; spins: boolean; onGive: (steamId: string, role: Role) => Promise<boolean> }) {
   const t = useT();
   const r = t.roles;
   const [typed, setTyped] = useState('');
@@ -104,7 +105,7 @@ function Give({ server, busy, onGive }: { server: number; busy: boolean; onGive:
           <option value="moderator">{r.names.moderator}</option>
           <option value="admin">{r.names.admin}</option>
         </select>
-        <button type="submit" disabled={busy || !steamId} className={keyButton}>{r.give}</button>
+        <button type="submit" disabled={busy || !steamId} className={keyButton}><BusyLabel busy={spins}>{r.give}</BusyLabel></button>
       </div>
     </form>
   );

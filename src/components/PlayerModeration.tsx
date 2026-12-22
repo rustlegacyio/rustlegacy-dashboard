@@ -7,6 +7,7 @@ import type { ServerModeration } from '@/lib/moderation';
 import { DURATIONS, REASON_MAX } from '@/lib/moderation-shared';
 import type { AccessBan } from '@/lib/queries/access';
 import { type BanEvidence, BanForm, control, keyButton, smallButton, type Status, useModeration } from './BanForm';
+import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 import { Panel } from './Panel';
 import { useServerName } from './ServerName';
@@ -37,7 +38,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
   const [minutes, setMinutes] = useState<number>(60);
   const [reason, setReason] = useState('');
   const [status, setStatus] = useState<Status>(null);
-  const { send, busy } = useModeration();
+  const { send, busy, spins } = useModeration();
   const router = useRouter();
 
   const timed = action !== 'kick';
@@ -45,23 +46,24 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
   const canSend = !busy && targets.length > 0 && (!timed || reason.trim().length > 0);
   const failed = (code: number) => (code === 409 ? m.notReady : code === 502 ? b.failedSite : code === 0 ? t.send.network : t.send.refused);
 
-  async function order(body: object, question: string) {
-    if (!window.confirm(question)) return;
+  async function order(body: object, question: string, key = ''): Promise<boolean> {
+    if (!window.confirm(question)) return false;
     setStatus(null);
-    const r = await send({ steamId, ...body });
+    const r = await send({ steamId, ...body }, key);
     setStatus(r.status === 200 ? { ok: true, msg: m.sent } : { ok: false, msg: failed(r.status) });
     if (r.status === 200 && (body as { action?: string }).action === 'letin') router.refresh();
+    return r.status === 200;
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSend) return;
-    await order({ action, servers: targets, ...(timed ? { minutes } : {}), reason }, m.confirm(m.actions[action], name, targets.map(serverName).join(', ')));
-    setReason('');
+    const sent = await order({ action, servers: targets, ...(timed ? { minutes } : {}), reason }, m.confirm(m.actions[action], name, targets.map(serverName).join(', ')));
+    if (sent) setReason(''); // refused or cancelled: the reason stays typed
   }
 
   const detail = (x: AccessBan) => [x.reason, x.by ? t.admin.by(x.by) : null].filter(Boolean).join(' · ');
   const lift = (label: string, body: object, question: string) => (
-    <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void order(body, question)}>{label}</button>
+    <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void order(body, question, JSON.stringify(body))}><BusyLabel busy={spins(JSON.stringify(body))}>{label}</BusyLabel></button>
   );
 
   return (
@@ -180,7 +182,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
                 })}
               </div>
             </fieldset>
-            <button type="submit" disabled={!canSend} className={keyButton}>{m.actions[action]}</button>
+            <button type="submit" disabled={!canSend} className={keyButton}><BusyLabel busy={spins()}>{m.actions[action]}</BusyLabel></button>
           </form>
         </details>
       )}

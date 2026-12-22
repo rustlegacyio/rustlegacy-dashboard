@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ANNOUNCE_MAX_CHARS } from '@/lib/announce-shared';
 import { helpLines, resolveChat, suggestions, type Partner } from '@/lib/chat-commands';
+import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 
 type Status = { ok: boolean; lines: string[] } | null;
@@ -142,7 +143,7 @@ export function ChatInput({ online, servers, label, lastPartner, prefill }: {
           disabled={busy || !text.trim()}
           className="key min-h-11 bg-accent-strong px-5 font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright"
         >
-          {t.send.send}
+          <BusyLabel busy={busy}>{t.send.send}</BusyLabel>
         </button>
       </div>
       {rows.length > 0 ? (

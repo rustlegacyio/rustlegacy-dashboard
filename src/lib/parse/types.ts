@@ -18,5 +18,7 @@ export type ParsedLine =
   | { type: 'structures'; data: unknown[] }
   | { type: 'access'; data: Record<string, unknown> }
   | { type: 'errors'; data: Record<string, unknown> }
+  /** A report closed in the game's admin menu (lib/report-sync). */
+  | { type: 'report'; data: Record<string, unknown> }
   | { type: 'other'; text: string }
   | { type: 'unreadable'; text: string; reason: string };

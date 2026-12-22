@@ -6,6 +6,7 @@ import { publishBatch, readJsonBody } from '@/lib/ingest/http';
 import { feedbackEventIds, notifyAntiCheat, notifyReports } from '@/lib/report-alerts';
 import { canGameBan } from '@/lib/game-bans';
 import { notifyStaffLog } from '@/lib/staff-log';
+import { gameReports } from '@/lib/report-sync';
 import { serverForToken } from '@/lib/servers';
 
 export const dynamic = 'force-dynamic';
@@ -18,13 +19,16 @@ const schema = z.object({
   lines: z.array(z.object({ seq: uint, ts: uint, line: z.string().max(250_000) })).max(2000),
   ack: z.array(z.number().int().positive()).max(100).optional(),
   token: z.string().max(200).optional(),
+  // the state of the reports this server last took (lib/report-sync), '' for none yet; absent from games before the sync
+  reports_rev: z.string().max(64).optional(),
 });
 const err = (status: number, error: string) => Response.json({ error }, { status });
 
 /**
  * Sent by the game server itself (DashboardFeed.cs): the same log lines the agent would read, with the server's own token
  * (`Authorization: Bearer`, or `token` in the body). The server is the token's, never the body's. The answer carries the
- * dashboard messages waiting for this server; the next batch acknowledges them in `ack`.
+ * dashboard messages waiting for this server; the next batch acknowledges them in `ack`. A server that sends `reports_rev` also
+ * gets its player reports, open and closed, whenever they are not the ones it holds.
  */
 export async function POST(req: Request): Promise<Response> {
   const read = await readJsonBody(req, MAX_BYTES);
@@ -46,7 +50,7 @@ export async function POST(req: Request): Promise<Response> {
   const now = Date.now();
   let result: { accepted: number; ignored: number };
   try {
-    result = applyBatch(db, body, now, 'game');
+    result = applyBatch(db, body, now, 'game', b.reports_rev !== undefined);
     // A heartbeat (no lines) still proves the server is up.
     db.prepare('UPDATE servers SET last_seen = ? WHERE id = ?').run(now, server);
     if (b.ack?.length) markDelivered(db, b.ack, now, server);
@@ -59,5 +63,7 @@ export async function POST(req: Request): Promise<Response> {
   void notifyAntiCheat(db, body.batch);
   void notifyStaffLog(db, body.batch, canGameBan());
   const commands = pendingAnnouncements(db, now, [server]).map(({ id, kind, text, to }) => ({ id, kind, text, to }));
-  return Response.json({ ...result, commands });
+  // read after the batch was applied: the answer already counts the reports closed in it
+  const reports = b.reports_rev === undefined ? null : gameReports(db, server, now);
+  return Response.json({ ...result, commands, ...(reports && reports.rev !== b.reports_rev ? { reports } : {}) });
 }

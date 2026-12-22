@@ -28,6 +28,9 @@ export function migrate(db: Database): void {
   db.exec(`UPDATE raw_logs SET unreadable_reason = NULL
     WHERE (unreadable_reason = 'invalid json' AND line LIKE '%[Bots] %' AND line NOT LIKE '%[Bots] [%' AND line NOT LIKE '%[Bots] {%')
       OR (unreadable_reason = 'invalid bot line' AND line LIKE '%[Bot] % (%) at %' AND line NOT LIKE '%, bot:%')`);
+  // Reports closed before who and why were kept.
+  const fr = db.prepare("SELECT name FROM pragma_table_info('feedback_reads')").all() as { name: string }[];
+  if (!fr.some((c) => c.name === 'actor')) db.exec('ALTER TABLE feedback_reads ADD COLUMN actor TEXT; ALTER TABLE feedback_reads ADD COLUMN note TEXT;');
   // Players created before the ping figures.
   const pl = db.prepare("SELECT name FROM pragma_table_info('players')").all() as { name: string }[];
   if (!pl.some((c) => c.name === 'ping_n')) {

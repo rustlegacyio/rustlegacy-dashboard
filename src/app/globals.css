@@ -225,6 +225,21 @@ body {
   }
 }
 
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+/* A request is out (BusyLabel): still turns with reduced motion, slowly, it is the only sign that something is going on. */
+.spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: spin 2.4s linear infinite !important; }
+}
 /* Stats screen: a bar grows from its start on first paint (none with reduced motion, see above). */
 @keyframes bar-grow {
   from { transform: scaleX(0); }

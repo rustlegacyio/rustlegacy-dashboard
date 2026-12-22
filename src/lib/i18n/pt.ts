@@ -155,6 +155,10 @@ const pt: T = {
     noMatchTitle: 'Nenhum feedback corresponde a estes filtros',
     noMatch: 'Volte a escolher « Todos » no tipo e no estado de leitura.',
     failed: 'Não foi possível alterar o estado: tente novamente.',
+    note: 'Nota para os outros admins (opcional)',
+    addNote: 'Nota…',
+    notACheat: 'Não é cheat',
+    closed: (by) => (by ? `Fechado por ${by}` : 'Fechado'),
   },
   chat: {
     title: 'Conversa',

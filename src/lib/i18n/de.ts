@@ -154,6 +154,10 @@ const de: T = {
     noMatchTitle: 'Kein Feedback passt zu diesen Filtern',
     noMatch: 'Setze Typ und Lesestatus wieder auf « Alle ».',
     failed: 'Status konnte nicht geändert werden: bitte erneut versuchen.',
+    note: 'Notiz für die anderen Admins (optional)',
+    addNote: 'Notiz…',
+    notACheat: 'Kein Cheat',
+    closed: (by) => (by ? `Geschlossen von ${by}` : 'Geschlossen'),
   },
   chat: {
     title: 'Unterhaltung',

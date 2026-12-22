@@ -15,7 +15,7 @@ const EVERY_MS = 5 * 60_000;
 export async function closeBannedCases(
   db: Db, bans: Map<string, GameBan>, nowMs: number, discordBan: typeof banFromDiscord = banFromDiscord,
 ): Promise<{ reports: number; discord: number }> {
-  const reports = closeReportsAgainst(db, [...bans.keys()], nowMs);
+  const reports = closeReportsAgainst(db, [...bans.keys()], nowMs, { note: 'Banned from the whole game' });
   let discord = 0;
   for (const [steamId, b] of bans) if (b.reason?.startsWith(ANTI_CHEAT)) discord += await discordBan(db, steamId, b.reason);
   return { reports, discord };

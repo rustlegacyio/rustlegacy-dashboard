@@ -5,6 +5,7 @@ import { banHref, MAX_MINUTES } from '@/lib/moderation-shared';
 import type { RecordItem } from '@/lib/player-record';
 import { serverLabel } from '@/lib/server-label';
 import { EmptyState } from './EmptyState';
+import { ClosedNote } from './FeedbackList';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
 import { LinkedText } from './LinkedText';
@@ -39,12 +40,13 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, t }: {
             <>
               <span className="text-muted">{r.reportBy(f.actorName?.trim() || t.common.unknown)}{t.common.colon}</span>
               <span className="whitespace-pre-wrap"><LinkedText text={f.text} /></span>
+              <span className="block"><ClosedNote f={f} t={t} /></span>
             </>
           );
           side = (
             <>
               {f.read ? <span className="text-xs text-muted">{t.feedback.isRead}</span> : <Link data-admin href={banHref(steamId, `report:${f.id}`)} className={link}>{t.bans.open}</Link>}
-              <FeedbackReadButton id={f.id} read={f.read} />
+              <FeedbackReadButton id={f.id} read={f.read} report cheat={f.type !== 'behaviour'} />
             </>
           );
         } else if (it.kind === 'anticheat') {
@@ -102,7 +104,7 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, t }: {
             <KindChip chip={chip} label={label} className="flex-none" />
             <span className="num min-w-0 max-w-full flex-none break-words text-xs text-muted">{where}</span>
             <span className="min-w-0 flex-1 basis-60 break-words text-sm">{body}</span>
-            <span className="ml-auto flex flex-none items-center gap-3">{side}</span>
+            <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">{side}</span>
           </li>
         );
       })}

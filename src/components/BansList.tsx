@@ -7,6 +7,7 @@ import { looseIncludes } from '@/lib/search-key';
 import type { BanRow } from '@/lib/bans';
 import { control, smallButton, type Status, useModeration } from './BanForm';
 import { EmptyState } from './EmptyState';
+import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 import { TeamMark } from './TeamMark';
 import type { Team } from '@/lib/teams';
@@ -36,7 +37,7 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
   const b = t.bans;
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<Status>(null);
-  const { send, busy } = useModeration();
+  const { send, busy, spins } = useModeration();
   // case, accents, spaces and dashes ignored (« dark knight » finds « Dark-Knight »)
   const shown = q.trim()
     ? rows.filter((r) => [r.steamId, r.name, r.game?.reason, r.game?.by, ...r.servers.flatMap((s) => [s.reason, s.by])].some((v) => looseIncludes(v, q)))
@@ -49,7 +50,7 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
     if (!game && !servers.length) return;
     if (!window.confirm(game ? b.confirmUnbanGame(who) : b.confirmUnbanServers(who, servers.map(serverName).join(', ')))) return;
     setStatus(null);
-    const res = await send(game ? { action: 'unban', steamId: r.steamId, scope: 'game' } : { action: 'unban', steamId: r.steamId, scope: 'server', servers });
+    const res = await send(game ? { action: 'unban', steamId: r.steamId, scope: 'game' } : { action: 'unban', steamId: r.steamId, scope: 'server', servers }, r.steamId);
     setStatus(res.status === 200 ? { ok: true, msg: b.unbanned(who) } : { ok: false, msg: res.status === 502 ? b.failedSite : res.status === 0 ? t.send.network : t.send.refused });
   }
 
@@ -95,7 +96,7 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
                     </p>
                   ))}
                 </div>
-                {lift ? <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void unban(r)} aria-label={`${b.unban} ${r.name ?? r.steamId}`}>{b.unban}</button> : null}
+                {lift ? <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void unban(r)} aria-label={`${b.unban} ${r.name ?? r.steamId}`}><BusyLabel busy={spins(r.steamId)}>{b.unban}</BusyLabel></button> : null}
               </li>
             );
           })}
