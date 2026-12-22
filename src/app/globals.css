@@ -254,7 +254,8 @@ body {
 @keyframes settle {
   from { opacity: 0.4; }
 }
-#contenu > * + * { animation: settle 250ms ease-out both; }
+/* no fill: a block that keeps its animation stacks its own children, and the filter drawer passed under the next block */
+#contenu > * + * { animation: settle 250ms ease-out; }
 #contenu:has(> [aria-busy="true"]) > * { animation: none; }
 
 /* A feed line that arrives slides in over a fading accent wash. */

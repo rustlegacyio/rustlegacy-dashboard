@@ -246,6 +246,20 @@ test.describe('écrans', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 
+  test('Activité : le tiroir des types passe au-dessus de la liste', async () => {
+    await page.goto('/activity');
+    await page.getByRole('button', { name: /^Types/ }).click();
+    const drawer = page.locator('#kinds-panel');
+    await expect(drawer).toBeInViewport({ ratio: 1 });
+    // every point of the drawer answers with the drawer, not with a line of the list under it
+    await expect.poll(() => drawer.evaluate((d) => {
+      const r = d.getBoundingClientRect();
+      const steps = [0.1, 0.3, 0.5, 0.7, 0.9];
+      return steps.every((x) => steps.every((y) => d.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y))));
+    })).toBe(true);
+    await page.keyboard.press('Escape');
+  });
+
   test('à 390 px de large, aucun écran ne défile à l’horizontale', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const s of SCREENS) {
