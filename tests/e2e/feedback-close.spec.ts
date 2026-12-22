@@ -37,4 +37,11 @@ test('Retours : fermer un signalement avec une note', async ({ page, request }) 
   down = false;
   await row.getByRole('button').first().click();
   await expect(row).toContainText('Not a cheat: no proof');
+
+  // left as found: smoke.spec.ts, on the same data, expects no other feedback marked read
+  const reopen = group.locator('li[data-read="true"]').getByRole('button');
+  for (const left of [1, 0]) {
+    await reopen.first().click();
+    await expect(reopen).toHaveCount(left);
+  }
 });
