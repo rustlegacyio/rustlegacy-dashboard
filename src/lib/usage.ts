@@ -21,7 +21,7 @@ export const USAGE_VALUES = {
   card_tab: ['server', 'all', 'compare'],
   use: ['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team', 'gamepad'],
   // skins of StoreCatalog.cs
-  store_item: ['ferraille', 'topo_rouille', 'chevalier', 'laiton', 'forge', 'eclats', 'malle'],
+  store_item: ['mystere', 'ferraille', 'topo_rouille', 'chevalier', 'laiton', 'forge', 'eclats', 'malle'],
 } as const;
 
 const s = z.number().int().min(0).max(604_800);

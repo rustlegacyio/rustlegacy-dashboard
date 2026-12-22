@@ -750,7 +750,7 @@ const pt: T = {
       filter: { all: 'Todos', enhanced: 'Reforged', vanilla: 'Classic', modded: 'Modded' },
       card_tab: { server: 'Este servidor', all: 'Todas as regras', compare: 'Comparar os dois' },
       use: { inventory: 'Inventário', craft: 'Fabricação', map: 'Mapa', build: 'Construção', chat: 'Chat', vehicle: 'Veículo', team: 'Equipe', gamepad: 'Controle' },
-      store_item: { ferraille: 'Scrap Knight Armor', topo_rouille: 'M4 Rusted Topo', chevalier: 'MP5A4 Fleur-de-lis', laiton: 'P250 Brass', forge: 'Bolt Action Forged', eclats: 'Barricade Splinter Camo', malle: 'Storage Box Red Trunk' },
+      store_item: { mystere: 'Mystery Kevlar Outfit', ferraille: 'Scrap Knight Armor', topo_rouille: 'M4 Rusted Topo', chevalier: 'MP5A4 Fleur-de-lis', laiton: 'P250 Brass', forge: 'Bolt Action Forged', eclats: 'Barricade Splinter Camo', malle: 'Storage Box Red Trunk' },
     },
   },
   admin: {
