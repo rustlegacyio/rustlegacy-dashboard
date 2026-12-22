@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb, resetDb } from '@/lib/db/instance';
-import { DM_GAP_MS, CODE_TTL_MS, issueCode, raidRecipients, redeemCode, verifyDiscord } from '@/lib/discord-alerts';
+import { DM_GAP_MS, CODE_TTL_MS, issueCode, raidRecipients, redeemCode, verifyDiscord, MAX_LIVE_CODES } from '@/lib/discord-alerts';
 import { POST as erase } from '@/app/api/players/erase-discord/route';
 import { POST as relay } from '@/app/api/discord/relay/route';
 import { POST as interactions } from '@/app/api/discord/interactions/route';
@@ -66,6 +66,17 @@ describe('discord alerts', () => {
     expect(redeemCode(db, code.toLowerCase(), 'd1', T)).toEqual({ server: 'EU #1' });
     expect(redeemCode(db, code, 'd2', T)).toBeNull();
     expect(redeemCode(db, issueCode(db, A, 'EU #1', ANN, T)!, 'd1', T + CODE_TTL_MS + 1)).toBeNull();
+  });
+
+  it('made-up servers filling the pending codes do not take them from an official server', () => {
+    const db = getDb();
+    db.prepare("INSERT INTO servers (id, name, install_id) VALUES (901, 'EU #1', ?)").run(A);
+    db.transaction(() => {
+      const add = db.prepare("INSERT INTO discord_codes (code, install_id, steam_id, server_name, expires_at) VALUES (?, ?, ?, 'x', ?)");
+      for (let i = 0; i < MAX_LIVE_CODES; i++) add.run(`X${i}`, i.toString(16).padStart(32, '0'), BOB, T + CODE_TTL_MS);
+    })();
+    expect(issueCode(db, B, 'Other', BOB, T)).toBeNull();
+    expect(issueCode(db, A, 'EU #1', BOB, T)).toMatch(/^[A-Z2-9]{8}$/);
   });
 
   it('a raid reaches only owners linked on that server, once per gap', () => {

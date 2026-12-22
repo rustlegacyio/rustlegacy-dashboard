@@ -14,7 +14,7 @@ export const alertsToken = () => process.env.DISCORD_ALERTS_BOT_TOKEN || process
 export const CODE_TTL_MS = 10 * 60_000;
 /** One DM per linked player and server at most this often: a raid lasts longer than one blast. */
 export const DM_GAP_MS = 10 * 60_000;
-/** The relay has no token: past this many pending codes, new ones are refused. */
+/** The relay has no token: past this many pending codes, new ones are refused to the servers we do not run. */
 export const MAX_LIVE_CODES = 5000;
 // 32 symbols without 0/O/1/I: 8 of them are 10^12 codes, out of reach of guessing within 10 minutes.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -23,7 +23,8 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function issueCode(db: Db, installId: string, serverName: string, steamId: string, nowMs: number): string | null {
   db.prepare('DELETE FROM discord_codes WHERE expires_at < ? OR (install_id = ? AND steam_id = ?)').run(nowMs, installId, steamId);
   const live = db.prepare('SELECT COUNT(*) AS n FROM discord_codes').get() as { n: number };
-  if (live.n >= MAX_LIVE_CODES) return null;
+  // anyone can fill them from made-up servers: an official one still gets its own (one per player, its install id is secret)
+  if (live.n >= MAX_LIVE_CODES && !db.prepare('SELECT 1 FROM servers WHERE install_id = ?').get(installId)) return null;
   const insert = db.prepare('INSERT OR IGNORE INTO discord_codes (code, install_id, steam_id, server_name, expires_at) VALUES (?, ?, ?, ?, ?)');
   for (;;) {
     const code = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
