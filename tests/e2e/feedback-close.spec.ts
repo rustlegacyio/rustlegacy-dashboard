@@ -26,7 +26,7 @@ test('Retours : fermer un signalement avec une note', async ({ page, request }) 
   await page.goto('/feedback');
   const group = page.locator('#player-76561198000000099');
   await expect(group).toContainText('Red');
-  const row = group.locator('li', { hasText: 'still open' });
+  const row = group.locator('li[data-read]', { hasText: 'still open' });
   await row.getByRole('button').first().click(); // « Note… »
   await row.getByRole('textbox').fill('no proof');
   await row.getByRole('button').first().dblclick(); // « Not a cheat »

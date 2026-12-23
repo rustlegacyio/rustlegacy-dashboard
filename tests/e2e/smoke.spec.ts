@@ -276,7 +276,7 @@ test.describe('écrans', () => {
     await expect(row.getByRole('button', { name: 'Marquer non lu' })).toBeVisible();
     await expect(badge).toContainText(String(unreadBefore - 1));
 
-    await page.getByRole('list', { name: 'État de lecture' }).getByRole('link', { name: 'Lus', exact: true }).click();
+    await page.getByRole('list', { name: 'État de lecture' }).getByRole('link', { name: 'Lus / fermés', exact: true }).click();
     await expect(page).toHaveURL(/state=read/);
     // other reports may be read too (feedback-close.spec.ts closes some, on the same server)
     await expect(list.getByRole('button', { name: 'Marquer lu' })).toHaveCount(0);

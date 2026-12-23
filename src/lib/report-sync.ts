@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Db } from './db/client';
 import { isReport, parseFeedbackDetail } from './feedback-detail';
-import { cleanNote, setFeedbackRead } from './feedback';
+import { cleanNote, setFeedbackRead, totalReports } from './feedback';
 import { shownActor } from './moderation-shared';
 
 /**
@@ -10,41 +10,47 @@ import { shownActor } from './moderation-shared';
  * that server last took (`reports_rev`), so both sides follow within one batch (5 s) and a restarted server gets its list back.
  */
 
-/** The game keeps that many (AdminReports.Kept). */
+/** What a game that does not say keeps (PlayerReports.Kept, sent as `reports_max` since the closed reports stay longer), and the most one gets. */
 const MAX = 200;
+export const MOST = 500;
 const DAYS_MS = 30 * 86_400_000;
 
-/** `key`: the FEEDBACK line's cursor (« boot:seq »), which the game knows for the lines it sent. `closed` null while open. */
+/** `key`: the FEEDBACK line's cursor (« boot:seq »), which the game knows for the lines it sent. `closed` null while open. `total`: how many times that player was ever reported, on any server. */
 export type GameReport = {
-  key: string; ts: number; type: string; reporter: string; reporter_id: string; target: string; target_id: string; text: string;
+  key: string; ts: number; type: string; reporter: string; reporter_id: string; target: string; target_id: string; text: string; total: number;
   closed: { by: string; note: string } | null;
 };
 
-/** This server's latest reports about a player, newest first, and the revision that names this exact state. */
-export function gameReports(db: Db, server: number, nowMs: number): { rev: string; list: GameReport[] } {
+/**
+ * This server's latest reports about a player, newest first, and the revision that names this exact state. The closed ones are its
+ * history, however old; one still open after 30 days no longer comes back to the game's « to review ».
+ */
+export function gameReports(db: Db, server: number, nowMs: number, max = MAX): { rev: string; list: GameReport[] } {
   const rows = db.prepare(
     `SELECT e.cursor, e.ts, e.actor_id AS actorId, e.actor_name AS actorName, e.detail, r.event_id AS readId, r.actor, r.note
      FROM events e LEFT JOIN feedback_reads r ON r.event_id = e.id
-     WHERE e.kind = 'FEEDBACK' AND e.server = ? AND e.ts >= ? AND e.detail LIKE '% target=%' ORDER BY e.id DESC LIMIT ?`,
-  ).all(server, nowMs - DAYS_MS, MAX) as {
+     WHERE e.kind = 'FEEDBACK' AND e.server = ? AND (e.ts >= ? OR r.event_id IS NOT NULL) AND e.detail LIKE '% target=%' ORDER BY e.id DESC LIMIT ?`,
+  ).all(server, nowMs - DAYS_MS, Math.min(Math.max(max, MAX), MOST)) as {
     cursor: string; ts: number; actorId: string | null; actorName: string | null; detail: string; readId: number | null; actor: string | null; note: string | null;
   }[];
+  const totals = totalReports(db);
   const list = rows.flatMap((r): GameReport[] => {
     const d = parseFeedbackDetail(r.detail);
     if (!d.target || !isReport(d.type)) return [];
     return [{
       key: r.cursor, ts: r.ts, type: d.type, reporter: r.actorName ?? '', reporter_id: r.actorId ?? '', target: d.target.name, target_id: d.target.steamId,
-      text: d.text, closed: r.readId === null ? null : { by: shownActor(r.actor) ?? 'Admin', note: r.note ?? '' },
+      text: d.text, total: totals.get(d.target.steamId) ?? 1, closed: r.readId === null ? null : { by: shownActor(r.actor) ?? 'Admin', note: r.note ?? '' },
     }];
   });
   return { rev: createHash('sha1').update(JSON.stringify(list)).digest('hex').slice(0, 16), list };
 }
 
-/** Closed in game (« [Report] {"key","by","note"} »): marks that report read, with who and why. False when it is not one of this server's. */
+/** Closed in game (« [Report] {"key","by","note"} »): marks that report read, with who and why; « "open":true »: opened again. False when it is not one of this server's. */
 export function closeFromGame(db: Db, server: number, data: Record<string, unknown>, ts: number): boolean {
   if (typeof data.key !== 'string') return false;
   const e = db.prepare("SELECT id FROM events WHERE server = ? AND cursor = ? AND kind = 'FEEDBACK'").get(server, data.key) as { id: number } | undefined;
   if (!e) return false;
+  if (data.open === true) return setFeedbackRead(db, e.id, false, ts);
   return setFeedbackRead(db, e.id, true, ts, { actor: str(data.by), note: str(data.note) });
 }
 const str = (v: unknown) => (typeof v === 'string' ? v : null);

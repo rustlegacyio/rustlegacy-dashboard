@@ -55,7 +55,7 @@ describe('reports, dashboard to game', () => {
   it('sends the list once, then only when it changed', async () => {
     const first = await batch([[1, report()]], '');
     expect(first.reports!.list).toEqual([{
-      key: 'aaa:1', ts: T + 1, type: 'cheat', reporter: 'Alice', reporter_id: ALICE, target: 'Bob', target_id: BOB, text: 'aims through walls', closed: null,
+      key: 'aaa:1', ts: T + 1, type: 'cheat', reporter: 'Alice', reporter_id: ALICE, target: 'Bob', target_id: BOB, text: 'aims through walls', total: 1, closed: null,
     }]);
     expect(await batch([], first.reports!.rev)).not.toHaveProperty('reports');
     expect((await batch([], '')).reports).toEqual(first.reports); // restarted: gets it back
@@ -76,6 +76,50 @@ describe('reports, dashboard to game', () => {
     await batch([[1, report('cheat', 'elsewhere')]], '', other.token);
     const { reports } = await batch([[1, `[Activity] FEEDBACK Alice (${ALICE}) at 1 2 3 type=bug v=3.6.1 mode=enhanced :: door target=x`], [2, report('behaviour', 'rude')]], '');
     expect(reports!.list.map((r) => r.text)).toEqual(['rude']);
+  });
+});
+
+describe('closed reports stay', () => {
+  const DAY = 86_400_000;
+  const old = (cursor: string, days: number, text: string) =>
+    Number(getDb().prepare("INSERT INTO events (server, cursor, ts, kind, actor_id, actor_name, detail) VALUES (?, ?, ?, 'FEEDBACK', ?, 'Alice', ?)")
+      .run(id, cursor, Date.now() - days * DAY, ALICE, `type=cheat v=3.6.1 mode=enhanced target=Bob (${BOB}) :: ${text}`).lastInsertRowid);
+
+  it('a closed one is sent however old, one left open for over 30 days is not', async () => {
+    await mark({ id: old('old:1', 200, 'closed long ago'), read: true });
+    old('old:2', 200, 'open long ago');
+    const { reports } = await batch([[1, report()]], '');
+    expect(reports!.list.map((r) => [r.text, r.closed !== null])).toEqual([['aims through walls', false], ['closed long ago', true]]);
+    expect(reports!.list.map((r) => r.total)).toEqual([3, 3]); // the count forgets none
+  });
+
+  it('counts every server, not what a player adds to their own report, and tells the game when it grows', async () => {
+    const other = createServer(getDb(), { name: 'Other', region: 'EU' });
+    const first = (await batch([[1, report()], [2, report('cheat', 'Adds to their report: a link')]], '')).reports!;
+    expect(first.list.map((r) => r.total)).toEqual([1, 1]);
+    await batch([[1, report('behaviour', 'rude')]], '', other.token);
+    expect((await batch([], first.rev)).reports!.list.map((r) => r.total)).toEqual([2, 2]);
+  });
+
+  it('opened again in game: open here too, without its old note', async () => {
+    await batch([[1, report()]], '');
+    await batch([[2, closed('aaa:1', 'Red', 'Not a cheat')]]);
+    expect(items()[0].read).toBe(true);
+    const { reports } = await batch([[3, '[Report] {"key":"aaa:1","open":true}']], 'old');
+    expect(items()[0]).toMatchObject({ read: false, closedBy: null, note: null });
+    expect(reports!.list[0].closed).toBeNull();
+  });
+
+  it('200 for a game that does not say, 500 at most', async () => {
+    getDb().transaction(() => { for (let i = 0; i < 520; i++) old(`many:${i}`, 1, `r${i}`); })();
+    const count = async (reports_max?: number) => {
+      const res = await POST(new Request('http://localhost/api/v2/ingest', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ game_version: '3.7.0', boot: 'aaa', lines: [], reports_rev: '', ...(reports_max === undefined ? {} : { reports_max }) }),
+      }));
+      return ((await res.json()) as Answer).reports!.list.length;
+    };
+    expect([await count(), await count(500), await count(9000)]).toEqual([200, 500, 500]);
   });
 });
 

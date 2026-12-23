@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { FeedbackEntry, FeedbackItem, ReportGroup } from '@/lib/feedback';
+import { countReports, type FeedbackEntry, type FeedbackItem, type ReportGroup } from '@/lib/feedback';
 import { isReport } from '@/lib/feedback-detail';
 import { shownName } from '@/lib/player-name';
 import type { T } from '@/lib/i18n';
@@ -13,6 +13,11 @@ import { KindChip } from './KindChip';
 import { LinkedText } from './LinkedText';
 import { TeamMark } from './TeamMark';
 import { reportingTeams, type Team, teamOf } from '@/lib/teams';
+
+/** A closed report stays readable, greyed out; it comes back to full strength under the pointer or the keyboard. */
+export const closedLook = 'opacity-70 grayscale transition-opacity hover:opacity-100 focus-within:opacity-100';
+/** Closed reports shown under a player before the rest folds. */
+const CLOSED_SHOWN = 5;
 
 const nameLink = 'underline decoration-line underline-offset-2 hover:decoration-text';
 
@@ -43,6 +48,9 @@ export function FeedbackList({ entries, filtered, teams = [], names = {}, t }: {
 function PlayerReports({ g, teams, names, t }: { g: ReportGroup; teams: Team[]; names: Record<number, string>; t: T }) {
   const name = shownName(g.target.name, g.target.steamId) ?? g.target.steamId;
   const unread = g.reports.filter((f) => !f.read);
+  const closed = g.reports.filter((f) => f.read);
+  const count = countReports(g.reports);
+  const rows = (list: FeedbackItem[]) => list.map((f) => <FeedbackRow key={f.id} f={f} teams={teams} names={names} t={t} inGroup />);
   const types = [...new Set(g.reports.map((f) => f.type))];
   // a known team says it for sure: the guess from the times is only for players without one
   const sameTeam = reportingTeams(g.reports, teams);
@@ -52,7 +60,8 @@ function PlayerReports({ g, teams, names, t }: { g: ReportGroup; teams: Team[]; 
         <span className="text-xs font-bold text-muted">{t.feedback.target}</span>
         <TeamMark team={teamOf(teams, g.target.steamId)} t={t} />
         <Link href={`/players/${g.target.steamId}`} className={`min-w-0 text-lg font-bold text-text ${nameLink}`}>{name}</Link>
-        <span className="min-w-0 font-bold text-text">{t.feedback.reported(g.reports.length, g.reporters)}</span>
+        <span className="min-w-0 font-bold text-text">{t.feedback.reported(count.total, g.reporters)}</span>
+        <span className="num min-w-0 text-sm text-muted">{t.feedback.tally(count.open, count.closed)}</span>
         {types.map((k) => <KindChip key={k} chip="death" label={t.feedback.types[k]} className="flex-none" />)}
         {sameTeam.map(({ team, names }) => (
           <span key={`${team.server}:${team.team}`} className="flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-warn">
@@ -60,18 +69,29 @@ function PlayerReports({ g, teams, names, t }: { g: ReportGroup; teams: Team[]; 
           </span>
         ))}
         {g.together > 1 && !sameTeam.length ? <span className="min-w-0 text-sm font-bold text-warn">{t.feedback.together(g.together)}</span> : null}
-        {unread.length ? <span className="num flex-none text-xs font-bold">{t.feedback.unreadBadge(unread.length)}</span> : null}
         <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
           {unread.length ? (
             <Link data-admin href={banHref(g.target.steamId, `report:${unread[0].id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
               {t.bans.open}<span className="sr-only"> {name}</span>
             </Link>
           ) : null}
-          {unread.length > 1 ? <FeedbackReadButton ids={unread.map((f) => f.id)} read={false} label={t.feedback.markAllRead} report cheat={g.reports.some((f) => f.type !== 'behaviour')} /> : null}
+          {unread.length > 1 ? <FeedbackReadButton ids={unread.map((f) => f.id)} read={false} label={t.feedback.closeAll} report cheat={g.reports.some((f) => f.type !== 'behaviour')} /> : null}
         </span>
       </div>
       <ol aria-label={t.feedback.reportsOf(name)} className="mt-2 ml-1 border-l border-line pl-3">
-        {g.reports.map((f) => <FeedbackRow key={f.id} f={f} teams={teams} names={names} t={t} inGroup />)}
+        {rows(unread)}
+        {closed.length ? (
+          <li className="min-w-0 border-t border-line/60 py-2 first:border-t-0">
+            <span className="text-xs font-bold text-muted">{t.feedback.closedOnes(closed.length)}</span>
+            <ol aria-label={t.feedback.closedOnes(closed.length)}>{rows(closed.slice(0, CLOSED_SHOWN))}</ol>
+            {closed.length > CLOSED_SHOWN ? (
+              <details>
+                <summary className="min-h-9 cursor-pointer py-2 text-[13px] font-bold text-muted hover:text-text">{t.feedback.older(closed.length - CLOSED_SHOWN)}</summary>
+                <ol>{rows(closed.slice(CLOSED_SHOWN))}</ol>
+              </details>
+            ) : null}
+          </li>
+        ) : null}
       </ol>
     </li>
   );
@@ -86,7 +106,8 @@ export function ClosedNote({ f, t }: { f: Pick<FeedbackItem, 'read' | 'closedBy'
 function FeedbackRow({ f, teams, names, t, inGroup = false }: { f: FeedbackItem; teams: Team[]; names: Record<number, string>; t: T; inGroup?: boolean }) {
   const who = f.actorName?.trim() || t.common.unknown;
   const hasPos = f.x !== null && f.y !== null && f.z !== null;
-  const bar = f.read ? 'text-muted' : inGroup ? '' : 'border-l-4 border-l-accent-bright pl-3';
+  const report = f.target !== null && isReport(f.type);
+  const bar = f.read ? `text-muted ${report ? closedLook : ''}` : inGroup ? '' : 'border-l-4 border-l-accent-bright pl-3';
   return (
     <li
       id={`report-${f.id}`} data-read={f.read}
@@ -107,14 +128,14 @@ function FeedbackRow({ f, teams, names, t, inGroup = false }: { f: FeedbackItem;
       ) : null}
       {f.version ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.version} </span>v{f.version}{f.mode ? ` ${f.mode[0].toUpperCase()}${f.mode.slice(1)}` : ''}</span> : null}
       {hasPos ? <span className="num flex-none text-xs text-muted"><span className="sr-only">{t.feedback.position} </span>{f.x} {f.y} {f.z}</span> : null}
-      <span className="flex-none text-xs font-bold">{f.read ? t.feedback.isRead : t.feedback.isUnread}</span>
+      <span className="flex-none text-xs font-bold">{report ? (f.read ? t.feedback.reportClosed : t.feedback.reportOpen) : f.read ? t.feedback.isRead : t.feedback.isUnread}</span>
       <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
         {f.target && isReport(f.type) && !f.read && !inGroup ? (
           <Link data-admin href={banHref(f.target.steamId, `report:${f.id}`)} className="text-[13px] font-bold underline underline-offset-2 hover:text-text">
             {t.bans.open}<span className="sr-only"> {shownName(f.target.name, f.target.steamId)}</span>
           </Link>
         ) : null}
-        <FeedbackReadButton id={f.id} read={f.read} report={f.target !== null && isReport(f.type)} cheat={f.type !== 'behaviour'} />
+        <FeedbackReadButton id={f.id} read={f.read} report={report} cheat={f.type !== 'behaviour'} />
       </span>
       <span className={`order-last min-w-0 basis-full whitespace-pre-wrap break-words text-base ${f.read ? '' : 'text-text'}`}><LinkedText text={f.text} /></span>
       <ClosedNote f={f} t={t} />

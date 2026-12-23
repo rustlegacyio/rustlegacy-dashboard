@@ -72,7 +72,7 @@ export function FeedbackReadButton({ id, ids, read, label, report = false, cheat
       {noted && !open ? <button type="button" onClick={() => setOpen(true)} disabled={busy} className={button}>{t.feedback.addNote}</button> : null}
       {noted && cheat ? <button type="button" onClick={() => void send('cheat')} disabled={busy} className={button}><BusyLabel busy={spins('cheat')}>{t.feedback.notACheat}</BusyLabel></button> : null}
       <button type="button" onClick={() => void send('toggle')} disabled={busy} className={button}>
-        <BusyLabel busy={spins('toggle')}>{label ?? (read ? t.feedback.markUnread : t.feedback.markRead)}</BusyLabel>
+        <BusyLabel busy={spins('toggle')}>{label ?? (report ? (read ? t.feedback.reopen : t.feedback.closeReport) : read ? t.feedback.markUnread : t.feedback.markRead)}</BusyLabel>
       </button>
     </span>
   );

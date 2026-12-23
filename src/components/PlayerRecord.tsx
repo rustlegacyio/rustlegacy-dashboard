@@ -5,7 +5,8 @@ import { banHref, MAX_MINUTES } from '@/lib/moderation-shared';
 import type { RecordItem } from '@/lib/player-record';
 import { serverLabel } from '@/lib/server-label';
 import { EmptyState } from './EmptyState';
-import { ClosedNote } from './FeedbackList';
+import { countReports } from '@/lib/feedback';
+import { ClosedNote, closedLook } from './FeedbackList';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
 import { LinkedText } from './LinkedText';
@@ -23,7 +24,16 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, t }: {
   const servers = (ids: number[]) => ids.map(server).join(', ');
   if (items.length === 0) return <EmptyState title={r.noneTitle} reason={r.none} />;
   const minutes = (m: number | null) => (m === 0 ? t.bans.permanent : m === null ? '' : t.duration(m * 60));
+  const reports = items.flatMap((it) => (it.kind === 'report' ? [it.report] : []));
+  const count = countReports(reports);
   return (
+    <>
+    {count.total ? (
+      <p className="pb-2 text-sm font-bold">
+        {t.feedback.reported(count.total, new Set(reports.map((f) => f.actorId ?? `#${f.id}`)).size)}
+        <span className="num ml-3 font-normal text-muted">{t.feedback.tally(count.open, count.closed)}</span>
+      </p>
+    ) : null}
     <ol aria-label={r.title}>
       {items.map((it, i) => {
         let chip: Parameters<typeof KindChip>[0]['chip'] = 'admin';
@@ -45,7 +55,7 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, t }: {
           );
           side = (
             <>
-              {f.read ? <span className="text-xs text-muted">{t.feedback.isRead}</span> : <Link data-admin href={banHref(steamId, `report:${f.id}`)} className={link}>{t.bans.open}</Link>}
+              {f.read ? <span className="text-xs text-muted">{t.feedback.reportClosed}</span> : <Link data-admin href={banHref(steamId, `report:${f.id}`)} className={link}>{t.bans.open}</Link>}
               <FeedbackReadButton id={f.id} read={f.read} report cheat={f.type !== 'behaviour'} />
             </>
           );
@@ -99,7 +109,7 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, t }: {
           side = <span className="text-xs text-muted">{it.ban.by ? t.admin.by(it.ban.by) : r.inGame}</span>;
         }
         return (
-          <li key={`${it.kind}-${it.ts}-${where}-${label}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-2">
+          <li key={`${it.kind}-${it.ts}-${where}-${label}-${i}`} className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-2 ${it.kind === 'report' && it.report.read ? closedLook : ''}`}>
             <time dateTime={new Date(it.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(it.ts)}</time>
             <KindChip chip={chip} label={label} className="flex-none" />
             <span className="num min-w-0 max-w-full flex-none break-words text-xs text-muted">{where}</span>
@@ -109,5 +119,6 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, t }: {
         );
       })}
     </ol>
+    </>
   );
 }

@@ -21,6 +21,8 @@ const schema = z.object({
   token: z.string().max(200).optional(),
   // the state of the reports this server last took (lib/report-sync), '' for none yet; absent from games before the sync
   reports_rev: z.string().max(64).optional(),
+  // how many reports it keeps, closed ones included
+  reports_max: uint.optional(),
 });
 const err = (status: number, error: string) => Response.json({ error }, { status });
 
@@ -64,6 +66,6 @@ export async function POST(req: Request): Promise<Response> {
   void notifyStaffLog(db, body.batch, canGameBan());
   const commands = pendingAnnouncements(db, now, [server]).map(({ id, kind, text, to }) => ({ id, kind, text, to }));
   // read after the batch was applied: the answer already counts the reports closed in it
-  const reports = b.reports_rev === undefined ? null : gameReports(db, server, now);
+  const reports = b.reports_rev === undefined ? null : gameReports(db, server, now, b.reports_max);
   return Response.json({ ...result, commands, ...(reports && reports.rev !== b.reports_rev ? { reports } : {}) });
 }

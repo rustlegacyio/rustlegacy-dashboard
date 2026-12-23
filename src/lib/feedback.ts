@@ -58,8 +58,11 @@ function toFeedbackItem(r: FeedbackRow): FeedbackItem {
   };
 }
 
+/** Reports shown about one player, closed ones included: a closed report is history, never dropped to make the page shorter. */
+const KEPT_PER_PLAYER = 500;
+
 /** The latest reports naming `steamId` (every server), newest first: the player page. */
-export function getReportsAgainst(db: Db, steamId: string, limit = 20): FeedbackItem[] {
+export function getReportsAgainst(db: Db, steamId: string, limit = KEPT_PER_PLAYER): FeedbackItem[] {
   if (!/^\d{17}$/.test(steamId)) return [];
   const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
   const rows = db
@@ -73,7 +76,7 @@ export function getReportsAgainst(db: Db, steamId: string, limit = 20): Feedback
 }
 
 /** The reports naming each of `steamIds` (every server), newest first, at most `perPlayer` each: one pass over the reports for the page. */
-export function getReportsAgainstAll(db: Db, steamIds: string[], perPlayer = 50): Map<string, FeedbackItem[]> {
+export function getReportsAgainstAll(db: Db, steamIds: string[], perPlayer = KEPT_PER_PLAYER): Map<string, FeedbackItem[]> {
   const out = new Map<string, FeedbackItem[]>(steamIds.map((id) => [id, []]));
   if (steamIds.length === 0) return out;
   const cols = EVENT_COLUMNS.split(',').map((c) => `e.${c.trim()}`).join(', ');
@@ -143,6 +146,32 @@ export function reportedTogether(reports: Pick<FeedbackItem, 'id' | 'ts' | 'acto
     best = Math.max(best, who.size);
   }
   return best;
+}
+
+/** What a player added later to a report of theirs (the game's PlayerReports.Added): a line of its own, not one more report. */
+const ADDED = 'Adds to their report: ';
+
+/** How many times a player was reported, and how many of those are open or closed; additions to a report do not count. */
+export function countReports(reports: Pick<FeedbackItem, 'text' | 'read'>[]): { total: number; open: number; closed: number } {
+  const made = reports.filter((f) => !f.text.startsWith(ADDED));
+  const closed = made.filter((f) => f.read).length;
+  return { total: made.length, open: made.length - closed, closed };
+}
+
+const reportTotals = new WeakMap<Db, { state: string; totals: Map<string, number> }>();
+/** How many times each player was ever reported, on every server and the website. Read again only when a report came or went. */
+export function totalReports(db: Db): Map<string, number> {
+  const { last, n } = db.prepare("SELECT MAX(id) AS last, COUNT(*) AS n FROM events WHERE kind = 'FEEDBACK'").get() as { last: number | null; n: number };
+  const state = `${last}:${n}`;
+  const known = reportTotals.get(db);
+  if (known?.state === state) return known.totals;
+  const totals = new Map<string, number>();
+  for (const { detail } of db.prepare("SELECT detail FROM events WHERE kind = 'FEEDBACK' AND detail LIKE '% target=%'").iterate() as Iterable<{ detail: string }>) {
+    const d = parseFeedbackDetail(detail);
+    if (d.target && isReport(d.type) && !d.text.startsWith(ADDED)) totals.set(d.target.steamId, (totals.get(d.target.steamId) ?? 0) + 1);
+  }
+  reportTotals.set(db, { state, totals });
+  return totals;
 }
 
 /** Every report about one player, newest first, with what a moderator reads first. */
