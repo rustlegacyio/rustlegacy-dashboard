@@ -4,19 +4,20 @@ import type { Db } from './db/client';
 import { call, plain } from './discord-status';
 import { activeServerIds } from './servers';
 
-/** What we read of a Ko-fi payment (https://ko-fi.com/manage/webhooks). The amount, e-mail and message are never kept nor shown. */
+/** What we read of a Ko-fi payment (https://ko-fi.com/manage/webhooks). The amount, e-mail, message and from_name are never kept nor shown:
+ * from_name can be the donor's real name. discord_username is only there when the donor linked Discord on Ko-fi. */
 export const kofiSchema = z.object({
   verification_token: z.string(),
   message_id: z.string().min(1).max(100),
   is_public: z.boolean(),
-  from_name: z.string().nullish(),
+  discord_username: z.string().nullish(),
 });
 export type KofiPayment = z.infer<typeof kofiSchema>;
 
-/** The donor typed this name and everyone will read it: letters, digits and a few signs, so no link, mention or markup. */
-export function donorName(p: Pick<KofiPayment, 'is_public' | 'from_name'>): string | null {
+/** The donor's Discord name, without the old « #1234 ». Everyone will read it: letters, digits and a few signs, so no link, mention or markup. */
+export function donorName(p: Pick<KofiPayment, 'is_public' | 'discord_username'>): string | null {
   if (!p.is_public) return null;
-  const name = (p.from_name ?? '').replace(/[^\p{L}\p{M}\p{N} ._'-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const name = (p.discord_username ?? '').replace(/#\d+$/, '').replace(/[^\p{L}\p{M}\p{N} ._'-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   return [...name].slice(0, 40).join('').trim() || null;
 }
 

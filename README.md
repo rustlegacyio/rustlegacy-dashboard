@@ -296,7 +296,8 @@ Setup: set the application's Interactions Endpoint URL to `https://<your-dashboa
 <br>
 
 Each Ko-fi payment, monthly ones included, is thanked once in the chat of every active server and in a Discord channel. Only
-the donor's name shows, never the amount, message or e-mail; a private donation is thanked as "Someone".
+the donor's Discord name shows, never the name on the payment, the amount, message or e-mail. A private donation, or one from
+a donor who has not linked Discord on Ko-fi, is thanked as "Someone".
 
 Setup: on ko-fi.com/manage/webhooks, set the webhook URL to `https://<your-dashboard>/api/discord/kofi` and copy the
 verification token (under Advanced) into `KOFI_TOKEN`. `KOFI_CHANNEL_ID` is the channel; the bot (`DISCORD_BOT_TOKEN`) needs

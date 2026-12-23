@@ -27,7 +27,7 @@ afterEach(() => {
 
 const payment = {
   verification_token: TOKEN, message_id: 'm1', timestamp: '2026-12-17T12:00:00Z', type: 'Donation', is_public: true,
-  from_name: 'Jo_Example', message: 'Good luck! @everyone', amount: '3.00', currency: 'EUR', email: 'jo@example.com',
+  from_name: 'Real Name', discord_username: 'jo_example', discord_userid: '42', message: 'Good luck! @everyone', amount: '3.00', currency: 'EUR', email: 'jo@example.com',
 };
 const post = (over: object = {}) => POST(new Request('http://localhost/api/discord/kofi', {
   method: 'POST', body: new URLSearchParams({ data: JSON.stringify({ ...payment, ...over }) }),
@@ -41,22 +41,28 @@ describe('Ko-fi webhook', () => {
     const servers = activeServerIds(getDb());
     expect(servers.length).toBeGreaterThan(0);
     expect(said().map((a) => a.server)).toEqual(servers);
-    expect(said()[0]).toMatchObject({ kind: 'say', text: 'Thank you Jo_Example for supporting the servers on Ko-fi! ko-fi.com/example' });
+    expect(said()[0]).toMatchObject({ kind: 'say', text: 'Thank you jo_example for supporting the servers on Ko-fi! ko-fi.com/example' });
     expect((fetchMock.mock.calls[0] as [string])[0]).toContain('/channels/42/messages');
-    expect(discord()).toEqual({ content: '❤️ Thank you Jo\\_Example for supporting the servers on Ko-fi! <https://ko-fi.com/example>', allowed_mentions: { parse: [] } });
+    expect(discord()).toEqual({ content: '❤️ Thank you jo\\_example for supporting the servers on Ko-fi! <https://ko-fi.com/example>', allowed_mentions: { parse: [] } });
   });
 
   it('shows no link when KOFI_URL is not set', async () => {
     delete process.env.KOFI_URL;
     await post();
-    expect(said()[0].text).toBe('Thank you Jo_Example for supporting the servers on Ko-fi!');
+    expect(said()[0].text).toBe('Thank you jo_example for supporting the servers on Ko-fi!');
     expect(discord().content).toMatch(/on Ko-fi!$/);
   });
 
   it('names nobody when the donor chose to stay private', async () => {
     await post({ is_public: false });
-    expect(said()[0].text).not.toContain('Jo');
-    expect(discord().content).not.toContain('Jo');
+    expect(said()[0].text).toMatch(/^Someone just supported/);
+    expect(discord().content).toMatch(/^❤️ Someone just supported/);
+  });
+
+  it.each([null, undefined, ''])('without a linked Discord account (%s), thanks without a name: from_name can be the real one', async (discord_username) => {
+    await post({ discord_username, discord_userid: null });
+    expect(said()[0].text).toMatch(/^Someone just supported/);
+    expect(discord().content).toMatch(/^❤️ Someone just supported/);
   });
 
   it('thanks once when Ko-fi sends the same payment again', async () => {
@@ -87,9 +93,11 @@ describe('Ko-fi webhook', () => {
   });
 
   it('cleans the name: no link, mention or markup, 40 characters', () => {
-    const name = (from_name: string | null) => donorName({ is_public: true, from_name });
+    const name = (discord_username: string | null) => donorName({ is_public: true, discord_username });
     expect(name('<b>discord.gg/abc</b> @everyone')).toBe('b discord.gg abc b everyone');
     expect(name('Жанна  d\'Arc')).toBe("Жанна d'Arc");
+    expect(name('jo.example#0')).toBe('jo.example');
+    expect(name('Jo#4105')).toBe('Jo');
     expect(name('x'.repeat(90))).toHaveLength(40);
     expect(name('🎁')).toBeNull();
     expect(name(null)).toBeNull();
