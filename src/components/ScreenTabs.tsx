@@ -10,7 +10,7 @@ import { useT } from './LangProvider';
 import { tabClass } from './tab-class';
 
 export const SCREEN_ICONS: Record<string, IconName> = {
-  '/': 'live', '/players': 'players', '/activity': 'activity', '/chat': 'chat', '/feedback': 'feedback', '/moderation': 'admin', '/bots': 'bots', '/map': 'map', '/machine': 'machine', '/logs': 'logs', '/errors': 'warn', '/servers': 'system', '/stats': 'chart', '/community': 'agent', '/usage': 'clock',
+  '/': 'live', '/players': 'players', '/activity': 'activity', '/chat': 'chat', '/feedback': 'feedback', '/moderation': 'admin', '/bots': 'bots', '/map': 'map', '/machine': 'machine', '/logs': 'logs', '/errors': 'warn', '/servers': 'system', '/stats': 'chart', '/community': 'agent', '/usage': 'clock', '/polls': 'chart',
 };
 import { useScope } from './use-scope';
 
@@ -22,7 +22,7 @@ export function ScreenTabs({ feedbackUnread = 0, community = false }: { feedback
   return (
     <nav aria-label={t.screens.label} className="order-last w-full min-w-0 lg:order-none lg:w-auto">
       <ul className="flex flex-wrap gap-1">
-        {SCREENS.filter((s) => community || (s.href !== '/community' && s.href !== '/usage')).map((s) => {
+        {SCREENS.filter((s) => community || !['/community', '/usage', '/polls'].includes(s.href)).map((s) => {
           const active = s.href === '/' ? pathname === '/' : pathname.startsWith(s.href);
           return (
             <li key={s.href} data-admin={VIEWER_PAGES.includes(s.href) ? undefined : ''}>
