@@ -125,8 +125,10 @@ const de: T = {
   },
   teams: {
     mark: (team: number, server: string, names: string) => `Team ${team} auf Server ${server}: ${names}`,
-    title: 'Team',
-    on: (server: string) => `Server ${server}`,
+    leader: 'Anführer',
+    soloOn: 'Ohne Team auf',
+    playerNone: 'Dieser Spieler hat derzeit auf keinem Server ein Team.',
+    playerAside: 'Derzeit, eines pro Server',
     same: (n: number, names: string) => `${n} aus demselben Team: ${names}`,
     list: 'Teams',
     listAside: (n: number) => `${n} Team${n > 1 ? 's' : ''} · feste Farbe pro Team`,

@@ -15,15 +15,14 @@ import { PlayerChatPanel } from './PlayerChatPanel';
 import { PlayerModeration } from './PlayerModeration';
 import { PlayerRecord } from './PlayerRecord';
 import { SuspicionLine } from './Suspicion';
-import { TeamMark } from './TeamMark';
-import Link from 'next/link';
-import type { Team } from '@/lib/teams';
+import { PlayerTeamsPanel } from './PlayerTeamsPanel';
+import type { PlayerTeams } from '@/lib/teams';
 
-export function PlayerCard({ view, chat, banParam, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams = [], serverNames = {}, t }: {
+export function PlayerCard({ view, chat, banParam, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams, serverNames = {}, t }: {
   /** Each server's name as players see it in the game. */
   serverNames?: Record<number, string>;
   /** The player's teams, one per server world. */
-  teams?: Team[];
+  teams?: PlayerTeams;
   view: PlayerView;
   /** Their messages and commands; `banParam`: `?ban=` of the page, for the links that must keep it. */
   chat: PlayerChat; banParam?: string;
@@ -90,20 +89,6 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
             {pastNames.map((n) => `${n.name} (${t.shortDateTime(n.lastSeen)})`).join(', ')}
           </p>
         ) : null}
-        {teams.map((tm) => (
-          <p key={`${tm.server}:${tm.team}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <TeamMark team={tm} t={t} />
-            <span className="text-muted">{t.teams.title} ({t.teams.on(tm.serverName)}){t.common.colon}</span>
-            {tm.members.map((m, i) => (
-              <span key={m.id}>
-                {m.id === p.steamId
-                  ? <span className="font-bold">{m.name ?? m.id}</span>
-                  : <Link href={`/players/${m.id}`} className="font-bold underline decoration-line underline-offset-2 hover:decoration-text">{m.name ?? m.id}</Link>}
-                {i < tm.members.length - 1 ? ',' : ''}
-              </span>
-            ))}
-          </p>
-        ))}
         {view.discord.length > 0 ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="text-muted">Discord</span>
@@ -124,6 +109,8 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        {teams ? <PlayerTeamsPanel steamId={p.steamId} teams={teams} t={t} /> : null}
+
         <PlayerModeration
           steamId={p.steamId} name={p.name} servers={view.moderation} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan}
           banOpen={ban !== null} evidence={ban?.evidence ?? null} defaultServer={ban?.defaultServer ?? null}

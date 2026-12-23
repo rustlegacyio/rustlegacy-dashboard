@@ -125,8 +125,10 @@ const es: T = {
   },
   teams: {
     mark: (team: number, server: string, names: string) => `Equipo ${team} en el servidor ${server}: ${names}`,
-    title: 'Equipo',
-    on: (server: string) => `servidor ${server}`,
+    leader: 'líder',
+    soloOn: 'Sin equipo en',
+    playerNone: 'Este jugador no tiene equipo en ningún servidor ahora mismo.',
+    playerAside: 'Ahora mismo, uno por servidor',
     same: (n: number, names: string) => `${n} del mismo equipo: ${names}`,
     list: 'Equipos',
     listAside: (n: number) => `${n} equipo${n > 1 ? 's' : ''} · cada equipo mantiene su color`,

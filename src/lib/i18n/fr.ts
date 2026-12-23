@@ -128,8 +128,10 @@ const fr = {
   },
   teams: {
     mark: (team: number, server: string, names: string) => `Team ${team} du serveur ${server} : ${names}`,
-    title: 'Team',
-    on: (server: string) => `serveur ${server}`,
+    leader: 'chef',
+    soloOn: 'Sans team sur',
+    playerNone: "Ce joueur n'a de team sur aucun serveur en ce moment.",
+    playerAside: 'En ce moment, une par serveur',
     same: (n: number, names: string) => `${n} de la même team : ${names}`,
     list: 'Teams',
     listAside: (n: number) => `${n} team${n > 1 ? 's' : ''} · couleur fixe tant que la team existe`,

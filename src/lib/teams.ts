@@ -1,6 +1,7 @@
 import type { Db } from './db/client';
+import { getOnline } from './queries/online';
 import { isRecord, numOrNull, safeParse, strOrNull } from './queries/util';
-import { serverLabel, serverNames } from './servers';
+import { listServers, serverLabel, serverNames } from './servers';
 
 /**
  * A team's colour, from its id alone: one hue per team, stepped by the golden ratio around the colour wheel so neighbouring ids
@@ -53,6 +54,27 @@ export function getTeams(db: Db): Team[] {
     }
   }
   return out;
+}
+
+/** One player's teams, for their page. `online`: the members connected to the team's server now, as "server:SteamID". */
+export type PlayerTeams = { teams: Team[]; online: string[]; soloOn: string[] };
+
+/**
+ * The teams of `steamId` on every active server, in the dashboard's server order, and the servers they played on without
+ * having one now (`soloOn`, their names). A server that never sent its teams is left out: nothing tells whether they have one.
+ */
+export function getPlayerTeams(db: Db, steamId: string, nowMs = Date.now()): PlayerTeams {
+  const all = getTeams(db);
+  const active = listServers(db).filter((s) => s.archivedAt === null);
+  const teams = active.map((s) => teamOf(all, steamId, s.id)).filter((t) => t !== undefined);
+  const played = new Set(db.prepare('SELECT DISTINCT server FROM sessions WHERE steam_id = ?').pluck().all(steamId) as number[]);
+  const reporting = new Set((db.prepare('SELECT server, json FROM access_snapshots').all() as { server: number; json: string }[])
+    .filter((r) => { const d = safeParse(r.json); return isRecord(d) && Array.isArray(d.teams); }).map((r) => r.server));
+  return {
+    teams,
+    online: getOnline(db, nowMs).filter((o) => teams.some((t) => t.server === o.server && t.members.some((m) => m.id === o.steamId))).map((o) => `${o.server}:${o.steamId}`),
+    soloOn: active.filter((s) => played.has(s.id) && reporting.has(s.id) && !teams.some((t) => t.server === s.id)).map((s) => s.name),
+  };
 }
 
 /** The team of `steamId` on `server`, or on any server when `server` is null (the first found). */

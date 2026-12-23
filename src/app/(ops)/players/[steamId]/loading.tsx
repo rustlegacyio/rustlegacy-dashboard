@@ -16,7 +16,7 @@ export default async function PlayerLoading() {
           </div>
         </section>
         <div aria-hidden="true" className="grid gap-5 lg:grid-cols-2">
-          {Array.from({ length: 5 }, (_, i) => <div key={i} className={`skeleton h-48 bg-panel ${i < 3 ? 'lg:col-span-2' : ''}`} />)}
+          {Array.from({ length: 6 }, (_, i) => <div key={i} className={`skeleton h-48 bg-panel ${i < 4 ? 'lg:col-span-2' : ''}`} />)}
         </div>
       </div>
     </>

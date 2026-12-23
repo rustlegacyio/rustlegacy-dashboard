@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openDb } from '@/lib/db/client';
-import { getTeams, reportingTeams, teamColor, teamOf } from '@/lib/teams';
+import { getPlayerTeams, getTeams, reportingTeams, teamColor, teamOf } from '@/lib/teams';
 import { groupMessage } from '@/lib/report-alerts';
 
 const A = '76561198000000001', B = '76561198000000002', C = '76561198000000003', D = '76561198000000004';
@@ -43,6 +43,22 @@ describe('teams', () => {
     expect(reportingTeams([r(A), r(C), r(A)], teams).map((x) => x.names)).toEqual([['Al', 'Cy']]);
     expect(reportingTeams([r(A), r(A)], teams)).toEqual([]);
     expect(reportingTeams([r(A, 3), r(C)], teams)).toEqual([]); // Al reported from #3, where Cy is in no team with him
+  });
+  it('a player\'s page: one team per active server, who is online there, and the servers they play on alone', () => {
+    const d = db();
+    const put = d.prepare('INSERT OR REPLACE INTO servers (id, name) VALUES (?, ?)');
+    for (const [id, name] of [[1, 'EU'], [2, 'Old build'], [3, 'NA']] as const) put.run(id, name);
+    const join = d.prepare('INSERT INTO sessions (steam_id, server, joined_at) VALUES (?, ?, 1)');
+    for (const s of [1, 2, 3]) { join.run(A, s); join.run(D, s); }
+    d.prepare('INSERT INTO players_snapshots (server, ts, json) VALUES (3, 1000, ?)').run(JSON.stringify([{ id: D, name: 'Di' }, { id: B, name: 'Bob' }]));
+    const al = getPlayerTeams(d, A, 2000);
+    expect(al.teams.map((t) => [t.serverName, t.team])).toEqual([['EU', 4], ['NA', 1]]);
+    expect(al.online).toEqual([`3:${D}`]);
+    expect(al.soloOn).toEqual([]); // server 2 never sent its teams: unknown, not alone
+    expect(getPlayerTeams(d, D, 2000)).toMatchObject({ teams: [{ server: 3 }], soloOn: ['EU'] });
+    d.prepare('UPDATE servers SET archived_at = 1 WHERE id = 1').run();
+    expect(getPlayerTeams(d, A, 2000).teams.map((t) => t.server)).toEqual([3]);
+    expect(getPlayerTeams(d, B, 2000)).toEqual({ teams: [], online: [], soloOn: [] });
   });
   it('the Discord message names a reporting team', () => {
     const item = (id: number, actorId: string, actorName: string) => ({

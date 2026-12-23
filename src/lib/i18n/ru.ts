@@ -126,8 +126,10 @@ const ru: T = {
   },
   teams: {
     mark: (team: number, server: string, names: string) => `Команда ${team} на сервере ${server}: ${names}`,
-    title: 'Команда',
-    on: (server: string) => `сервер ${server}`,
+    leader: 'лидер',
+    soloOn: 'Без команды на',
+    playerNone: 'Сейчас у этого игрока нет команды ни на одном сервере.',
+    playerAside: 'Сейчас, по одной на сервер',
     same: (n: number, names: string) => `${n} из одной команды: ${names}`,
     list: 'Команды',
     listAside: (n: number) => `Команд: ${n} · у команды постоянный цвет`,
