@@ -58,6 +58,12 @@ export function migrate(db: Database): void {
       SELECT actor_id, actor_name, MIN(ts), MAX(ts) FROM events
       WHERE length(actor_id) = 17 AND actor_id NOT LIKE 'bot:%' AND actor_name IS NOT NULL GROUP BY actor_id, actor_name`);
   }
+  // Players whose name was replaced by their SteamID (a ban's CLEARED line, before ingest kept the known name) get their latest one back.
+  db.exec(`DELETE FROM player_names WHERE name = steam_id;
+    UPDATE players SET name = COALESCE((SELECT n.name FROM player_names n WHERE n.steam_id = players.steam_id ORDER BY n.last_seen DESC LIMIT 1), name)
+      WHERE name = steam_id;
+    UPDATE events SET actor_name = COALESCE((SELECT name FROM players WHERE steam_id = actor_id), actor_name)
+      WHERE kind = 'CLEARED' AND actor_name = actor_id`);
   if (newAccounts) {
     db.exec(`INSERT INTO discord_accounts (steam_id, discord_id, official, linked_at)
       SELECT steam_id, discord_id, MAX(install_id IN (SELECT install_id FROM servers WHERE install_id IS NOT NULL)), MAX(linked_at)

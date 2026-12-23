@@ -51,6 +51,20 @@ describe('applyBatch', () => {
       { name: 'New', f: T0 + 1000, l: T0 + 1000 }, { name: 'Old', f: T0, l: T0 + 500 },
     ]);
   });
+  it('a line that carries the SteamID instead of the name keeps the known name', () => {
+    const cleared = (ts: number) => ({ ...act(1, 'CLEARED', A, ts), line: `12:00:00 Generic  [Activity] CLEARED ${A} (${A}) at 1 2 3 banned for cheating` });
+    applyBatch(db, body([act(1, 'JOIN', A, T0), cleared(T0 + 1000)]), T0 + 2000);
+    expect(player(db, A)!.name).toBe('Alice');
+    expect(db.prepare('SELECT name, last_seen AS l FROM player_names').all()).toEqual([{ name: 'Alice', l: T0 }]);
+    expect(db.prepare("SELECT actor_name FROM events WHERE kind = 'CLEARED'").pluck().get()).toBe('Alice');
+  });
+  it('a player first known by their SteamID takes the name of any later-received line', () => {
+    const cleared = { ...act(1, 'CLEARED', A, T0 + 1000), line: `12:00:00 Generic  [Activity] CLEARED ${A} (${A}) at 1 2 3 x` };
+    applyBatch(db, body([cleared]), T0 + 2000);
+    expect(player(db, A)!.name).toBe(A);
+    applyBatch(db, body([act(1, 'JOIN', A, T0)]), T0 + 3000);
+    expect(player(db, A)!.name).toBe('Alice');
+  });
   it('JOIN then LEAVE 90 s later closes a session with 90 s playtime', () => {
     const r = applyBatch(db, body([act(1, 'JOIN', A, T0), act(1, 'LEAVE', A, T0 + 90_000)]), T0 + 100_000);
     expect(r).toEqual({ accepted: 2, ignored: 0 });

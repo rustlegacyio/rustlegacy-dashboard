@@ -54,6 +54,24 @@ describe('db', () => {
     ]);
   });
 
+  it('gives back the latest name of players whose name was replaced by their SteamID', () => {
+    const db = openDb(':memory:');
+    const [P, Q] = ['76561198000000001', '76561198000000002'];
+    const pl = db.prepare('INSERT INTO players (steam_id, name, first_seen, last_seen) VALUES (?, ?, 1, 30)');
+    pl.run(P, P);
+    pl.run(Q, Q);
+    const nm = db.prepare('INSERT INTO player_names (steam_id, name, first_seen, last_seen) VALUES (?, ?, 1, ?)');
+    nm.run(P, 'Old', 10);
+    nm.run(P, 'New', 20);
+    nm.run(P, P, 30);
+    db.prepare("INSERT INTO events (server, ts, kind, actor_id, actor_name, cursor) VALUES (1, 30, 'CLEARED', ?, ?, 'a')").run(P, P);
+    migrate(db);
+    migrate(db);
+    expect(db.prepare('SELECT name FROM players ORDER BY steam_id').pluck().all()).toEqual(['New', Q]);
+    expect(db.prepare('SELECT name FROM player_names ORDER BY name').pluck().all()).toEqual(['New', 'Old']);
+    expect(db.prepare('SELECT actor_name FROM events').pluck().get()).toBe('New');
+  });
+
   it('adds unreadable_reason to a raw_logs table created before the column', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rl-mig-'));
     try {

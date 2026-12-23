@@ -48,13 +48,14 @@ export function applyBatch(
       `INSERT INTO players (steam_id, name, first_seen, last_seen, kills, deaths, builds)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (steam_id) DO UPDATE SET
-         name = CASE WHEN excluded.last_seen >= players.last_seen THEN excluded.name ELSE players.name END,
+         name = CASE WHEN excluded.last_seen >= players.last_seen OR players.name = players.steam_id THEN excluded.name ELSE players.name END,
          first_seen = MIN(players.first_seen, excluded.first_seen),
          last_seen = MAX(players.last_seen, excluded.last_seen),
          kills = players.kills + excluded.kills,
          deaths = players.deaths + excluded.deaths,
          builds = players.builds + excluded.builds`,
     );
+    const knownName = db.prepare('SELECT name FROM players WHERE steam_id = ?').pluck();
     const upsertName = db.prepare(
       `INSERT INTO player_names (steam_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)
        ON CONFLICT (steam_id, name) DO UPDATE SET
@@ -114,8 +115,12 @@ export function applyBatch(
       const p = parseLine(l.line);
 
       if (p.type === 'activity') {
+        // The game writes the SteamID for a player it has no name for (CLEARED: what a banned player built, often while they
+        // are away) or whose name draws nothing: that is no new name, the one already known stays.
+        const nameless = p.actorId !== null && p.actorName === p.actorId;
+        const actorName = nameless ? ((knownName.get(p.actorId) as string | undefined) ?? p.actorName) : p.actorName;
         const res = insEvent.run(
-          l.server, l.ts, p.kind, p.actorId, p.actorName, p.x, p.y, p.z, p.detail, l.cursor,
+          l.server, l.ts, p.kind, p.actorId, actorName, p.x, p.y, p.z, p.detail, l.cursor,
         );
         if (res.changes === 0) {
           ignored++;
@@ -134,8 +139,8 @@ export function applyBatch(
           const kills = p.kind === 'KILL' ? 1 : 0;
           const deaths = p.kind === 'DEATH' ? 1 : 0;
           const builds = p.kind === 'PLACE' || p.kind === 'BUILD' ? 1 : 0;
-          upsertPlayer.run(id, p.actorName, l.ts, l.ts, kills, deaths, builds);
-          upsertName.run(id, p.actorName, l.ts, l.ts);
+          upsertPlayer.run(id, actorName, l.ts, l.ts, kills, deaths, builds);
+          if (!nameless) upsertName.run(id, actorName, l.ts, l.ts);
           if (p.kind === 'JOIN') {
             closePlayerSessions(db, l.server, id, l.ts, 'restart');
             openSession(db, l.server, id, l.ts);
