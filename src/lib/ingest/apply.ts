@@ -1,5 +1,6 @@
 import { recordFeatureUses } from '../feature-uses';
 import type { Db } from '../db/client';
+import { recordInstall } from '../installs';
 import { recordServerErrors } from '../errors';
 import { closeFromAdminLine, closeFromGame } from '../report-sync';
 import { parseLine } from '../parse/line';
@@ -161,6 +162,7 @@ export function applyBatch(
         : p.type === 'players' ? `[Players] ${p.data.length} players, ${l.line.length} chars`
         : p.type === 'bots' ? `[Bots] ${p.data.length} bots, ${l.line.length} chars`
         : p.type === 'stats' ? `[Stats] ${l.line.length} chars`
+        : p.type === 'install' ? `[Install] ${String(p.data.id).slice(0, 17)}`
         : l.line;
       const reason = p.type === 'unreadable' ? p.reason : null;
       if (insRawOnce.run(l.server, l.ts, stored, reason, l.server, l.ts, stored).changes === 0) {
@@ -195,6 +197,7 @@ export function applyBatch(
       }
       else if (p.type === 'errors') recordServerErrors(db, l.server, l.ts, p.data);
       else if (p.type === 'report') closeFromGame(db, l.server, p.data, l.ts);
+      else if (p.type === 'install') recordInstall(db, l.server, l.ts, p.data);
       else if (p.type === 'access') insSnap.access.run(l.server, l.ts, JSON.stringify(p.data));
     }
 

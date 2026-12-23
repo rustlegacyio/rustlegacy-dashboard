@@ -280,4 +280,17 @@ CREATE TABLE IF NOT EXISTS sbox_samples (
   seconds_total INTEGER NOT NULL,
   sessions_total INTEGER NOT NULL
 );
+
+-- Accounts seen with each copy of the game (installs.ts): a random number the game draws once, sent to the official servers.
+-- flagged: the banned account this one was last reported with.
+CREATE TABLE IF NOT EXISTS player_installs (
+  steam_id TEXT NOT NULL,
+  install TEXT NOT NULL,
+  server INTEGER NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  flagged TEXT,
+  PRIMARY KEY (steam_id, install)
+);
+CREATE INDEX IF NOT EXISTS idx_player_installs_install ON player_installs (install);
 `;

@@ -2,6 +2,7 @@ import type { Db } from './db/client';
 import { getDb } from './db/instance';
 import { banFromDiscord } from './discord-alerts';
 import { closeReportsAgainst } from './feedback';
+import { flagSharedInstalls } from './installs';
 import { canGameBan, type GameBan, getGameBans } from './game-bans';
 
 /** Every ban from the whole game whose reason starts so was set by the anti-cheat (the server's, or the player's own game through the site). */
@@ -31,6 +32,8 @@ export function startBannedCases(): boolean {
       const bans = await getGameBans();
       if (!bans) return; // list unreadable: nothing closed rather than guessed
       const done = await closeBannedCases(getDb(), bans, Date.now());
+      const shared = flagSharedInstalls(getDb(), bans, Date.now());
+      if (shared) console.log(`bannis : ${shared} autres comptes signalés`);
       if (done.reports || done.discord) console.log(`bannis : ${done.reports} signalements lus, ${done.discord} bans Discord`);
     } catch (e) {
       console.error('bannis : passe en échec', e instanceof Error ? e.message : e);

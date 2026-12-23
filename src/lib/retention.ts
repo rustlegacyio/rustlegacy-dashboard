@@ -19,6 +19,8 @@ export const WEB_REPORT_DAYS = 365;
 export const CHAT_DAYS = 90;
 /** Sessions, 12 months after they ended; also on the privacy page. The total play time is in `players`, it stays. */
 export const SESSION_DAYS = 365;
+/** The number of a player's copy of the game, 12 months after it was last seen; also on the privacy page. */
+export const INSTALL_DAYS = 365;
 
 /**
  * Every event that holds typed chat: CHAT (public, and the team, room and plugin channels), whispers, chat commands (a plugin's
@@ -157,6 +159,7 @@ export function runRetention(db: Db, nowMs: number, promisedOnly = false): { del
   deleted.usage_events = byAge('usage_events', USAGE_DAYS);
   deleted.error_counts = byAge('error_counts', USAGE_DAYS);
   deleted.feature_uses = byAge('feature_uses', USAGE_DAYS);
+  deleted.player_installs = byAge('player_installs', INSTALL_DAYS, 'last_seen');
   deleted.web_reports = db.transaction(() => {
     // `events` also holds the game's whole history: only rows under the website's server id are reports from its form
     const old = `FROM events WHERE server = ${WEB_SERVER} AND kind = 'FEEDBACK' AND ts < ?`;
