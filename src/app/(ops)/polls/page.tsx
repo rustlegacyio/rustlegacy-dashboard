@@ -5,7 +5,7 @@ import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';
 import { segClass, segGroup } from '@/components/tab-class';
 import { getT } from '@/lib/i18n/server';
-import { answersTo, crossVotes, getPollVotes, groupsOf, POLL_CUTS } from '@/lib/polls';
+import { answersTo, crossVotes, getPollVotes, groupsOf, idsOf, POLL_CUTS } from '@/lib/polls';
 import { parseScope, scopeHref } from '@/lib/scope';
 import type { SearchParams } from '@/lib/screens/players-params';
 
@@ -37,7 +37,7 @@ export default async function PollsPage({ searchParams }: { searchParams: Promis
   const rows = crossVotes(votes, groups);
   const known = votes.filter((v) => groups(v).length > 0).length;
   const share = (n: number, of: number) => (of ? Math.round((n * 100) / of) : 0);
-  const count = (id: string) => votes.filter((v) => v.answer === id).length;
+  const count = (id: string) => votes.filter((v) => idsOf(v).includes(id)).length;
   const words = votes.filter((v) => v.comment).sort((a, b) => b.at - a.at);
   const left = Date.parse(poll.until) - Date.now();
   const changed = votes.filter((v) => v.changes > 0).length;
@@ -55,7 +55,7 @@ export default async function PollsPage({ searchParams }: { searchParams: Promis
           <a href="/polls/csv" download className="text-sm underline underline-offset-4">{p.csv}</a>
         </nav>
       </PageHead>
-      <Panel id="polls-result" title={p.result} icon="chart" aside={`${p.votes(votes.length)} · ${left > 0 ? p.closesIn(t.duration(Math.floor(left / 1000))) : p.closed}${changed ? ` · ${p.changed(changed)}` : ''}`}>
+      <Panel id="polls-result" title={p.result} icon="chart" aside={`${poll.many ? `${p.many} · ` : ''}${p.votes(votes.length)} · ${left > 0 ? p.closesIn(t.duration(Math.floor(left / 1000))) : p.closed}${changed ? ` · ${p.changed(changed)}` : ''}`}>
         <ul className="flex flex-col gap-3">
           {poll.answers.map((a) => (
             <li key={a.id} className="flex flex-col gap-1">

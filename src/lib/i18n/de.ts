@@ -658,6 +658,7 @@ const de: T = {
     cross: 'Antworten vergleichen',
     crossNote: (few: number) => `Anteil jeder Antwort in der Gruppe. Grau: unter ${few} Stimmen, zu wenig für ein Fazit.`,
     known: (n: number, of: number) => `${n} bekannte Stimmen von ${of}`,
+    many: 'Mehrfachauswahl',
     voters: 'Stimmen',
     words: 'Freie Antworten',
     wordsEmpty: 'Niemand hat eine Antwort geschrieben',

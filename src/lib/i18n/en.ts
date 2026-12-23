@@ -659,6 +659,7 @@ const en: T = {
     cross: 'Compare the answers',
     crossNote: (few: number) => `Share of each answer within the group. Greyed: under ${few} voters, too few to conclude.`,
     known: (n: number, of: number) => `${n} votes known of ${of}`,
+    many: 'several answers each',
     voters: 'Voters',
     words: 'Written answers',
     wordsEmpty: 'Nobody wrote an answer',

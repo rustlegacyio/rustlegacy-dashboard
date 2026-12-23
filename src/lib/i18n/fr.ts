@@ -663,6 +663,7 @@ const fr = {
     cross: 'Croiser les réponses',
     crossNote: (few: number) => `Part de chaque réponse dans le groupe. En gris : moins de ${few} votants, trop peu pour conclure.`,
     known: (n: number, of: number) => `${n} votes connus sur ${of}`,
+    many: 'plusieurs réponses possibles',
     voters: 'Votants',
     words: 'Réponses libres',
     wordsEmpty: 'Personne n’a écrit de réponse',

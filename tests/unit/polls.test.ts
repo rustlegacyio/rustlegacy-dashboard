@@ -19,6 +19,13 @@ describe('votes of the menu polls', () => {
     expect(rows).toEqual([{ label: '< 5 h', n: 1, counts: { yes: 1 } }, { label: '100 h +', n: 2, counts: { no: 2 } }]);
   });
 
+  it('counts a vote of several answers for each, and one voter', () => {
+    const votes = [vote('buggy+horse', { minutes: 10 }, { poll: 'v' }), vote('horse', { minutes: 10 }, { poll: 'v', player: 'q' })];
+    expect(crossVotes(votes, (v) => groupsOf(v, 'hours'))).toEqual([{ label: '< 5 h', n: 2, counts: { buggy: 1, horse: 2 } }]);
+    const poll = { id: 'v', until: '', question: 'V?', many: true, answers: [{ id: 'buggy', text: 'Buggy' }, { id: 'horse', text: 'Horse' }] };
+    expect(answersTo({ polls: [poll], votes }, poll)(vote('yes', { minutes: 1 }))).toEqual(['Buggy', 'Horse']);
+  });
+
   it('puts two polls side by side, for the players known in both', () => {
     const bases = { id: 'bases', until: '', question: 'Bases?', answers: [{ id: 'stop', text: 'Stop them' }] };
     const data: PollData = { polls: [bases], votes: [vote('stop', { minutes: 1 }, { poll: 'bases' }), vote('stop', null, { poll: 'bases' })] };

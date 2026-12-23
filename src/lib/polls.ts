@@ -1,14 +1,19 @@
 /** Votes of the polls in the game's main menu, kept by rustlegacy.io (its functions/api/poll-votes.ts), read with the token of its site feed. */
 export type PollStats = Record<string, number | string>;
 export type PollVote = {
-  poll: string; answer: string; at: number; first_at: number | null; changes: number;
+  poll: string;
+  /** Several ids joined by « + » in a poll that takes several (idsOf). */
+  answer: string; at: number; first_at: number | null; changes: number;
   /** The player's own words, with the answer "other". */
   comment: string | null;
   /** The same in every poll, and stats: only from a player who accepted the usage statistics. */
   player: string | null; stats: PollStats | null;
 };
-export type PollInfo = { id: string; until: string; question: string; answers: { id: string; text: string }[] };
+export type PollInfo = { id: string; until: string; question: string; many?: boolean; answers: { id: string; text: string }[] };
 export type PollData = { polls: PollInfo[]; votes: PollVote[] };
+
+/** The answers of one vote. */
+export const idsOf = (v: PollVote) => v.answer.split('+');
 
 /** Undefined when the site cannot be read, or this dashboard has no token for it. */
 export async function getPollVotes(): Promise<PollData | undefined> {
@@ -75,7 +80,7 @@ export function crossVotes(votes: PollVote[], groups: (v: PollVote) => string[])
   for (const v of votes) for (const label of groups(v)) {
     const row = rows.get(label) ?? { label, n: 0, counts: {} };
     row.n++;
-    row.counts[v.answer] = (row.counts[v.answer] ?? 0) + 1;
+    for (const id of idsOf(v)) row.counts[id] = (row.counts[id] ?? 0) + 1;
     rows.set(label, row);
   }
   const at = (r: CrossRow) => ORDER.indexOf(r.label);
@@ -83,11 +88,11 @@ export function crossVotes(votes: PollVote[], groups: (v: PollVote) => string[])
   return [...rows.values()].sort((a, b) => (at(a) >= 0 && at(b) >= 0 ? at(a) - at(b) : day.test(a.label) ? a.label.localeCompare(b.label) : b.n - a.n));
 }
 
-/** What the same players answered to another poll, by its answer. */
+/** What the same players answered to another poll, by its answer: one group for each they chose. */
 export function answersTo(data: PollData, poll: PollInfo): (v: PollVote) => string[] {
   const text = new Map(poll.answers.map((a) => [a.id, a.text]));
-  const said = new Map(data.votes.filter((v) => v.poll === poll.id && v.player).map((v) => [v.player, text.get(v.answer) ?? v.answer]));
-  return (v) => (v.player && said.has(v.player) ? [said.get(v.player)!] : []);
+  const said = new Map(data.votes.filter((v) => v.poll === poll.id && v.player).map((v) => [v.player, idsOf(v).map((id) => text.get(id) ?? id)]));
+  return (v) => (v.player && said.get(v.player)) || [];
 }
 
 /** Every vote as a table for a spreadsheet. A text a player wrote never starts like a formula. */

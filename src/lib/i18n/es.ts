@@ -658,6 +658,7 @@ const es: T = {
     cross: 'Comparar las respuestas',
     crossNote: (few: number) => `Parte de cada respuesta en el grupo. En gris: menos de ${few} votantes, muy pocos para concluir.`,
     known: (n: number, of: number) => `${n} votos conocidos de ${of}`,
+    many: 'varias respuestas posibles',
     voters: 'Votantes',
     words: 'Respuestas libres',
     wordsEmpty: 'Nadie ha escrito una respuesta',
