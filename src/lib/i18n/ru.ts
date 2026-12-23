@@ -745,7 +745,7 @@ const ru: T = {
       queue_joined: 'Вошли', queue_admitted: 'Получили место', queue_left: 'Ушли', queue_wait_s: 'Среднее ожидание места',
     },
     values: {
-      panel: { browser: 'Браузер серверов', host: 'Создать игру', options: 'Настройки', achievements: 'Достижения', patchnotes: 'Список изменений', hostingguide: 'Руководство по хостингу', server: 'О сервере', store: 'Магазин' },
+      panel: { browser: 'Браузер серверов', host: 'Создать игру', options: 'Настройки', achievements: 'Достижения', patchnotes: 'Список изменений', hostingguide: 'Руководство по хостингу', server: 'О сервере', store: 'Магазин', polls: 'Опросы' },
       server_tab: { official: 'Официальные', community: 'Сообщество', lobbies: 'Лобби', history: 'История' },
       filter: { all: 'Все', enhanced: 'Reforged', vanilla: 'Classic', modded: 'Modded' },
       card_tab: { server: 'Этот сервер', all: 'Все правила', compare: 'Сравнить оба' },

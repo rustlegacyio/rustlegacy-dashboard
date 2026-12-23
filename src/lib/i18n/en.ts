@@ -745,7 +745,7 @@ const en: T = {
       queue_joined: 'Joined', queue_admitted: 'Got a slot', queue_left: 'Left', queue_wait_s: 'Average wait for a slot',
     },
     values: {
-      panel: { browser: 'Server browser', host: 'Host', options: 'Options', achievements: 'Achievements', patchnotes: 'Patch notes', hostingguide: 'Hosting guide', server: 'Server details', store: 'Store' },
+      panel: { browser: 'Server browser', host: 'Host', options: 'Options', achievements: 'Achievements', patchnotes: 'Patch notes', hostingguide: 'Hosting guide', server: 'Server details', store: 'Store', polls: 'Polls' },
       server_tab: { official: 'Official', community: 'Community', lobbies: 'Lobbies', history: 'History' },
       filter: { all: 'All', enhanced: 'Reforged', vanilla: 'Classic', modded: 'Modded' },
       card_tab: { server: 'This server', all: 'All rules', compare: 'Compare the two' },

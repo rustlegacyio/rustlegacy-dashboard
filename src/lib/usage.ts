@@ -15,7 +15,7 @@ export const GRAPHICS = ['potato', 'low', 'medium', 'high', 'ultra', 'custom'].f
 
 /** Events counted once per session on the Usage page, with every value they can take, in display order. */
 export const USAGE_VALUES = {
-  panel: ['browser', 'host', 'options', 'achievements', 'patchnotes', 'hostingguide', 'server', 'store'],
+  panel: ['browser', 'host', 'options', 'achievements', 'patchnotes', 'hostingguide', 'server', 'store', 'polls'],
   server_tab: ['official', 'community', 'lobbies', 'history'],
   filter: ['all', 'enhanced', 'vanilla', 'modded'],
   card_tab: ['server', 'all', 'compare'],

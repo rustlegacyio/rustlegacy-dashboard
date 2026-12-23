@@ -749,7 +749,7 @@ const fr = {
       queue_joined: 'Entrées', queue_admitted: 'Place obtenue', queue_left: 'Abandons', queue_wait_s: 'Attente moyenne pour une place',
     },
     values: {
-      panel: { browser: 'Navigateur de serveurs', host: 'Héberger', options: 'Options', achievements: 'Succès', patchnotes: 'Notes de version', hostingguide: "Guide d'hébergement", server: 'Fiche du serveur', store: 'Boutique' },
+      panel: { browser: 'Navigateur de serveurs', host: 'Héberger', options: 'Options', achievements: 'Succès', patchnotes: 'Notes de version', hostingguide: "Guide d'hébergement", server: 'Fiche du serveur', store: 'Boutique', polls: 'Sondages' },
       server_tab: { official: 'Officiels', community: 'Communauté', lobbies: 'Lobbys', history: 'Historique' },
       filter: { all: 'Tous', enhanced: 'Reforged', vanilla: 'Classic', modded: 'Modded' },
       card_tab: { server: 'Ce serveur', all: 'Toutes les règles', compare: 'Comparer les deux' },

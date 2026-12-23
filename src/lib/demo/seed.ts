@@ -343,7 +343,7 @@ function seedUsage(db: Db, nowMs: number): void {
       const events: UsageBody['events'] = [];
       let s = 5 + Math.floor(rand() * 60);
       const after = (sec: number) => (s += 1 + Math.floor(rand() * sec));
-      for (const v of some(['browser', 'host', 'options', 'patchnotes', 'achievements', 'hostingguide', 'store'] as const, first ? 0.4 : 0.25)) events.push({ s: after(20), e: 'panel', v });
+      for (const v of some(['browser', 'host', 'options', 'patchnotes', 'achievements', 'hostingguide', 'store', 'polls'] as const, first ? 0.4 : 0.25)) events.push({ s: after(20), e: 'panel', v });
       if (i % 7 === 0) for (const v of USAGE_VALUES.store_item.slice(0, 1 + (i % 5))) events.push({ s: after(8), e: 'store_item', v });
       for (const v of some(['official', 'community', 'lobbies', 'history'] as const, 0.3)) events.push({ s: after(15), e: 'server_tab', v });
       for (const v of some(['enhanced', 'vanilla', 'all'] as const, 0.12)) events.push({ s: after(15), e: 'filter', v });

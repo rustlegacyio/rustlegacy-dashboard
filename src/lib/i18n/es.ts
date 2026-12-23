@@ -744,7 +744,7 @@ const es: T = {
       queue_joined: 'Entradas', queue_admitted: 'Plaza obtenida', queue_left: 'Abandonos', queue_wait_s: 'Espera media por una plaza',
     },
     values: {
-      panel: { browser: 'Navegador de servidores', host: 'Alojar', options: 'Opciones', achievements: 'Logros', patchnotes: 'Notas de la versión', hostingguide: 'Guía de alojamiento', server: 'Ficha del servidor', store: 'Tienda' },
+      panel: { browser: 'Navegador de servidores', host: 'Alojar', options: 'Opciones', achievements: 'Logros', patchnotes: 'Notas de la versión', hostingguide: 'Guía de alojamiento', server: 'Ficha del servidor', store: 'Tienda', polls: 'Encuestas' },
       server_tab: { official: 'Oficiales', community: 'Comunidad', lobbies: 'Lobbies', history: 'Historial' },
       filter: { all: 'Todos', enhanced: 'Reforged', vanilla: 'Classic', modded: 'Modded' },
       card_tab: { server: 'Este servidor', all: 'Todas las reglas', compare: 'Comparar los dos' },
