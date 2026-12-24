@@ -772,7 +772,7 @@ const de: T = {
       trade_asked: 'Angefragt', trade_accepted: 'Angenommen', trade_refused: 'Abgelehnt', trade_refused_option: 'Durch Option abgelehnt', trade_unanswered: 'Ohne Antwort',
       trade_withdrawn: 'Zurückgezogen', trade_done: 'Abgeschlossen', trade_cancelled: 'Offen abgebrochen', trade_too_far: 'Geschlossen: zu weit weg', trade_interrupted: 'Geschlossen: Tod, Trennung…',
       drive_catamount: 'Catamount gefahren', drive_motorbike: 'Motorrad gefahren', drive_buggy: 'Buggy gefahren', drive_other: 'Anderes Fahrzeug gefahren', death_vehicle: 'Tode durch Fahrzeuge',
-      airdrop_launched: 'Flugzeuge geschickt', airdrop_opened: 'Kisten geöffnet (1 bis 3 pro Flugzeug)', kill_sight_none: 'Ohne Visier', kill_sight_holo: 'Holo-Visier', kill_sight_2x: '2x-Zielfernrohr',
+      airdrop_launched: 'Flugzeuge geschickt', airdrop_opened: 'Kisten geöffnet (1 bis 3 pro Flugzeug)', kill_sight_none: 'Ohne Visier', kill_sight_holo: 'Holo-Visier', kill_sight_2x: '2x-Zielfernrohr', kill_sight_red_dot: 'Red-Dot-Visier', kill_sight_3x: '3x-Zielfernrohr',
       emote_wave: 'Winken', emote_thumbs_up: 'Daumen hoch', emote_dance: 'Tanz', emote_thumbs_down: 'Daumen runter', emote_coin_flip: 'Münzwurf',
       queue_joined: 'Eingereiht', queue_admitted: 'Platz erhalten', queue_left: 'Abgebrochen', queue_wait_s: 'Mittlere Wartezeit auf einen Platz',
     },

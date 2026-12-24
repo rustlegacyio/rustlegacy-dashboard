@@ -773,7 +773,7 @@ const ru: T = {
       trade_asked: 'Предложены', trade_accepted: 'Приняты', trade_refused: 'Отклонены', trade_refused_option: 'Отклонены настройкой', trade_unanswered: 'Без ответа',
       trade_withdrawn: 'Отозваны', trade_done: 'Завершены', trade_cancelled: 'Отменены в процессе', trade_too_far: 'Закрыты: слишком далеко', trade_interrupted: 'Закрыты: смерть, отключение…',
       drive_catamount: 'Поездки на Catamount', drive_motorbike: 'Поездки на мотоцикле', drive_buggy: 'Поездки на багги', drive_other: 'Поездки на другом транспорте', death_vehicle: 'Смерти от транспорта',
-      airdrop_launched: 'Самолётов отправлено', airdrop_opened: 'Ящиков открыто (1–3 с самолёта)', kill_sight_none: 'Без прицела', kill_sight_holo: 'Голографический прицел', kill_sight_2x: 'Прицел 2x',
+      airdrop_launched: 'Самолётов отправлено', airdrop_opened: 'Ящиков открыто (1–3 с самолёта)', kill_sight_none: 'Без прицела', kill_sight_holo: 'Голографический прицел', kill_sight_2x: 'Прицел 2x', kill_sight_red_dot: 'Коллиматорный прицел', kill_sight_3x: 'Прицел 3x',
       emote_wave: 'Помахать', emote_thumbs_up: 'Палец вверх', emote_dance: 'Танец', emote_thumbs_down: 'Палец вниз', emote_coin_flip: 'Орёл или решка',
       queue_joined: 'Вошли', queue_admitted: 'Получили место', queue_left: 'Ушли', queue_wait_s: 'Среднее ожидание места',
     },

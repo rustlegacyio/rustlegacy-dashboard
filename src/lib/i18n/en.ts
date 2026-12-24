@@ -773,7 +773,7 @@ const en: T = {
       trade_asked: 'Asked', trade_accepted: 'Accepted', trade_refused: 'Refused', trade_refused_option: 'Refused by the option', trade_unanswered: 'Not answered',
       trade_withdrawn: 'Taken back', trade_done: 'Done', trade_cancelled: 'Cancelled while open', trade_too_far: 'Closed: too far', trade_interrupted: 'Closed: death, disconnection…',
       drive_catamount: 'Catamount driven', drive_motorbike: 'Motorbike driven', drive_buggy: 'Buggy driven', drive_other: 'Other vehicle driven', death_vehicle: 'Deaths by vehicle',
-      airdrop_launched: 'Planes sent', airdrop_opened: 'Crates opened (1 to 3 per plane)', kill_sight_none: 'No sight', kill_sight_holo: 'Holo sight', kill_sight_2x: '2x scope',
+      airdrop_launched: 'Planes sent', airdrop_opened: 'Crates opened (1 to 3 per plane)', kill_sight_none: 'No sight', kill_sight_holo: 'Holo sight', kill_sight_2x: '2x scope', kill_sight_red_dot: 'Red dot sight', kill_sight_3x: '3x scope',
       emote_wave: 'Wave', emote_thumbs_up: 'Thumbs up', emote_dance: 'Dance', emote_thumbs_down: 'Thumbs down', emote_coin_flip: 'Coin flip',
       queue_joined: 'Joined', queue_admitted: 'Got a slot', queue_left: 'Left', queue_wait_s: 'Average wait for a slot',
     },

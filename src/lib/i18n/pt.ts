@@ -773,7 +773,7 @@ const pt: T = {
       trade_asked: 'Pedidas', trade_accepted: 'Aceitas', trade_refused: 'Recusadas', trade_refused_option: 'Recusadas pela opção', trade_unanswered: 'Sem resposta',
       trade_withdrawn: 'Retiradas', trade_done: 'Concluídas', trade_cancelled: 'Canceladas em aberto', trade_too_far: 'Fechadas: longe demais', trade_interrupted: 'Fechadas: morte, desconexão…',
       drive_catamount: 'Catamount dirigido', drive_motorbike: 'Moto dirigida', drive_buggy: 'Buggy dirigido', drive_other: 'Outro veículo dirigido', death_vehicle: 'Mortes por veículo',
-      airdrop_launched: 'Aviões enviados', airdrop_opened: 'Caixas abertas (1 a 3 por avião)', kill_sight_none: 'Sem mira', kill_sight_holo: 'Mira holo', kill_sight_2x: 'Mira 2x',
+      airdrop_launched: 'Aviões enviados', airdrop_opened: 'Caixas abertas (1 a 3 por avião)', kill_sight_none: 'Sem mira', kill_sight_holo: 'Mira holo', kill_sight_2x: 'Mira 2x', kill_sight_red_dot: 'Mira red dot', kill_sight_3x: 'Mira 3x',
       emote_wave: 'Acenar', emote_thumbs_up: 'Polegar para cima', emote_dance: 'Dança', emote_thumbs_down: 'Polegar para baixo', emote_coin_flip: 'Cara ou coroa',
       queue_joined: 'Entradas', queue_admitted: 'Vaga obtida', queue_left: 'Desistências', queue_wait_s: 'Espera média por uma vaga',
     },

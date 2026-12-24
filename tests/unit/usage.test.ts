@@ -49,7 +49,7 @@ describe('the closed list of events', () => {
     }
   });
 
-  it('takes the store panel of 3.6.0: one refused value would refuse the whole batch', () => {
+  it('takes the store panel of 3.6.0', () => {
     expect(usageSchema.safeParse(body([{ s: 4, e: 'panel', v: 'browser' }, { s: 5, e: 'panel', v: 'store' }, { s: 6, e: 'panel', v: 'polls' }])).success).toBe(true);
   });
 
@@ -356,9 +356,12 @@ describe('POST /api/usage', () => {
     delete process.env.TELEMETRY_ENABLED;
     expect((await post(body(panels(1)))).status).toBe(404);
   });
-  it('200 and stored; 400 and nothing stored when one event of the batch is wrong', async () => {
-    expect((await post(body(panels(2)))).status).toBe(200);
-    expect((await post(body([...panels(1, 10), { s: 1, e: 'panel', v: 'nope' }]))).status).toBe(400);
+  it('200 and stored; an event not known yet goes alone, and the Errors page says which kind; 400 when nothing is left', async () => {
+    expect((await post(body([...panels(2), { s: 1, e: 'panel', v: 'nope' }, { s: 2, e: 'a name', v: 'x' }]))).status).toBe(200);
+    expect(getDb().prepare('SELECT grp, type, place FROM error_counts ORDER BY place').all()).toEqual([
+      { grp: 'warning', type: 'UnknownEvent', place: 'UsageStats/event' }, { grp: 'warning', type: 'UnknownEvent', place: 'UsageStats/panel' },
+    ]);
+    expect((await post(body([{ s: 1, e: 'panel', v: 'nope' }]))).status).toBe(400);
     expect((await post('nope')).status).toBe(400);
     expect(rows(getDb())).toBe(2);
   });

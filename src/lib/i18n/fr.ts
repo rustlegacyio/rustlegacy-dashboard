@@ -777,7 +777,7 @@ const fr = {
       trade_asked: 'Demandés', trade_accepted: 'Acceptés', trade_refused: 'Refusés', trade_refused_option: 'Refusés par l’option', trade_unanswered: 'Sans réponse',
       trade_withdrawn: 'Demande retirée', trade_done: 'Terminés', trade_cancelled: 'Annulés en cours', trade_too_far: 'Fermés : trop loin', trade_interrupted: 'Fermés : mort, déconnexion…',
       drive_catamount: 'Catamount conduite', drive_motorbike: 'Moto conduite', drive_buggy: 'Buggy conduit', drive_other: 'Autre véhicule conduit', death_vehicle: 'Morts par véhicule',
-      airdrop_launched: 'Avions envoyés', airdrop_opened: 'Caisses ouvertes (1 à 3 par avion)', kill_sight_none: 'Sans viseur', kill_sight_holo: 'Viseur holo', kill_sight_2x: 'Lunette 2x',
+      airdrop_launched: 'Avions envoyés', airdrop_opened: 'Caisses ouvertes (1 à 3 par avion)', kill_sight_none: 'Sans viseur', kill_sight_holo: 'Viseur holo', kill_sight_2x: 'Lunette 2x', kill_sight_red_dot: 'Viseur point rouge', kill_sight_3x: 'Lunette 3x',
       emote_wave: 'Saluer', emote_thumbs_up: 'Pouce levé', emote_dance: 'Danse', emote_thumbs_down: 'Pouce baissé', emote_coin_flip: 'Pile ou face',
       queue_joined: 'Entrées', queue_admitted: 'Place obtenue', queue_left: 'Abandons', queue_wait_s: 'Attente moyenne pour une place',
     },
