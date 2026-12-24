@@ -10,7 +10,7 @@ export const PLAYED_MARKS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
 /** UsageRules.SettingsKey: render and grass distance (%), displacement, shadows (0-5), anti-aliasing, bloom, occlusion, sun shafts, Enhanced, Legacy lighting. */
 export const SETTINGS_KEY = /^r(\d{1,3})g(\d{1,3})d([01])s([0-5])a([01])b([01])o([01])h([01])e([01])l([01])$/;
 export const OS = ['windows11', 'windows10', 'other'] as const;
-export const LANGS = ['en', 'de', 'es', 'fr', 'it', 'pt', 'ru'] as const;
+export const LANGS = ['en', 'de', 'es', 'fr', 'it', 'pl', 'pt', 'ru', 'tr', 'uk'] as const;
 export const GRAPHICS = ['potato', 'low', 'medium', 'high', 'ultra', 'custom'].flatMap((level) => [`${level}:enhanced`, `${level}:legacy`]);
 
 /** Events counted once per session on the Usage page, with every value they can take, in display order. */

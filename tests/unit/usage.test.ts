@@ -36,6 +36,7 @@ describe('the closed list of events', () => {
       { s: 0, e: 'crash', v: 'lobby:modded', n: 20 }, { s: 90, e: 'settings', v: 'r40g100d1s4a1b1o1h1e0l1', n: 72 },
       { s: 90, e: 'gpu_ms', v: 'low:legacy', n: 7 }, { s: 90, e: 'stutter', v: 'low:legacy', n: 0 }, { s: 90, e: 'memory', v: 'game', n: 5871 },
     ]) expect(ok(ev), ev.e).toBe(true);
+    for (const v of ['pl', 'tr', 'uk']) expect(ok({ s: 0, e: 'lang', v }), v).toBe(true);
     for (const [e, v, lo, hi] of [
       ['fps_low', 'ultra:enhanced', 1, 1000], ['under30', 'custom:legacy', 0, 100], ['freeze', 'potato:enhanced', 0, 100_000], ['gpu_bound', 'high:legacy', 0, 100],
       ['jitter', 'official:vanilla', 0, 5000], ['net_quality', 'community:modded', 0, 100], ['net_in', 'lobby:enhanced', 0, 100_000], ['net_out', 'official:unknown', 0, 100_000],
