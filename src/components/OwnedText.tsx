@@ -6,7 +6,7 @@ import { type Team, teamOf } from '@/lib/teams';
 import { TeamMark } from './TeamMark';
 
 const link = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
-const TINT: Record<Relation, string> = { own: 'join', team: 'team', teamNow: 'team', guest: 'death', others: 'kill', notTeamNow: 'kill' };
+const TINT: Record<Relation, string> = { own: 'join', team: 'team', teamNow: 'team', friend: 'death', others: 'kill', notTeamNow: 'kill' };
 
 function Owner({ id, names }: { id: string; names: Record<string, string> }) {
   return <Link href={`/players/${id}`} title={id} className={link}>{shownName(names[id], id)}</Link>;
@@ -34,12 +34,12 @@ const SHOWN = 4;
 /** « Went through: someone else's 5 (Bob 3, Al 2) · their team's 2 »: whose things, before reading the lines. */
 export function OwnershipLine({ label, tally, names, t }: { label: string; tally: Tally | null; names: Record<string, string>; t: T }) {
   if (!tally) return null;
-  const { others, team, own, guest, old } = tally;
+  const { others, team, own, friend, old } = tally;
   const total = others.reduce((n, o) => n + o.lines, 0);
   const rest = others.length - SHOWN;
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <span className="text-muted">{label}{t.common.colon}</span>
+      <span className="text-muted">{label}</span>
       {total ? (
         <span className="inline-flex flex-wrap items-center gap-x-1.5">
           <span className="chip chip-kill w-auto!">{t.owner.others} {total}</span>
@@ -47,7 +47,7 @@ export function OwnershipLine({ label, tally, names, t }: { label: string; tally
           {rest > 0 ? <span className="text-muted">+{rest}</span> : null}
         </span>
       ) : null}
-      {guest ? <span className="chip chip-death w-auto!" title={t.owner.hint.guest}>{t.owner.guest} {guest}</span> : null}
+      {friend ? <span className="chip chip-death w-auto!" title={t.owner.hint.friend}>{t.owner.friend} {friend}</span> : null}
       {team ? <span className="chip chip-team w-auto!">{t.owner.team} {team}</span> : null}
       {own ? <span className="chip chip-join w-auto!">{t.owner.own} {own}</span> : null}
       {old ? <span className="text-xs text-muted">{t.owner.old(old)}</span> : null}

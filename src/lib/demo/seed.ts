@@ -239,9 +239,9 @@ export function seedDemo(db: Db, nowMs: number): void {
     // a warning opens its line: the agent takes the journal's prefix off
     else entries.push({ ts, line: { server: 1, cursor: `demo-1-${++cursor}`, ts, line: `Warning: [AntiCheat] ${p.name} (${p.id}) ${text}` } });
   };
-  touched(17, `went through Metal Door of ${PLAYERS[2].id} (others) at 641,-379`);
+  touched(17, `went through Metal Door of ${PLAYERS[2].id} (others) at 641,-379, strike 1/3`);
   touched(16, `Large Wood Storage of ${PLAYERS[2].id} at 643 -377 5, access=none: took Explosive Charge x2, Metal Fragments x840`, 'LOOT');
-  touched(15, `went through Wood Wall of ${PLAYERS[2].id} (others) at 645,-376`);
+  touched(15, `went through Wood Wall of ${PLAYERS[2].id} (others) at 645,-376, strike 2/3, after a raid`);
   touched(150, `went through Wood Wall of ${PLAYERS[4].id} (team) at -820,1212`);
   touched(152, `Wood Storage Box of ${PLAYERS[4].id} at -818 1213 5, access=team: took Wood x250`, 'LOOT');
   touched(155, `Bag of ${PLAYERS[0].id}, access=none: M4 x1, 556 Ammo x90`, 'PICKUP');

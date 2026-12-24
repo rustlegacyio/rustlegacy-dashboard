@@ -1,3 +1,4 @@
+import { owner } from './owner';
 import { formats } from './format';
 import type { T } from '.';
 
@@ -455,25 +456,7 @@ const pt: T = {
     pendingN: (n) => `${n} servidor${n === 1 ? '' : 'es'} aguardando`,
     inGame: 'feito no jogo',
   },
-  owner: {
-    own: "Próprio",
-    team: "Do seu team",
-    guest: "Convidado",
-    others: "De outra pessoa",
-    teamNow: "Do seu team hoje",
-    notTeamNow: "Não é do seu team hoje",
-    hint: {
-      own: "A peça ou a caixa é dele.",
-      team: "O dono estava no seu team naquele momento.",
-      guest: "O dono deu-lhe acesso a uma porta.",
-      others: "O dono não estava no seu team naquele momento.",
-      teamNow: "Linha de uma versão anterior do jogo: comparada com os teams de hoje, não com os da altura.",
-      notTeamNow: "Linha de uma versão anterior do jogo: comparada com os teams de hoje, não com os da altura.",
-    },
-    crossed: "Atravessado (30 dias)",
-    looted: "Tirado (30 dias)",
-    old: (n) => `${n} ${n === 1 ? 'linha anterior, comparada' : 'linhas anteriores, comparadas'} com os teams de hoje`,
-  },
+  owner,
   suspicion: {
     title: "Suspeitos (7 dias)",
     aside: "ainda não banidos, sem ruído",
