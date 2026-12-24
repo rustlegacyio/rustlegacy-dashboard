@@ -6,7 +6,7 @@ import { FeedRow } from './FeedRow';
 import { FreshList } from './FreshList';
 import { Panel } from './Panel';
 
-export function ActivityFeed({ events, teams = [], t }: { events: EventRow[]; teams?: Team[]; t: T }) {
+export function ActivityFeed({ events, teams = [], owners, t }: { events: EventRow[]; teams?: Team[]; owners?: Record<string, string>; t: T }) {
   return (
     <Panel id="activity-title" title={t.feed.title} icon="activity" aside={t.feed.latest}>
       {events.length === 0 ? (
@@ -17,7 +17,7 @@ export function ActivityFeed({ events, teams = [], t }: { events: EventRow[]; te
       ) : (
         <FreshList aria-live="polite" aria-relevant="additions text" aria-label={t.feed.latestLabel}>
           {events.map((e) => (
-            <FeedRow key={e.id} event={e} linkActor teams={teams} t={t} />
+            <FeedRow key={e.id} event={e} linkActor teams={teams} owners={owners} t={t} />
           ))}
         </FreshList>
       )}

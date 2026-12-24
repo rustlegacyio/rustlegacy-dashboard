@@ -231,6 +231,23 @@ export function seedDemo(db: Db, nowMs: number): void {
   report(1, 11, 7, 5, 'cheat', 'same guy, wallhack');
   report(2, 95, 4, 8, 'behaviour', 'Insults everyone in the chat since an hour.');
 
+  // Whose walls the reported player went through and whose boxes they emptied: others', their team's, their own, and a line of an older game.
+  const touched = (agoMin: number, text: string, kind?: 'LOOT' | 'PICKUP') => {
+    const p = PLAYERS[5];
+    const ts = nowMs - agoMin * MIN;
+    if (kind) add(1, ts, `[Activity] ${kind} ${p.name} (${p.id}) at 640 -380 5 ${text}`);
+    // a warning opens its line: the agent takes the journal's prefix off
+    else entries.push({ ts, line: { server: 1, cursor: `demo-1-${++cursor}`, ts, line: `Warning: [AntiCheat] ${p.name} (${p.id}) ${text}` } });
+  };
+  touched(17, `went through Metal Door of ${PLAYERS[2].id} (others) at 641,-379`);
+  touched(16, `Large Wood Storage of ${PLAYERS[2].id} at 643 -377 5, access=none: took Explosive Charge x2, Metal Fragments x840`, 'LOOT');
+  touched(15, `went through Wood Wall of ${PLAYERS[2].id} (others) at 645,-376`);
+  touched(150, `went through Wood Wall of ${PLAYERS[4].id} (team) at -820,1212`);
+  touched(152, `Wood Storage Box of ${PLAYERS[4].id} at -818 1213 5, access=team: took Wood x250`, 'LOOT');
+  touched(155, `Bag of ${PLAYERS[0].id}, access=none: M4 x1, 556 Ammo x90`, 'PICKUP');
+  touched(1500, `went through Wood Wall of ${PLAYERS[0].id} at -819,1211`);
+  touched(1510, 'went through Wood Wall (own) at 101,-40');
+
   // Bases: the game reports its foundations as one [Structures] line that replaces the previous report (fixed, no rand()).
   const foundations = (x: number, y: number, cols: number, rows: number) =>
     Array.from({ length: cols * rows }, (_, i) => [x + (i % cols) * 5, y + Math.floor(i / cols) * 5, 4]);

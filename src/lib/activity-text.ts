@@ -78,6 +78,10 @@ export function describeEvent(e: Pick<EventRow, 'kind' | 'actorName' | 'detail'>
       text = said ? v.said(who, said) : v.wrote(who);
       break;
     }
+    // whose it is comes with the owner's SteamID in the detail (OwnedText)
+    case 'LOOT':
+    case 'PICKUP':
+    case 'BROKEN': text = v.said(who, d); break;
     case 'COMMAND': text = v.command(who, d || '…'); break;
     case 'FEEDBACK': {
       const f = parseFeedbackDetail(d);

@@ -10,6 +10,8 @@ import { allAntiCheatLines, antiCheatLines } from '../queries/logs';
 import { combatProfile, type CombatProfile } from '../combat';
 import { envAdding, envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
+import { alertText, isCrossing, lootLines, ownerNames, type Tally, tally } from '../ownership';
+import { getTeams } from '../teams';
 import { escapeLike } from '../queries/util';
 import { searchKey } from '../search-key';
 import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-params';
@@ -55,6 +57,8 @@ export type PlayerView = PlayerProfile & {
   suspicion: Suspicion | null; hiddenLines: number;
   /** Their shots of the last 30 days against the other players'; null without any. */
   combat: CombatProfile | null;
+  /** Whose buildings they went through and whose loot they took over 30 days, and the names of the owners the page speaks of. */
+  crossed: Tally | null; looted: Tally | null; owners: Record<string, string>;
 };
 
 const WEEK_MS = 7 * 86_400_000;
@@ -68,8 +72,8 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const me = getOnline(db, nowMs).find((o) => o.steamId === steamId);
   const moderation = playerModeration(db, steamId, nowMs);
   const rules = envRules();
-  // with rules, read deeper: the 20 latest lines can all be weight 0 and hide the ones that count
-  const lines = antiCheatLines(db, steamId, nowMs, rules.length ? 2000 : RECORD_LINES);
+  // read deeper than shown: the 20 latest lines can all be weight 0 and hide the ones that count, and every wall gone through is counted by owner
+  const lines = antiCheatLines(db, steamId, nowMs, 2000);
   const shown = lines.filter((l) => worthShowing(l.line, rules));
   const adding = envAdding();
   const week = adding ? allAntiCheatLines(db, nowMs - WEEK_MS) : lines.filter((l) => l.ts >= nowMs - WEEK_MS);
@@ -78,7 +82,15 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
     reports: getReportsAgainst(db, steamId), antiCheat: shown.slice(0, RECORD_LINES), sanctions: playerSanctions(db, steamId),
     orders: recentModeration(db, steamId, 100), servers: moderation,
   });
-  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length, combat: combatProfile(db, steamId, nowMs) };
+  const teams = getTeams(db);
+  const alerts = lines.map((l) => ({ server: l.server, text: alertText(l.line) ?? '' }));
+  const crossed = tally(alerts.filter((a) => isCrossing(a.text)), steamId, teams);
+  const loot = lootLines(db, steamId, nowMs - 30 * 86_400_000);
+  const owners = ownerNames(db, [...alerts, ...loot].map((l) => l.text).concat(profile.events.map((e) => e.detail ?? '')));
+  return {
+    ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length,
+    crossed, looted: tally(loot, steamId, teams), owners, combat: combatProfile(db, steamId, nowMs),
+  };
 }
 
 /**

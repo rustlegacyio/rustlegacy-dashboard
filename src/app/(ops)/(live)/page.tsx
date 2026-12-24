@@ -14,6 +14,7 @@ import { getDb } from '@/lib/db/instance';
 import { getTeams } from '@/lib/teams';
 import { canGameBan, getNotice } from '@/lib/game-bans';
 import { getT } from '@/lib/i18n/server';
+import { ownerNames } from '@/lib/ownership';
 import { getLiveView } from '@/lib/live-data';
 import { liveServers, parseScope, scopeLabel, scopeTargetLabel } from '@/lib/scope';
 import { listServers } from '@/lib/servers';
@@ -80,7 +81,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         </Panel>
       ) : null}
 
-      <ActivityFeed events={admin ? v.activity : forViewer(v.activity)} teams={teams} t={t} />
+      <ActivityFeed events={admin ? v.activity : forViewer(v.activity)} teams={teams} owners={ownerNames(getDb(), v.activity.map((e) => e.detail))} t={t} />
     </>
   );
 }

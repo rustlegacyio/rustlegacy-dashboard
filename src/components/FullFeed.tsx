@@ -15,7 +15,7 @@ const btn = 'font-bold flex min-h-11 items-center bg-bar px-[18px] text-sm hover
  * The complete feed: 50 events per page, « Plus ancien » carries the last id of the page. The list is keyed by its URL: a new
  * page or filter remounts it, so only events arriving on a live refresh slide in.
  */
-export function FullFeed({ view, params, teams = [], t }: { view: ActivityView; params: ActivityParams; teams?: Team[]; t: T }) {
+export function FullFeed({ view, params, teams = [], owners, t }: { view: ActivityView; params: ActivityParams; teams?: Team[]; owners?: Record<string, string>; t: T }) {
   const filtered = params.kinds.length > 0 || params.player !== '' || params.period !== 'all' || params.scope.kind !== 'all';
   return (
     <Panel id="feed-title" title={t.feed.full} icon="activity" aside={params.beforeId ? t.feed.olderPage : t.feed.newestFirst}>
@@ -33,7 +33,7 @@ export function FullFeed({ view, params, teams = [], t }: { view: ActivityView; 
       ) : (
         <FreshList key={activityHref(params, { beforeId: params.beforeId })} aria-label={t.feed.full}>
           {view.events.map((e) => (
-            <FeedRow key={e.id} event={e} withDate linkActor teams={teams} t={t} />
+            <FeedRow key={e.id} event={e} withDate linkActor teams={teams} owners={owners} t={t} />
           ))}
         </FreshList>
       )}
