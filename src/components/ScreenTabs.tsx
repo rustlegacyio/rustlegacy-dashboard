@@ -10,7 +10,7 @@ import { useT } from './LangProvider';
 import { tabClass } from './tab-class';
 
 export const SCREEN_ICONS: Record<string, IconName> = {
-  '/': 'live', '/players': 'players', '/activity': 'activity', '/chat': 'chat', '/feedback': 'feedback', '/moderation': 'admin', '/bots': 'bots', '/map': 'map', '/machine': 'machine', '/logs': 'logs', '/errors': 'warn', '/servers': 'system', '/stats': 'chart', '/community': 'agent', '/usage': 'clock', '/polls': 'chart',
+  '/': 'live', '/players': 'players', '/activity': 'activity', '/chat': 'chat', '/feedback': 'feedback', '/moderation': 'admin', '/bots': 'bots', '/map': 'map', '/machine': 'machine', '/logs': 'logs', '/errors': 'warn', '/servers': 'system', '/stats': 'chart', '/journey': 'join', '/community': 'agent', '/usage': 'clock', '/polls': 'chart',
 };
 import { useScope } from './use-scope';
 

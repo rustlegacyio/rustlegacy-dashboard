@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   closed_by TEXT CHECK (closed_by IN ('leave', 'restart', 'snapshot'))
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_steam_id ON sessions (steam_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_joined_at ON sessions (joined_at);
 
 CREATE TABLE IF NOT EXISTS stats_snapshots (
   server INTEGER NOT NULL,

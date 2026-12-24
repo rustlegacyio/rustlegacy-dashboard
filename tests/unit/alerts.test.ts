@@ -121,6 +121,31 @@ describe('evaluateAlerts, game servers', () => {
   });
 });
 
+describe('failed entries', () => {
+  const entries = (failed: number, all: number, players = failed) => ({ entries: all, failed, players, servers: [{ id: 5, entries: all, failed }] });
+  const check = (e: ReturnType<typeof entries>, active = new Map<string, number>()) => evaluateAlerts(base({ servers: [server()], entries: e, active }), now);
+  const open = new Map([['entries', now - 60 * 60_000]]);
+  it('alerts from 8 % and 10 failed entries, from 5 players at least', () => {
+    expect(check(entries(3, 100)).alerts).toEqual([]);
+    expect(check(entries(9, 20)).alerts).toEqual([]);
+    expect(check(entries(12, 40, 4)).alerts).toEqual([]);
+    const a = check(entries(26, 106, 20));
+    expect(titles(a)).toEqual(['🔴 Players cannot get into the servers']);
+    expect(a.alerts[0].description).toContain('**25%**');
+    expect(a.alerts[0].description).toContain('(26 of 106)');
+  });
+  it('stays open without repeating, and closes under 5 % once enough players entered', () => {
+    for (const e of [entries(10, 100), entries(6, 100), entries(0, 12)]) {
+      const r = check(e, open);
+      expect(r.alerts).toEqual([]);
+      expect(r.active.has('entries')).toBe(true);
+    }
+    const r = check(entries(2, 100), open);
+    expect(titles(r)).toEqual(['✅ Players get into the servers again']);
+    expect(r.active.size).toBe(0);
+  });
+});
+
 describe('getServerLoads', () => {
   it('takes the latest players and the median frame of the last 10 min', () => {
     const db = openDb(':memory:');

@@ -68,6 +68,8 @@ export function formats(locale: string, u: Units) {
     /** "02/11/2026 20:30" in Europe/Paris (separators of the locale). */
     dateTime: (ms: number) => dateTime.format(ms).replace(',', ''),
     /** "02/11 20:30" in Europe/Paris (feeds that span several days). */
+    /** « 24/12 ». */
+    dayMonth: (ms: number) => dayMonth.format(ms),
     shortDateTime: (ms: number) => `${dayMonth.format(ms)} ${clock.format(ms)}`,
     /** "02/11 20:30:15" in Europe/Paris (log lines). */
     logTime: (ms: number) => logTime.format(ms).replace(',', ''),

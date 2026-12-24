@@ -16,6 +16,7 @@ export const SCREENS = [
   { href: '/errors', enabled: true },
   { href: '/servers', enabled: true },
   { href: '/stats', enabled: true },
+  { href: '/journey', enabled: true },
   // shown only on the official dashboard (TELEMETRY_ENABLED=1): see ScreenTabs
   { href: '/community', enabled: true },
   { href: '/usage', enabled: true },

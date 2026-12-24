@@ -1,6 +1,7 @@
 import type { Db } from './db/client';
 import { getDb } from './db/instance';
 import { call, plain } from './discord-status';
+import { type FailedEntries, FAILED_ENTRY_MS, getFailedEntries } from './entries';
 import { getAgentHealth, getMachineSeries, listMachineHosts, type MachinePoint } from './queries/machine';
 import { ALL, type Scope } from './scope';
 import { logsHref } from './screens/logs-params';
@@ -17,6 +18,11 @@ export const ALERT_QUIET_MS = 10 * 60_000;
 export const ALERT_SLOW = { on: 22, off: 18 };
 export const ALERT_PERF_WINDOW_MS = 10 * 60_000;
 const MIN_PERF_SAMPLES = 5;
+/**
+ * Share of the last hour's entries that ended within seconds. `min` and `players`: a quiet hour, or one player who tries again and
+ * again, is no outage. `offEntries`: under this many entries in the hour, the incident is not called over either.
+ */
+export const ALERT_ENTRIES = { on: 0.08, off: 0.05, min: 10, players: 5, offEntries: 30 };
 export const ALERT_INTERVAL_MS = 60_000;
 /** Embeds per message: Discord allows 10, and 6000 characters over all of them. */
 const PER_MESSAGE = 5;
@@ -45,6 +51,8 @@ export type AlertState = {
   downSince: Readonly<Record<string, number>>;
   /** Active game servers. */
   servers: readonly ServerLoad[];
+  /** Entries of the last hour on all the servers together. */
+  entries?: FailedEntries;
   /** Conditions currently announced and not yet resolved (keys of `evaluateAlerts().active`), with their start (ms). */
   active: ReadonlyMap<string, number>;
   /** Last restart counter seen per service; absent = no baseline yet. */
@@ -88,7 +96,7 @@ function duration(ms: number): string {
 }
 
 /**
- * Pure: from the current state, what to announce. A condition (silence, inactive service, disk, memory, full or slow server)
+ * Pure: from the current state, what to announce. A condition (silence, inactive service, disk, memory, full or slow server, failed entries)
  * is announced once when it appears and once when it clears, with how long it lasted. A restart is a one-off event: announced
  * when the counter goes up, with no recovery. The first time a counter is seen it is a baseline, not a restart.
  * Without `baseUrl` (the dashboard's public address) the alerts have no links.
@@ -178,6 +186,21 @@ export function evaluateAlerts(s: AlertState, now: number, baseUrl?: string): Al
       });
     }
   }
+  if (s.entries) {
+    const { entries, failed, players, servers } = s.entries;
+    const share = entries ? failed / entries : 0;
+    const over = s.active.has('entries')
+      ? entries < ALERT_ENTRIES.offEntries || share >= ALERT_ENTRIES.off
+      : share >= ALERT_ENTRIES.on && failed >= ALERT_ENTRIES.min && players >= ALERT_ENTRIES.players;
+    if (over) {
+      const most = servers.slice(0, 3).map((v) => `${plain(nameOf(v.id))} (${v.failed} of ${v.entries})`).join(', ');
+      conds.set('entries', {
+        since: now, color: COLOR.down, title: 'Players cannot get into the servers',
+        text: `**${percent(share)}** of the entries of the last hour ended within ${FAILED_ENTRY_MS / 1000} s: ${failed} of ${entries}, ${players} players (ordinary day: 3% at most).\nMost on ${most}.\nEvery server at once: suspect the last game update. One server: look at that one.`,
+        pages: [['Journey', '/journey'], ['Errors', '/errors'], ['Logs', '/logs']],
+      });
+    }
+  }
   const active = new Map<string, number>();
   for (const [k, c] of conds) {
     active.set(k, s.active.get(k) ?? c.since);
@@ -206,6 +229,7 @@ function recovery(key: string, s: AlertState): Omit<Text, 'text'> | null {
   const machine = [machinePage(Object.keys(s.machines[id]?.services ?? {}).map(serviceId))];
   switch (kind) {
     case 'silence': return { title: 'Main agent is back', pages: [['Machine', '/machine?period=1h']] };
+    case 'entries': return { title: 'Players get into the servers again', pages: [['Journey', '/journey']] };
     case 'disk': return { title: `Disk is fine again on ${machineName(id)}`, pages: machine };
     case 'memory': return { title: `Memory is fine again on ${machineName(id)}`, pages: machine };
   }
@@ -271,7 +295,7 @@ export async function runAlertCheck(db: Db, now: number, send: Send, baseUrl?: s
     Object.assign(downSince, servicesDownSince(series));
   }
   const res = evaluateAlerts(
-    { lastSeen: getAgentHealth(db)?.lastSeen ?? null, machines, downSince, servers: getServerLoads(db, now), active, restarts }, now, baseUrl,
+    { lastSeen: getAgentHealth(db)?.lastSeen ?? null, machines, downSince, servers: getServerLoads(db, now), entries: getFailedEntries(db, sinceMs, now), active, restarts }, now, baseUrl,
   );
   for (let i = 0; i < res.alerts.length; i += PER_MESSAGE) await send(res.alerts.slice(i, i + PER_MESSAGE));
   db.transaction(() => {
