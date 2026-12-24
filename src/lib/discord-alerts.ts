@@ -32,12 +32,19 @@ export function issueCode(db: Db, installId: string, serverName: string, steamId
   }
 }
 
-/** Links the code's player to this Discord user (and uses the code up); null for an unknown or expired code. */
-export function redeemCode(db: Db, code: string, discordId: string, nowMs: number, discordName: string | null = null): { server: string } | null {
+/**
+ * Links the code's player to this Discord user (and uses the code up); null for an unknown or expired code. `taken`: nothing was
+ * linked, the game account already has another Discord account (the code stays good for that one).
+ */
+export function redeemCode(db: Db, code: string, discordId: string, nowMs: number, discordName: string | null = null): { server: string; taken?: true } | null {
   return db.transaction(() => {
     const row = db.prepare('SELECT install_id, steam_id, server_name FROM discord_codes WHERE code = ? AND expires_at >= ?')
       .get(code.trim().toUpperCase(), nowMs) as { install_id: string; steam_id: string; server_name: string } | undefined;
     if (!row) return null;
+    // One Discord account per game account, the first linked from an official server (a community server's link is only a claim,
+    // it blocks nothing): a banned cheater takes their Discord account down, not those of people who typed a code they were given.
+    if (db.prepare(`SELECT 1 FROM discord_accounts WHERE steam_id = ? AND official = 1 AND discord_id <> ?
+      AND EXISTS (SELECT 1 FROM servers WHERE install_id = ?)`).get(row.steam_id, discordId, row.install_id)) return { server: row.server_name, taken: true as const };
     db.prepare('DELETE FROM discord_codes WHERE code = ?').run(code.trim().toUpperCase());
     db.prepare(
       `INSERT INTO discord_links (steam_id, install_id, discord_id, server_name, linked_at) VALUES (?, ?, ?, ?, ?)
@@ -68,14 +75,14 @@ async function officialGuild(token: string): Promise<string | undefined> {
 }
 
 /**
- * Bans for good from the official Discord every account the player linked from an official server (a community server's link is
- * only a claim, see discord_accounts), once each: a staff member who lifts it on Discord is not overruled. With the counter's bot,
- * which moderates the guild. How many Discord took; never throws.
+ * Bans for good from the official Discord the account the player linked from an official server (a community server's link is
+ * only a claim, see discord_accounts; of several linked before one was the rule, the oldest), once: a staff member who lifts it
+ * on Discord is not overruled. With the counter's bot, which moderates the guild. How many Discord took; never throws.
  */
 export async function banFromDiscord(db: Db, steamId: string, reason: string): Promise<number> {
   db.exec('CREATE TABLE IF NOT EXISTS discord_bans (discord_id TEXT PRIMARY KEY, steam_id TEXT NOT NULL, banned_at INTEGER NOT NULL)');
-  const ids = (db.prepare(`SELECT discord_id AS id FROM discord_accounts WHERE steam_id = ? AND official = 1
-    AND discord_id NOT IN (SELECT discord_id FROM discord_bans)`).all(steamId) as { id: string }[]).map((r) => r.id);
+  const ids = (db.prepare(`SELECT id FROM (SELECT discord_id AS id FROM discord_accounts WHERE steam_id = ? AND official = 1
+    ORDER BY linked_at, discord_id LIMIT 1) WHERE id NOT IN (SELECT discord_id FROM discord_bans)`).all(steamId) as { id: string }[]).map((r) => r.id);
   const token = process.env.DISCORD_BOT_TOKEN || process.env.DISCORD_ALERTS_BOT_TOKEN;
   if (!ids.length || !token) return 0;
   const guild = await officialGuild(token).catch(() => undefined);

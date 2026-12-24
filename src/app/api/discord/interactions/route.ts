@@ -47,6 +47,7 @@ export async function POST(req: Request): Promise<Response> {
     const code = String(i.data.options?.find((o) => o.name === 'code')?.value ?? '');
     const linked = redeemCode(getDb(), code, userId, Date.now(), user?.username ?? null);
     if (!linked) return reply('Unknown or expired code. Type /discord in game for a new one (it lasts 10 minutes).');
+    if (linked.taken) return reply('This game account is already linked to another Discord account. Use that one, or ask us to change it.');
     // A test DM now, so a player with closed DMs learns it here rather than during a raid.
     const dm = await sendDm(token, userId, linkedText(linked.server));
     return reply(dm === 'closed'

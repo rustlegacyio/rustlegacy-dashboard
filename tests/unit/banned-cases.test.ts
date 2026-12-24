@@ -61,6 +61,17 @@ describe('banFromDiscord', () => {
     expect(await banFromDiscord(getDb(), BAD, 'Anti-cheat: Fly hack')).toBe(0);
     expect(calls).toHaveLength(1);
   });
+  it('of several accounts linked before one was the rule, only the first is banned, on every pass', async () => {
+    process.env.DISCORD_BOT_TOKEN = 'bot';
+    process.env.DISCORD_GUILD_ID = '42';
+    link(BAD, '111', 1); link(BAD, '333', 1);
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { calls.push(url); return new Response(null, { status: 204 }); }));
+    expect(await banFromDiscord(getDb(), BAD, 'x')).toBe(1);
+    expect(await banFromDiscord(getDb(), BAD, 'x')).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/\/bans\/111$/);
+  });
   it('a refusal is not recorded: tried again next pass', async () => {
     process.env.DISCORD_BOT_TOKEN = 'bot';
     process.env.DISCORD_GUILD_ID = '42';

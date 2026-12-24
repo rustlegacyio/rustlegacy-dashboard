@@ -141,6 +141,19 @@ describe('discord alerts', () => {
     expect((await ask({ steamId: BOB })).status).toBe(404);
   });
 
+  it('one Discord account per game account on the official servers: a second one is refused and gets no alert', () => {
+    const db = getDb();
+    db.prepare('UPDATE servers SET install_id = ? WHERE id = 1').run(A);
+    expect(redeemCode(db, issueCode(db, B, 'Other', BOB, T)!, 'claim', T)).toEqual({ server: 'Other' }); // a community claim blocks nothing
+    expect(redeemCode(db, issueCode(db, A, 'EU #1', BOB, T)!, 'd1', T)).toEqual({ server: 'EU #1' });
+    const code = issueCode(db, A, 'EU #1', BOB, T)!;
+    expect(redeemCode(db, code, 'victim', T)).toEqual({ server: 'EU #1', taken: true });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM discord_accounts WHERE discord_id = 'victim'").get()).toEqual({ n: 0 });
+    expect(raidRecipients(db, A, [BOB], T)).toEqual(['d1']);
+    expect(redeemCode(db, code, 'd1', T)).toEqual({ server: 'EU #1' }); // the refused code is still good for the right account
+    expect(redeemCode(db, issueCode(db, B, 'Other', BOB, T)!, 'victim', T)).toEqual({ server: 'Other' }); // elsewhere: a claim, never a ban
+  });
+
   it('the relay is off without the Discord settings and checks its body', async () => {
     expect((await relayed({ install_id: A, server: 'x', kind: 'code', steam_id: 'bot:1' })).status).toBe(400);
     delete process.env.DISCORD_PUBLIC_KEY;
