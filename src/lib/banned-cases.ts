@@ -4,6 +4,8 @@ import { banFromDiscord } from './discord-alerts';
 import { closeReportsAgainst } from './feedback';
 import { flagSharedInstalls } from './installs';
 import { canGameBan, type GameBan, getGameBans } from './game-bans';
+import { reportSender } from './report-alerts';
+import { envWatchRules, runWatchRules, watchMessage } from './watch-rules';
 
 /** Every ban from the whole game whose reason starts so was set by the anti-cheat (the server's, or the player's own game through the site). */
 const ANTI_CHEAT = 'Anti-cheat:';
@@ -34,6 +36,11 @@ export function startBannedCases(): boolean {
       const done = await closeBannedCases(getDb(), bans, Date.now());
       const shared = flagSharedInstalls(getDb(), bans, Date.now());
       if (shared) console.log(`bannis : ${shared} autres comptes signalés`);
+      const url = process.env.REPORT_WEBHOOK_URL?.trim();
+      for (const a of runWatchRules(getDb(), envWatchRules(), bans, Date.now())) {
+        console.log(`à regarder : ${a.steamId}`);
+        if (url) await reportSender(url)(watchMessage(getDb(), a, process.env.DASHBOARD_URL?.trim())).catch((e) => console.error('à regarder : alerte non envoyée', e instanceof Error ? e.message : e));
+      }
       if (done.reports || done.discord) console.log(`bannis : ${done.reports} signalements lus, ${done.discord} bans Discord`);
     } catch (e) {
       console.error('bannis : passe en échec', e instanceof Error ? e.message : e);
