@@ -137,6 +137,7 @@ describe('viewerHides', () => {
     expect(withoutPlaces('went through Wood Wall (own) at 822,-940')).toBe('went through Wood Wall (own) at …');
     expect(withoutPlaces('Teleported Bob to 1234.5678,-987.25,12')).toBe('Teleported Bob to …');
     expect(withoutPlaces('On its way to Hangar, 12 -340 5 m.')).toBe('On its way to Hangar, ….');
+    expect(withoutPlaces('Jeep, seat 0, 42 km/h, exit 822.1 -940.5 12.3, ejected')).toBe('Jeep, seat 0, 42 km/h, exit …, ejected');
     expect(withoutPlaces('gave 1,500 Wood to Bob')).toBe('gave 1,500 Wood to Bob');
     const [loot] = forViewer([{ kind: 'LOOT', x: 1, y: 2, z: 3, detail: 'Large Wood Storage of 76561190000000001 at 812 -340 5, access=none: C4 x2' }]);
     expect(loot).toEqual({ kind: 'LOOT', x: null, y: null, z: null, detail: 'Large Wood Storage of 76561190000000001 at …, access=none: C4 x2' });

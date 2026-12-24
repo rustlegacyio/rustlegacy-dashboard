@@ -35,7 +35,7 @@ export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT
  * never reads where a base or a player is. An amount (« gave 1,500 Wood ») stays.
  */
 export const withoutPlaces = (text: string) => text
-  .replace(/\b(at|to|of) -?\d+(\.\d+)?((, ?-?\d+(\.\d+)?){1,2}| -?\d+ -?\d+( m)?)(?![\d.]*\d)/g, '$1 …')
+  .replace(/\b(at|to|of|exit) -?\d+(\.\d+)?((, ?-?\d+(\.\d+)?){1,2}| -?\d+(\.\d+)? -?\d+(\.\d+)?( m)?)(?![\d.]*\d)/g, '$1 …')
   .replace(/-?\d+ -?\d+ -?\d+ m\b/g, '…');
 /** What people typed: a number there is theirs. Every other line is the game's, where a loot, a raid or a staff action says its place. */
 const TYPED = ['CHAT', 'COMMAND', 'FEEDBACK', 'ANNOUNCE'];
