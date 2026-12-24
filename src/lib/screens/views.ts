@@ -7,8 +7,9 @@ import { type EventRow, listActivity } from '../queries/activity';
 import { closePlayers, getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
 import { forViewer, withoutPlaces } from '../auth/role';
 import { allAntiCheatLines, antiCheatLines } from '../queries/logs';
-import { envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
-import { getReportsAgainst } from '../feedback';
+import { combatProfile, type CombatProfile } from '../combat';
+import { envAdding, envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
+import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
 import { escapeLike } from '../queries/util';
 import { searchKey } from '../search-key';
 import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-params';
@@ -52,6 +53,8 @@ export type PlayerView = PlayerProfile & {
   record: RecordItem[];
   /** Score of the last 7 days (null without ANTICHEAT_RULES or without a counted line) and the lines of weight 0 left out of the record. */
   suspicion: Suspicion | null; hiddenLines: number;
+  /** Their shots of the last 30 days against the other players'; null without any. */
+  combat: CombatProfile | null;
 };
 
 const WEEK_MS = 7 * 86_400_000;
@@ -68,12 +71,14 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   // with rules, read deeper: the 20 latest lines can all be weight 0 and hide the ones that count
   const lines = antiCheatLines(db, steamId, nowMs, rules.length ? 2000 : RECORD_LINES);
   const shown = lines.filter((l) => worthShowing(l.line, rules));
-  const suspicion = rules.length ? scorePlayers(lines.filter((l) => l.ts >= nowMs - WEEK_MS), rules).find((s) => s.steamId === steamId) ?? null : null;
+  const adding = envAdding();
+  const week = adding ? allAntiCheatLines(db, nowMs - WEEK_MS) : lines.filter((l) => l.ts >= nowMs - WEEK_MS);
+  const suspicion = rules.length ? scorePlayers(week, rules, adding).find((s) => s.steamId === steamId) ?? null : null;
   const record = buildRecord({
     reports: getReportsAgainst(db, steamId), antiCheat: shown.slice(0, RECORD_LINES), sanctions: playerSanctions(db, steamId),
     orders: recentModeration(db, steamId, 100), servers: moderation,
   });
-  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length };
+  return { ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length, combat: combatProfile(db, steamId, nowMs) };
 }
 
 /**
@@ -127,9 +132,14 @@ export function getActivityView(db: Db, p: ActivityParams, viewer = false): Acti
   };
 }
 
+/** `reporters`: how many different players reported them. */
+export type Suspect = Suspicion & { reporters: number };
+
 /** Players not in `banned` whose score over the last 7 days reaches `min`, highest first; null without ANTICHEAT_RULES. */
-export function getSuspects(db: Db, nowMs: number, banned: Set<string>, min = 8, limit = 30): Suspicion[] | null {
+export function getSuspects(db: Db, nowMs: number, banned: Set<string>, min = 8, limit = 30): Suspect[] | null {
   const rules = envRules();
   if (!rules.length) return null;
-  return scorePlayers(allAntiCheatLines(db, nowMs - WEEK_MS), rules).filter((s) => s.score >= min && !banned.has(s.steamId)).slice(0, limit);
+  const found = scorePlayers(allAntiCheatLines(db, nowMs - WEEK_MS), rules, envAdding()).filter((s) => s.score >= min && !banned.has(s.steamId)).slice(0, limit);
+  const reports = getReportsAgainstAll(db, found.map((s) => s.steamId));
+  return found.map((s) => ({ ...s, reporters: new Set((reports.get(s.steamId) ?? []).map((f) => f.actorId).filter(Boolean)).size }));
 }

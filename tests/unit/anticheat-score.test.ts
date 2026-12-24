@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, OTHER, parseRules, scorePlayers, worthShowing } from '@/lib/anticheat-score';
+import { classify, OTHER, parseAdding, parseRules, scorePlayers, worthShowing } from '@/lib/anticheat-score';
 
 // Invented SteamIDs and kinds: the real rules live outside this public repository.
 const A = '76561190000000001';
@@ -31,6 +31,24 @@ describe('anti-cheat score', () => {
       at(5, B, 'loud'), at(6, B, 'loud'),
     ], rules);
     expect(rows.map((r) => [r.steamId, r.score])).toEqual([[A, 3 * 3 + 1], [B, 1]]);
-    expect(rows[0].kinds).toEqual([{ kind: 'odd thing', weight: 3, lines: 5, windows: 4 }, { kind: 'loud', weight: 1, lines: 1, windows: 1 }]);
+    expect(rows[0].kinds).toEqual([{ kind: 'odd thing', weight: 3, lines: 5, times: 4 }, { kind: 'loud', weight: 1, lines: 1, times: 1 }]);
+  });
+
+  it('with @ parts: leaves out what several players got together, keeps the heaviest of a burst, and adds up slowly', () => {
+    const text = 'odd thing=3;loud=1;@alone=3;@burst=5';
+    expect(parseRules(text)).toHaveLength(2);
+    expect(parseAdding(text)).toEqual({ alone: 3000, burst: 5000 });
+    expect(parseAdding('odd thing=3')).toBeNull();
+    const at = (s: number, id: string, what: string, server = 1) => ({ server, ts: 1_800_000_000_000 + s * 1000, line: line(id === A ? 'Pat' : 'Sam', id, what) });
+    const rows = scorePlayers([
+      at(0, A, 'odd thing'), at(1, B, 'odd thing'), // together on one server
+      at(100, A, 'odd thing'), at(100, B, 'odd thing', 2), // not the same server
+      at(200, A, 'loud'), at(202, A, 'odd thing'), at(204, A, 'loud'), // one burst
+      at(300, A, 'odd thing'),
+    ], parseRules(text), parseAdding(text));
+    expect(rows).toMatchObject([
+      { steamId: A, score: 6, kinds: [{ kind: 'odd thing', lines: 3, times: 3 }] },
+      { steamId: B, score: 3 },
+    ]);
   });
 });

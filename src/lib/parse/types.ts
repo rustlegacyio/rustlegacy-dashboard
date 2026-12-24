@@ -21,6 +21,6 @@ export type ParsedLine =
   /** A report closed in the game's admin menu (lib/report-sync). */
   | { type: 'report'; data: Record<string, unknown> }
   /** The random number of a player's copy of the game (lib/installs). */
-  | { type: 'install'; data: Record<string, unknown> }
+  | { type: 'install' | 'combat'; data: Record<string, unknown> }
   | { type: 'other'; text: string }
   | { type: 'unreadable'; text: string; reason: string };

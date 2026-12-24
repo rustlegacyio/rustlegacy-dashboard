@@ -293,4 +293,14 @@ CREATE TABLE IF NOT EXISTS player_installs (
   PRIMARY KEY (steam_id, install)
 );
 CREATE INDEX IF NOT EXISTS idx_player_installs_install ON player_installs (install);
+
+-- What each player's shots add up to, per UTC day (its start) and server (combat.ts): counters only, JSON.
+CREATE TABLE IF NOT EXISTS combat_days (
+  day INTEGER NOT NULL,
+  steam_id TEXT NOT NULL,
+  server INTEGER NOT NULL,
+  json TEXT NOT NULL,
+  PRIMARY KEY (day, steam_id, server)
+);
+CREATE INDEX IF NOT EXISTS idx_combat_days_player ON combat_days (steam_id);
 `;

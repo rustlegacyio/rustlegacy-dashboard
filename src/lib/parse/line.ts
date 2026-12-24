@@ -13,7 +13,7 @@ const BOT_KIND = { DEATH: 'BOT_DEATH', KILL: 'BOT_KILL', RESPAWN: 'BOT_RESPAWN' 
 const ADMIN =/^\[Admin\] ([^:]+): (.*)$/;
 const SLEEPER =
   /^\[Sleeper\] (.+?) \((\d{17})\) killed the sleeper of (.+?) \((\d{17})\) at (-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/;
-const JSON_LINE = /^\[(Stats|Players|Bots|Structures|Access|Errors|Report|Install)\] (.*)$/;
+const JSON_LINE = /^\[(Stats|Players|Bots|Structures|Access|Errors|Report|Install|Combat)\] (.*)$/;
 // « [Bots] Gizmo helps Bob: Rock x1 » and other sentences share the prefix of the [Bots] JSON snapshot.
 const BOTS_TEXT = /^\[Bots\] [^[{]/;
 
@@ -88,10 +88,10 @@ export function parseLine(raw: string): ParsedLine {
     } catch {
       return { type: 'unreadable', text, reason: 'invalid json' };
     }
-    if (js[1] === 'Stats' || js[1] === 'Access' || js[1] === 'Errors' || js[1] === 'Report' || js[1] === 'Install') {
+    if (js[1] === 'Stats' || js[1] === 'Access' || js[1] === 'Errors' || js[1] === 'Report' || js[1] === 'Install' || js[1] === 'Combat') {
       if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
         const obj = data as Record<string, unknown>;
-        return { type: js[1].toLowerCase() as 'stats' | 'access' | 'errors' | 'report' | 'install', data: obj };
+        return { type: js[1].toLowerCase() as 'stats' | 'access' | 'errors' | 'report' | 'install' | 'combat', data: obj };
       }
       return { type: 'unreadable', text, reason: `${js[1].toLowerCase()} is not an object` };
     }

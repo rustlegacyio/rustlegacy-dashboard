@@ -199,6 +199,7 @@ Every night at 03:30 (Europe/Paris), the dashboard deletes what is older than:
 | Data | Kept for |
 | ---- | -------- |
 | raw log lines | 14 days |
+| anti-cheat warnings, and each player's daily combat figures | 12 months |
 | player positions | 30 days |
 | chat: public lines, team and plugin channels, whispers, chat commands, an admin's message to one player, and the dashboard's own chat messages | 90 days |
 | sessions, with their join and leave events | 12 months after they ended |

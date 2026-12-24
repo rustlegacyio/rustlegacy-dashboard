@@ -4,6 +4,8 @@ import { WEB_SERVER } from './report-alerts';
 const DAY = 86_400_000;
 const BUCKET = 300_000; // 5 minutes
 export const RAW_LOGS_DAYS = 14;
+/** The game's [AntiCheat] lines and each player's daily combat figures (combat.ts); also on the privacy page. */
+export const EVIDENCE_DAYS = 365;
 export const MACHINE_DETAIL_DAYS = 7;
 export const MACHINE_AVG_DAYS = 365;
 export const BOT_SNAPSHOT_DAYS = 7;
@@ -152,7 +154,11 @@ export function runRetention(db: Db, nowMs: number, promisedOnly = false): { del
   const deleted: Record<string, number> = {};
   const byAge = (table: string, days: number, column = 'ts') =>
     db.transaction(() => db.prepare(`DELETE FROM ${table} WHERE ${column} < ?`).run(nowMs - days * DAY).changes)();
-  deleted.raw_logs = byAge('raw_logs', RAW_LOGS_DAYS);
+  // a line that opens with the tag, as in queries/logs: a chat line that quotes one goes with the rest
+  deleted.raw_logs = db.transaction(() => db.prepare(
+    `DELETE FROM raw_logs WHERE ts < ? AND (ts < ? OR NOT (line LIKE 'Warning: [AntiCheat] %' OR line LIKE '[AntiCheat] %'))`,
+  ).run(nowMs - RAW_LOGS_DAYS * DAY, nowMs - EVIDENCE_DAYS * DAY).changes)();
+  deleted.combat_days = byAge('combat_days', EVIDENCE_DAYS, 'day');
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
   deleted.community_samples = byAge('community_samples', COMMUNITY_SAMPLE_DAYS);
   deleted.community_servers = byAge('community_servers', COMMUNITY_SAMPLE_DAYS, 'last_seen');
