@@ -15,7 +15,7 @@ import { PlayerChatPanel } from './PlayerChatPanel';
 import { PlayerModeration } from './PlayerModeration';
 import { CombatPanel } from './CombatPanel';
 import { PlayerRecord } from './PlayerRecord';
-import { OwnershipLine } from './OwnedText';
+import { OwnershipLine, WallBoxLine } from './OwnedText';
 import { SuspicionLine } from './Suspicion';
 import { PlayerTeamsPanel } from './PlayerTeamsPanel';
 import type { PlayerTeams, Team } from '@/lib/teams';
@@ -124,6 +124,7 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
           <SuspicionLine s={view.suspicion} hidden={view.hiddenLines} t={t} />
           <OwnershipLine label={t.owner.crossed} tally={view.crossed} names={view.owners} t={t} />
           <OwnershipLine label={t.owner.looted} tally={view.looted} names={view.owners} t={t} />
+          <WallBoxLine links={view.wallBoxes} names={view.owners} t={t} />
           <PlayerRecord steamId={p.steamId} items={view.record} nowMs={nowMs} names={serverNames} teams={allTeams} owners={view.owners} t={t} />
         </Panel>
 

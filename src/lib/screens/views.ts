@@ -12,6 +12,7 @@ import { envAdding, envRules, scorePlayers, type Suspicion, worthShowing } from 
 import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
 import { alertText, isCrossing, lootLines, ownerNames, type Tally, tally } from '../ownership';
 import { getTeams } from '../teams';
+import { type WallBox, wallThenBox } from '../wall-box';
 import { escapeLike } from '../queries/util';
 import { searchKey } from '../search-key';
 import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-params';
@@ -59,6 +60,8 @@ export type PlayerView = PlayerProfile & {
   combat: CombatProfile | null;
   /** Whose buildings they went through and whose loot they took over 30 days, and the names of the owners the page speaks of. */
   crossed: Tally | null; looted: Tally | null; owners: Record<string, string>;
+  /** Walls of others they went through, then emptied something of others behind. */
+  wallBoxes: WallBox[];
 };
 
 const WEEK_MS = 7 * 86_400_000;
@@ -78,18 +81,22 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const adding = envAdding();
   const week = adding ? allAntiCheatLines(db, nowMs - WEEK_MS) : lines.filter((l) => l.ts >= nowMs - WEEK_MS);
   const suspicion = rules.length ? scorePlayers(week, rules, adding).find((s) => s.steamId === steamId) ?? null : null;
+  const teams = getTeams(db);
+  const loot = lootLines(db, steamId, nowMs - 30 * 86_400_000);
+  const wallBoxes = wallThenBox(lines, loot, steamId, teams);
+  // a wall followed by a theft is always shown, however many alerts came after it
+  const latest = new Set(shown.slice(0, RECORD_LINES));
+  const antiCheat = lines.filter((l) => latest.has(l) || wallBoxes.slice(0, RECORD_LINES).some((w) => w.server === l.server && w.ts === l.ts && w.line === l.line));
   const record = buildRecord({
-    reports: getReportsAgainst(db, steamId), antiCheat: shown.slice(0, RECORD_LINES), sanctions: playerSanctions(db, steamId),
+    reports: getReportsAgainst(db, steamId), antiCheat, wallBoxes, sanctions: playerSanctions(db, steamId),
     orders: recentModeration(db, steamId, 100), servers: moderation,
   });
-  const teams = getTeams(db);
   const alerts = lines.map((l) => ({ server: l.server, text: alertText(l.line) ?? '' }));
   const crossed = tally(alerts.filter((a) => isCrossing(a.text)), steamId, teams);
-  const loot = lootLines(db, steamId, nowMs - 30 * 86_400_000);
   const owners = ownerNames(db, [...alerts, ...loot].map((l) => l.text).concat(profile.events.map((e) => e.detail ?? '')));
   return {
     ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length,
-    crossed, looted: tally(loot, steamId, teams), owners, combat: combatProfile(db, steamId, nowMs),
+    crossed, looted: tally(loot, steamId, teams), wallBoxes, owners, combat: combatProfile(db, steamId, nowMs),
   };
 }
 
@@ -100,6 +107,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
 export function playerForViewer(v: PlayerView): PlayerView {
   return {
     ...v, events: forViewer(v.events), lastPosition: null,
+    wallBoxes: v.wallBoxes.map((w) => ({ ...w, line: withoutPlaces(w.line) })),
     record: v.record.map((r) => r.kind === 'anticheat' ? { ...r, line: withoutPlaces(r.line) }
       : r.kind === 'sanction' && !r.sanction.evidenceHref?.startsWith('/feedback') ? { ...r, sanction: { ...r.sanction, evidence: null, evidenceHref: null } }
       : r),

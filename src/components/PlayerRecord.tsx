@@ -9,7 +9,7 @@ import { countReports } from '@/lib/feedback';
 import { ClosedNote, closedLook } from './FeedbackList';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
-import { OwnedText } from './OwnedText';
+import { EmptiedLines, OwnedText } from './OwnedText';
 import { alertNotes, alertText } from '@/lib/ownership';
 import type { Team } from '@/lib/teams';
 import { LinkedText } from './LinkedText';
@@ -71,7 +71,8 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
           const what = alertText(it.line);
           const alert = alertNotes(what ?? '');
           body = what
-            ? <span className="break-words"><OwnedText text={alert.text} player={steamId} server={it.server} teams={teams} names={owners} t={t} />{alert.notes.map((n) => <span key={n} className={`chip chip-${n.startsWith('strike') ? 'admin' : 'other'} ml-1.5 w-auto!`}>{n}</span>)}</span>
+            ? <span className="break-words"><OwnedText text={alert.text} player={steamId} server={it.server} teams={teams} names={owners} t={t} />{alert.notes.map((n) => <span key={n} className={`chip chip-${n.startsWith('strike') ? 'admin' : 'other'} ml-1.5 w-auto!`}>{n}</span>)}
+                <EmptiedLines emptied={it.emptied} player={steamId} server={it.server} teams={teams} names={owners} t={t} /></span>
             : <span className="break-words">{it.line.slice(it.line.indexOf('[AntiCheat]') + '[AntiCheat]'.length).trim()}</span>;
           side = <Link data-admin href={banHref(steamId, `log:${it.server}:${it.ts}`)} className={link}>{t.bans.open}</Link>;
         } else if (it.kind === 'sanction') {

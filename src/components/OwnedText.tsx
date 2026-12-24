@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { T } from '@/lib/i18n';
 import { ownedLine, type Relation, type Tally } from '@/lib/ownership';
 import { shownName } from '@/lib/player-name';
+import type { Emptied, WallBox } from '@/lib/wall-box';
 import { type Team, teamOf } from '@/lib/teams';
 import { TeamMark } from './TeamMark';
 
@@ -24,7 +25,7 @@ export function OwnedText({ text, player, server, teams, names, t }: {
       {o.owner ? <Owner id={o.owner} names={names} /> : null}
       {o.owner && o.relation !== 'own' ? <span className="ml-1.5 inline-flex align-middle"><TeamMark team={teamOf(teams, o.owner, server)} t={t} /></span> : null}
       {o.relation ? <span className={`chip chip-${TINT[o.relation]} mx-1.5 w-auto!`} title={t.owner.hint[o.relation]}>{t.owner[o.relation]}</span> : null}
-      {o.after.trimStart()}
+      {o.relation ? o.after.replace(/^\s*:?\s*/, '') : o.after.trimStart()}
     </>
   );
 }
@@ -51,6 +52,38 @@ export function OwnershipLine({ label, tally, names, t }: { label: string; tally
       {team ? <span className="chip chip-team w-auto!">{t.owner.team} {team}</span> : null}
       {own ? <span className="chip chip-join w-auto!">{t.owner.own} {own}</span> : null}
       {old ? <span className="text-xs text-muted">{t.owner.old(old)}</span> : null}
+    </p>
+  );
+}
+
+/** Under the alert of a wall: what they took behind it. */
+export function EmptiedLines({ emptied = [], player, server, teams, names, t }: {
+  emptied?: Emptied[]; player: string; server: number; teams: Team[]; names: Record<string, string>; t: T;
+}) {
+  const rest = emptied.length - SHOWN;
+  return (
+    <>
+      {emptied.slice(0, SHOWN).map((e, i) => (
+        <span key={`${e.ts}-${i}`} className="mt-1 block border-l-2 border-line pl-3">
+          <span className="text-muted">{t.owner.emptied(e.afterS, e.metres)} </span>
+          <OwnedText text={e.text} player={player} server={server} teams={teams} names={names} t={t} />
+        </span>
+      ))}
+      {rest > 0 ? <span className="mt-1 block pl-3 text-muted">{t.owner.more(rest)}</span> : null}
+    </>
+  );
+}
+
+/** « Went through, then took behind it: 3 · Bob ×2, Al ×1 », by owner of the wall. */
+export function WallBoxLine({ links, names, t }: { links: WallBox[]; names: Record<string, string>; t: T }) {
+  if (!links.length) return null;
+  const by = [...Map.groupBy(links, (w) => w.owner)].sort((a, b) => b[1].length - a[1].length);
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" title={t.owner.wallBoxHint}>
+      <span className="text-muted">{t.owner.wallBox}</span>
+      <span className="chip chip-kill w-auto!">{links.length}</span>
+      {by.slice(0, SHOWN).map(([id, l]) => <span key={id}><Owner id={id} names={names} /> <span className="num text-xs text-muted">×{l.length}</span></span>)}
+      {by.length > SHOWN ? <span className="text-muted">+{by.length - SHOWN}</span> : null}
     </p>
   );
 }

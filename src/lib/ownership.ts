@@ -77,8 +77,8 @@ export function tally(lines: { server: number; text: string }[], player: string,
 export const isCrossing = (text: string) => /\bthrough\b(?! or round)/.test(text);
 
 /** What this player took from others' containers, bodies and bags since `sinceMs`. */
-export function lootLines(db: Db, steamId: string, sinceMs: number): { server: number; text: string }[] {
+export function lootLines(db: Db, steamId: string, sinceMs: number): { server: number; ts: number; text: string }[] {
   return db.prepare(
-    `SELECT server, detail AS text FROM events WHERE actor_id = ? AND ts >= ? AND (kind = 'PICKUP' OR (kind = 'LOOT' AND instr(detail, ': took ') > 0)) ORDER BY ts DESC LIMIT 5000`,
-  ).all(steamId, sinceMs) as { server: number; text: string }[];
+    `SELECT server, ts, detail AS text FROM events WHERE actor_id = ? AND ts >= ? AND (kind = 'PICKUP' OR (kind = 'LOOT' AND instr(detail, ': took ') > 0)) ORDER BY ts DESC LIMIT 5000`,
+  ).all(steamId, sinceMs) as { server: number; ts: number; text: string }[];
 }

@@ -18,5 +18,9 @@ export const owner = {
   },
   crossed: 'Went through (30 days):',
   looted: 'Took from (30 days):',
+  wallBox: 'Went through, then took behind it (30 days):',
+  wallBoxHint: "Something of someone else's emptied within 10 minutes and 30 m of a wall they went through.",
+  emptied: (afterS: number, metres: number) => `${afterS < 60 ? `${afterS} s` : `${Math.round(afterS / 60)} min`} later, ${metres} m away:`,
+  more: (n: number) => `and ${n} more`,
   old: (n: number) => `${n} older line${n === 1 ? '' : 's'}, compared with today's teams`,
 };
