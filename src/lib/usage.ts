@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Db } from './db/client';
 
-const PRESETS = ['vanilla', 'enhanced', 'modded'] as const;
+const PRESETS = ['vanilla', 'enhanced', 'modded', 'experimental'] as const;
 const GAMES = ['official', 'community', 'lobby'].flatMap((kind) => [...PRESETS, 'unknown'].map((preset) => `${kind}:${preset}`));
 /** Minutes in one game that the client reports, once each. */
 export const PLAYED_MARKS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
@@ -15,13 +15,13 @@ export const GRAPHICS = ['potato', 'low', 'medium', 'high', 'ultra', 'custom'].f
 
 /** Events counted once per session on the Usage page, with every value they can take, in display order. */
 export const USAGE_VALUES = {
-  panel: ['browser', 'host', 'options', 'achievements', 'patchnotes', 'hostingguide', 'server', 'store', 'polls'],
+  panel: ['browser', 'host', 'options', 'achievements', 'patchnotes', 'hostingguide', 'server', 'store', 'polls', 'looks'],
   server_tab: ['official', 'community', 'lobbies', 'history'],
-  filter: ['all', 'enhanced', 'vanilla', 'modded'],
+  filter: ['all', 'enhanced', 'vanilla', 'modded', 'experimental'],
   card_tab: ['server', 'all', 'compare'],
   use: ['inventory', 'craft', 'map', 'build', 'chat', 'vehicle', 'team', 'gamepad'],
   // skins of StoreCatalog.cs
-  store_item: ['mystere', 'ferraille', 'topo_rouille', 'chevalier', 'laiton', 'forge', 'eclats', 'malle'],
+  store_item: ['mystere', 'ferraille', 'topo_rouille', 'chevalier', 'laiton', 'forge', 'eclats', 'malle', 'voxel'],
 } as const;
 
 const s = z.number().int().min(0).max(604_800);

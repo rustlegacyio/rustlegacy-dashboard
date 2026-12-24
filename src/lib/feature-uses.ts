@@ -6,7 +6,7 @@ import { USAGE_HOUR } from './usage';
 export const FEATURE_USES = {
   trade: ['trade_asked', 'trade_accepted', 'trade_refused', 'trade_refused_option', 'trade_unanswered', 'trade_withdrawn',
     'trade_done', 'trade_cancelled', 'trade_too_far', 'trade_interrupted'],
-  vehicle: ['drive_catamount', 'drive_motorbike', 'drive_buggy', 'drive_other', 'death_vehicle'],
+  vehicle: ['drive_catamount', 'drive_motorbike', 'drive_buggy', 'drive_horse', 'drive_other', 'death_vehicle'],
   airdrop: ['airdrop_launched', 'airdrop_opened'],
   sight: ['kill_sight_none', 'kill_sight_red_dot', 'kill_sight_holo', 'kill_sight_2x', 'kill_sight_3x'],
   emote: ['emote_wave', 'emote_thumbs_up', 'emote_dance', 'emote_thumbs_down', 'emote_coin_flip'],
