@@ -53,6 +53,13 @@ describe('[Access] line', () => {
     expect(getAccess(db, 2, NOW)).toBeNull();
   });
 
+  it('leaves only a stub in the raw logs: the whole report is kept by its own table', () => {
+    report(1, NOW - 1000, { admins: [], bans: [ban(B, S - 60, S + 3600)] });
+    const raw = db.prepare("SELECT line FROM raw_logs WHERE line LIKE '%[Access]%'").all() as { line: string }[];
+    expect(raw).toEqual([{ line: expect.stringMatching(/^\[Access\] \d+ chars$/) }]);
+    expect(getAccess(db, 1, NOW)?.bans.map((b) => b.id)).toEqual([B]);
+  });
+
   it('hides the bans over by now, converts times, falls back on the known name', () => {
     applyBatch(db, { agent_version: 't', batch: [{ server: 1, cursor: 'j', ts: NOW - 9000, line: `[Activity] JOIN Known Name (${B}) at 1 2 3` }] }, NOW);
     report(1, NOW - 1000, {

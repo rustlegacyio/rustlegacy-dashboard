@@ -167,6 +167,7 @@ export function applyBatch(
         : p.type === 'players' ? `[Players] ${p.data.length} players, ${l.line.length} chars`
         : p.type === 'bots' ? `[Bots] ${p.data.length} bots, ${l.line.length} chars`
         : p.type === 'stats' ? `[Stats] ${l.line.length} chars`
+        : p.type === 'access' ? `[Access] ${l.line.length} chars`
         : p.type === 'install' ? `[Install] ${String(p.data.id).slice(0, 17)}`
         : l.line;
       const reason = p.type === 'unreadable' ? p.reason : null;
