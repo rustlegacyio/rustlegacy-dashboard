@@ -69,6 +69,7 @@ export function planErase(db: Db, steamId: string, nowMs: number): Step[] {
     { table: 'events', ids: events, kept: keptEvents.length },
     ofEvents('feedback_reads'),
     ofEvents('report_alerts'),
+    ofEvents('report_opinions'),
     {
       table: 'announcements', kept: new Set(keptOrders).size,
       ids: ids('SELECT id FROM announcements WHERE target = ? OR text LIKE ?', steamId, like).filter((id) => !keptOrders.includes(id)),

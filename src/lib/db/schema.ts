@@ -163,6 +163,17 @@ CREATE TABLE IF NOT EXISTS feedback_reads (
   note TEXT
 );
 
+-- The first opinion on an open report for cheating (lib/report-opinion). why: a JSON list; killed_min: minutes since the reported player
+-- killed the author; final: 0 while later lines can still change it; rules: which version of the private rules it was made with.
+CREATE TABLE IF NOT EXISTS report_opinions (
+  event_id INTEGER PRIMARY KEY,
+  level TEXT NOT NULL,
+  why TEXT NOT NULL,
+  killed_min INTEGER,
+  final INTEGER NOT NULL,
+  rules TEXT NOT NULL
+);
+
 -- Registry of game servers. 1 and 2 are the agent (v1) servers; the others are created in Gestion with a token (v2).
 CREATE TABLE IF NOT EXISTS servers (
   id INTEGER PRIMARY KEY,

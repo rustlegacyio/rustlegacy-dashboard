@@ -457,6 +457,14 @@ const pt: T = {
     inGame: 'feito no jogo',
   },
   owner,
+  opinion: {
+    label: "Primeira opinião",
+    levels: { first: "Ver primeiro", look: "Vale uma olhada", few: "Dados insuficientes", nothing: "Nada visto" },
+    explain: "A primeira opinião é automática, com base no que o dashboard guardou do jogador em torno da denúncia. Diz quem ver primeiro: não é uma prova, e « Nada visto » não inocenta ninguém.",
+    pending: "ainda em verificação por alguns minutos",
+    killed: (min: number) => (min < 1 ? 'morto por este jogador pouco antes' : `morto por este jogador ${min} min antes`),
+    author: (n: number, banned: number) => `denunciou mais ${n} jogador${n > 1 ? 'es' : ''}, ${banned} banido${banned > 1 ? 's' : ''}`,
+  },
   suspicion: {
     title: "Suspeitos (7 dias)",
     aside: "ainda não banidos, sem ruído",

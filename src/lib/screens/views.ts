@@ -11,6 +11,7 @@ import { combatProfile, type CombatProfile } from '../combat';
 import { envAdding, envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
 import { alertText, isCrossing, lootLines, ownerNames, type Tally, tally } from '../ownership';
+import { type Opinions, opinionsOn } from '../report-opinion';
 import { getTeams } from '../teams';
 import { type WallBox, wallThenBox } from '../wall-box';
 import { escapeLike } from '../queries/util';
@@ -62,6 +63,8 @@ export type PlayerView = PlayerProfile & {
   crossed: Tally | null; looted: Tally | null; owners: Record<string, string>;
   /** Walls of others they went through, then emptied something of others behind. */
   wallBoxes: WallBox[];
+  /** The first opinion on their open reports for cheating. */
+  opinions: Opinions;
 };
 
 const WEEK_MS = 7 * 86_400_000;
@@ -87,8 +90,9 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   // a wall followed by a theft is always shown, however many alerts came after it
   const latest = new Set(shown.slice(0, RECORD_LINES));
   const antiCheat = lines.filter((l) => latest.has(l) || wallBoxes.slice(0, RECORD_LINES).some((w) => w.server === l.server && w.ts === l.ts && w.line === l.line));
+  const reports = getReportsAgainst(db, steamId);
   const record = buildRecord({
-    reports: getReportsAgainst(db, steamId), antiCheat, wallBoxes, sanctions: playerSanctions(db, steamId),
+    reports, antiCheat, wallBoxes, sanctions: playerSanctions(db, steamId),
     orders: recentModeration(db, steamId, 100), servers: moderation,
   });
   const alerts = lines.map((l) => ({ server: l.server, text: alertText(l.line) ?? '' }));
@@ -96,7 +100,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const owners = ownerNames(db, [...alerts, ...loot].map((l) => l.text).concat(profile.events.map((e) => e.detail ?? '')));
   return {
     ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length,
-    crossed, looted: tally(loot, steamId, teams), wallBoxes, owners, combat: combatProfile(db, steamId, nowMs),
+    crossed, looted: tally(loot, steamId, teams), wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), opinions: opinionsOn(db, reports),
   };
 }
 

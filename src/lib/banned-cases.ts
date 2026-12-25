@@ -4,7 +4,8 @@ import { banFromDiscord } from './discord-alerts';
 import { closeReportsAgainst } from './feedback';
 import { flagSharedInstalls } from './installs';
 import { canGameBan, type GameBan, getGameBans } from './game-bans';
-import { reportSender } from './report-alerts';
+import { refreshCases, reportChannel, reportSender } from './report-alerts';
+import { refreshOpinions } from './report-opinion';
 import { envWatchRules, runWatchRules, watchMessage } from './watch-rules';
 
 /** Every ban from the whole game whose reason starts so was set by the anti-cheat (the server's, or the player's own game through the site). */
@@ -41,6 +42,8 @@ export function startBannedCases(): boolean {
         console.log(`à regarder : ${a.steamId}`);
         if (url) await reportSender(url)(watchMessage(getDb(), a, process.env.DASHBOARD_URL?.trim())).catch((e) => console.error('à regarder : alerte non envoyée', e instanceof Error ? e.message : e));
       }
+      if (url) await refreshCases(getDb(), Date.now(), reportChannel(url), process.env.DASHBOARD_URL?.trim());
+      else refreshOpinions(getDb(), Date.now());
       if (done.reports || done.discord) console.log(`bannis : ${done.reports} signalements lus, ${done.discord} bans Discord`);
     } catch (e) {
       console.error('bannis : passe en échec', e instanceof Error ? e.message : e);

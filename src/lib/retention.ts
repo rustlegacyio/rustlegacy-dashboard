@@ -171,6 +171,7 @@ export function runRetention(db: Db, nowMs: number, promisedOnly = false): { del
     const old = `FROM events WHERE server = ${WEB_SERVER} AND kind = 'FEEDBACK' AND ts < ?`;
     const before = nowMs - WEB_REPORT_DAYS * DAY;
     db.prepare(`DELETE FROM feedback_reads WHERE event_id IN (SELECT id ${old})`).run(before);
+    db.prepare(`DELETE FROM report_opinions WHERE event_id IN (SELECT id ${old})`).run(before);
     return db.prepare(`DELETE ${old}`).run(before).changes;
   })();
   deleted.chat = db.transaction(() => {

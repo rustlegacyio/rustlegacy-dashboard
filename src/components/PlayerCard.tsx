@@ -3,6 +3,7 @@ import type { GameBan } from '@/lib/game-bans';
 import { serverLabel } from '@/lib/server-label';
 import type { T } from '@/lib/i18n';
 import type { PlayerView } from '@/lib/screens/views';
+import { worstOpinion } from '@/lib/report-opinion';
 import { STEAM_ID } from '@/lib/screens/views';
 import { CountryFlag } from './CountryFlag';
 import { DiscordErase } from './DiscordErase';
@@ -16,6 +17,7 @@ import { PlayerModeration } from './PlayerModeration';
 import { CombatPanel } from './CombatPanel';
 import { PlayerRecord } from './PlayerRecord';
 import { OwnershipLine, WallBoxLine } from './OwnedText';
+import { OpinionLine } from './ReportOpinion';
 import { SuspicionLine } from './Suspicion';
 import { PlayerTeamsPanel } from './PlayerTeamsPanel';
 import type { PlayerTeams, Team } from '@/lib/teams';
@@ -121,11 +123,12 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
         />
 
         <Panel id="player-record-title" title={t.record.title} icon="feedback" aside={t.record.aside} className="lg:col-span-2">
+          <OpinionLine o={worstOpinion(view.record.flatMap((r) => (r.kind === 'report' ? [r.report] : [])), view.opinions.opinions)} t={t} />
           <SuspicionLine s={view.suspicion} hidden={view.hiddenLines} t={t} />
           <OwnershipLine label={t.owner.crossed} tally={view.crossed} names={view.owners} t={t} />
           <OwnershipLine label={t.owner.looted} tally={view.looted} names={view.owners} t={t} />
           <WallBoxLine links={view.wallBoxes} names={view.owners} t={t} />
-          <PlayerRecord steamId={p.steamId} items={view.record} nowMs={nowMs} names={serverNames} teams={allTeams} owners={view.owners} t={t} />
+          <PlayerRecord steamId={p.steamId} items={view.record} info={view.opinions} nowMs={nowMs} names={serverNames} teams={allTeams} owners={view.owners} t={t} />
         </Panel>
 
         {view.combat ? <CombatPanel combat={view.combat} t={t} /> : null}

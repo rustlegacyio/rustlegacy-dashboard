@@ -57,11 +57,16 @@ export function killOf(detail: string): { killer: string; name: string; weapon: 
   return m && { name: m[1], killer: m[2], weapon: m[3], hit: m[4] };
 }
 
-/** A player whose last kill is older than a day is left alone: what they did then has had its alert. */
-function killAlerts(db: Db, rule: KillRule, nowMs: number): WatchAlert[] {
-  const rows = db.prepare(
+export type DeathRow = { server: number; ts: number; victim: string | null; detail: string };
+
+function deaths(db: Db, rule: KillRule, nowMs: number): Iterable<DeathRow> {
+  return db.prepare(
     "SELECT server, ts, actor_id AS victim, detail FROM events WHERE kind = 'DEATH' AND ts >= ? AND ts <= ? AND detail LIKE '%by=player %' ORDER BY ts DESC, id DESC",
-  ).iterate(nowMs - rule.days * DAY_MS, nowMs) as IterableIterator<{ server: number; ts: number; victim: string | null; detail: string }>;
+  ).iterate(nowMs - rule.days * DAY_MS, nowMs) as IterableIterator<DeathRow>;
+}
+
+/** What `rule` finds in `rows` (newest first). A player whose last kill is older than a day is left alone: what they did then has had its alert. */
+export function killAlerts(rows: Iterable<DeathRow>, rule: KillRule, nowMs: number): WatchAlert[] {
   const by = new Map<string, { name: string; server: number; ts: number; victims: Set<string>; n: number; hits: number }>();
   for (const r of rows) {
     if (rule.skip.includes(r.server) || !r.victim) continue;
@@ -111,7 +116,7 @@ export function runWatchRules(db: Db, rules: WatchRule[], bans: ReadonlyMap<stri
   const already = db.prepare('SELECT 1 FROM raw_logs WHERE ts >= ? AND instr(line, ?) > 0 LIMIT 1');
   const write = db.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (?, ?, ?)');
   return db.transaction(() => rules.flatMap((rule) => {
-    const found = rule.kind === 'kills' ? killAlerts(db, rule, nowMs) : backAlerts(db, rule, bans, nowMs);
+    const found = rule.kind === 'kills' ? killAlerts(deaths(db, rule, nowMs), rule, nowMs) : backAlerts(db, rule, bans, nowMs);
     return found.filter((a) => {
       if (bans.has(a.steamId) || already.get(nowMs - 2 * DAY_MS, `(${a.steamId}) ${rule.text}`)) return false;
       write.run(a.server, nowMs, `Warning: [AntiCheat] ${a.name} (${a.steamId}) ${a.text}`);

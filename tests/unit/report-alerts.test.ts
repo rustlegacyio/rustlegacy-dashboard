@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { getFeedbackView, getReportsAgainst, unreadFeedbackCount } from '@/lib/f
 import { pendingAnnouncements } from '@/lib/announce';
 import { applyBan, listAllBans, playerSanctions } from '@/lib/bans';
 import {
-  alertAntiCheat, alertReports, antiCheatBan, banForGood, feedbackEventIds, groupMessage, reportChannel, reportMessage, reportSender, webReportDetail, WEB_SERVER,
+  alertAntiCheat, alertReports, antiCheatBan, banForGood, feedbackEventIds, groupMessage, refreshCases, reportChannel, reportMessage, reportSender, webReportDetail, WEB_SERVER,
 } from '@/lib/report-alerts';
 import { createServer, listServers } from '@/lib/servers';
 
@@ -222,6 +222,28 @@ describe('one message per reported player', () => {
     expect(posted).toHaveLength(1);
     expect(posted[0]).toContain('reported 3 times by 3 players');
     expect(posted[0]).toContain('⏱️ 3 players within 30 min');
+  });
+
+  it('gives the first opinion with its reasons, and posts the case again when later lines make it worse', async () => {
+    writeFileSync(join(dir, 'report-rules.txt'), 'before=60;after=20;first=6;look=2;hours=2;kills=3;killed=5');
+    writeFileSync(join(dir, 'anticheat-rules.txt'), 'big=4;@burst=5');
+    const db = getDb();
+    const posted: string[] = [];
+    const removed: string[] = [];
+    const channel = { send: async (text: string) => { posted.push(text); return String(posted.length); }, remove: async (id: string) => { removed.push(id); } };
+    const line = (ts: number) => db.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (1, ?, ?)').run(ts, `Warning: [AntiCheat] Zed (${ZED}) big one`);
+    db.prepare("INSERT INTO events (server, ts, kind, actor_id, detail, cursor) VALUES (1, ?, 'DEATH', ?, ?, 'd')").run(T - 180_000, CAROL, `type=Bullet by=player Zed (${ZED}) :: x`);
+    line(T - 60_000);
+    await alertReports(db, [report(db, CAROL, 'Carol', ZED, T)], T, channel);
+    expect(posted[0]).toContain('🟠 First opinion, not a proof: worth a look (big ×1)');
+    expect(posted[0]).toContain('Carol (killed by this player 3 min before): aimbot');
+    expect(await refreshCases(db, T + 60_000, channel)).toBe(0);
+    line(T + 90_000);
+    expect(await refreshCases(db, T + 120_000, channel)).toBe(1);
+    expect(posted[1]).toContain('🔴 First opinion, not a proof: look at this player first (big ×2)');
+    expect(removed).toEqual(['1']);
+    await alertReports(db, [report(db, BOB, 'Bob', ZED, T + 130_000)], T + 130_000, channel);
+    expect(removed).toEqual(['1', '2']); // the message posted again is the one the next report takes down
   });
 
   it('the message fits Discord with fifty long reports, and says how many it left out', () => {

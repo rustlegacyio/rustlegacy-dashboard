@@ -8,6 +8,7 @@ import { parseLine } from './parse/line';
 import { getAccess } from './queries/access';
 import { serverNames } from './servers';
 import { type FeedbackItem, getReportsAgainst, reportedTogether } from './feedback';
+import { getOpinions, type Level, type Opinion, refreshOpinions, worstOpinion } from './report-opinion';
 import { getTeams, reportingTeams, type Team } from './teams';
 
 /** Reports from the website live in `events` under this server id: never in `servers`, so no list, « last seen » or announcement sees it. */
@@ -119,10 +120,10 @@ function shownMessages(db: Db, steamId: string): { eventId: number; messageId: s
 const when = (ts: number) => `<t:${Math.floor(ts / 1000)}:f>`;
 
 /** One report in the grouped message: date, where, why, who, then its text cut to `max` (links given as proof kept). */
-function reportLine(f: FeedbackItem, max: number, serverName: ServerName): string {
+function reportLine(f: FeedbackItem, max: number, serverName: ServerName, killedMin: number | null = null): string {
   const from = f.server === WEB_SERVER ? 'website' : serverName(f.server);
   const why = f.type === 'cheat' ? ', cheating' : f.type === 'behaviour' ? ', behaviour' : '';
-  const who = f.server === WEB_SERVER ? '' : ` · ${ONE_LINE(f.actorName ?? '?').slice(0, 40)}`;
+  const who = f.server === WEB_SERVER ? '' : ` · ${ONE_LINE(f.actorName ?? '?').slice(0, 40)}${killedMin === null ? '' : ` (killed by this player ${killedMin} min before)`}`;
   const text = ONE_LINE(f.text);
   const shown = text.slice(0, max);
   const links = splitLinks(text).filter((part, i) => i % 2 && !shown.includes(part)).join(' ').slice(0, 400);
@@ -131,16 +132,27 @@ function reportLine(f: FeedbackItem, max: number, serverName: ServerName): strin
 
 const DISCORD_MAX = 1900;
 
+const OPINION: Record<Level, string> = {
+  first: '🔴 First opinion, not a proof: look at this player first',
+  look: '🟠 First opinion, not a proof: worth a look',
+  few: '⚪ First opinion: not enough data on this player yet',
+  nothing: '🔵 First opinion: nothing seen, which does not clear this player',
+};
+const opinionLine = (o: Opinion) => `\n${OPINION[o.level]}${o.why.length ? ` (${ONE_LINE(o.why.join(' · ')).slice(0, 200)})` : ''}`;
+
 /**
  * Every report about one player in one message (`reports` newest first): how many, by how many players, and whether several
- * reported within half an hour (a team, or one fight), then the reports, as many as fit. The newest gets the longest text.
+ * reported within half an hour (a team, or one fight), the first opinion of the open ones, then the reports, as many as fit. The newest
+ * gets the longest text.
  */
-export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefined, teams: Team[] = [], serverName: ServerName = byNumber): string {
+export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefined, teams: Team[] = [], serverName: ServerName = byNumber, opinions: Map<number, Opinion> = new Map()): string {
   const target = reports[0].target!;
   const reporters = new Set(reports.map((f) => f.actorId ?? `#${f.id}`)).size;
   const together = reportedTogether(reports);
   const sameTeam = reportingTeams(reports, teams);
+  const opinion = worstOpinion(reports, opinions);
   const head = `🚩 ${ONE_LINE(target.name).slice(0, 40) || target.steamId} (${target.steamId}): reported ${reports.length} time${reports.length > 1 ? 's' : ''} by ${reporters} player${reporters > 1 ? 's' : ''}`
+    + (opinion ? opinionLine(opinion) : '')
     + sameTeam.map(({ names }) => `\n👥 Same team: ${names.map((n) => ONE_LINE(n).slice(0, 40)).join(', ')}`).join('')
     + (together > 1 && !sameTeam.length ? `\n⏱️ ${together} players within 30 min: same team or same fight?` : '');
   // never a #: Cloudflare Access's sign-in page adds it to the login's state, which then ends in « Invalid login session »
@@ -148,7 +160,7 @@ export function groupMessage(reports: FeedbackItem[], baseUrl: string | undefine
   const lines: string[] = [];
   let size = head.length + link.length + 40;
   for (const [i, f] of reports.entries()) {
-    const line = reportLine(f, i === 0 ? 350 : 140, serverName);
+    const line = reportLine(f, i === 0 ? 350 : 140, serverName, opinions.get(f.id)?.killedMin);
     if (size + line.length + 1 > DISCORD_MAX) {
       lines.push(`… and ${reports.length - i} older on the dashboard`);
       break;
@@ -188,6 +200,44 @@ export function reportChannel(url: string, fetchFn: typeof fetch = fetch): Repor
   };
 }
 
+type Channel = ReportChannel | ((text: string) => Promise<string | void>);
+
+/** Posts the whole case of `target`, its message kept under the report `eventId`, then takes the previous ones down. False when Discord refused it. */
+async function postCase(db: Db, target: string, eventId: number, channel: Channel, baseUrl: string | undefined, serverName: ServerName): Promise<boolean> {
+  const { send, remove } = typeof channel === 'function' ? { send: channel, remove: undefined } : channel;
+  const shown = shownMessages(db, target);
+  try {
+    const reports = getReportsAgainst(db, target, 50);
+    const messageId = await send(groupMessage(reports, baseUrl, getTeams(db), serverName, getOpinions(db, reports.map((f) => f.id))));
+    if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, eventId);
+  } catch (e) {
+    console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
+    return false;
+  }
+  for (const old of shown) {
+    try {
+      if (remove) await remove(old.messageId);
+      db.prepare('UPDATE report_alerts SET message_id = NULL WHERE event_id = ? AND message_id = ?').run(old.eventId, old.messageId);
+    } catch (e) {
+      // kept: the next report about him tries again
+      console.error('signalements : ancien message pas retiré', e instanceof Error ? e.message : e);
+    }
+  }
+  return true;
+}
+
+/** Works out the first opinions still open, and posts again the cases that just got worse, those of `except` left to the caller. How many. */
+export async function refreshCases(db: Db, now: number, channel: Channel, baseUrl?: string, except: ReadonlySet<string> = new Set()): Promise<number> {
+  const worse = refreshOpinions(db, now).filter((id) => !except.has(id));
+  if (worse.length) alertsTable(db);
+  let posted = 0;
+  for (const target of worse) {
+    const shown = shownMessages(db, target)[0];
+    if (shown && await postCase(db, target, shown.eventId, channel, baseUrl, serverNamer(db))) posted++;
+  }
+  return posted;
+}
+
 /**
  * Alerts for the reports among `events` (event ids), once ever (a re-sent batch finds them claimed), and only the recent ones.
  * A game report is a FEEDBACK about a player (the bug / idea forms are not reports); a website one always is.
@@ -196,9 +246,9 @@ export function reportChannel(url: string, fetchFn: typeof fetch = fetch): Repor
  * A failed send is logged (never the URL) and the event is released, so a re-send of the batch tries again.
  */
 export async function alertReports(
-  db: Db, events: number[], now: number, channel: ReportChannel | ((text: string) => Promise<string | void>), baseUrl?: string,
+  db: Db, events: number[], now: number, channel: Channel, baseUrl?: string,
 ): Promise<number> {
-  const { send, remove } = typeof channel === 'function' ? { send: channel, remove: undefined } : channel;
+  const send = typeof channel === 'function' ? channel : channel.send;
   // claimed reports, those naming a player gathered by player: a team's reports in one batch make one message, not one each
   const alone: Found[] = [];
   const byTarget = new Map<string, Found[]>();
@@ -225,27 +275,12 @@ export async function alertReports(
       release([f]);
     }
   }
+  // the opinions first, so the messages carry them; one that cannot be worked out never holds a report back
+  await refreshCases(db, now, channel, baseUrl, new Set(byTarget.keys()))
+    .catch((e) => console.error('signalements : premier avis en échec', e instanceof Error ? e.message : e));
   for (const [target, fs] of byTarget) {
-    const shown = shownMessages(db, target);
-    try {
-      const messageId = await send(groupMessage(getReportsAgainst(db, target, 50), baseUrl, getTeams(db), serverName));
-      sent += fs.length;
-      const newest = Math.max(...fs.map((f) => f.id));
-      if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, newest);
-    } catch (e) {
-      console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
-      release(fs);
-      continue;
-    }
-    for (const old of shown) {
-      try {
-        if (remove) await remove(old.messageId);
-        db.prepare('UPDATE report_alerts SET message_id = NULL WHERE event_id = ?').run(old.eventId);
-      } catch (e) {
-        // kept: the next report about him tries again
-        console.error('signalements : ancien message pas retiré', e instanceof Error ? e.message : e);
-      }
-    }
+    if (await postCase(db, target, Math.max(...fs.map((f) => f.id)), channel, baseUrl, serverName)) sent += fs.length;
+    else release(fs);
   }
   return sent;
 }

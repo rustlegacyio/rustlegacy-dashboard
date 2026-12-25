@@ -5,6 +5,7 @@ import { Panel } from '@/components/Panel';
 import { ScrollToTarget } from '@/components/ScrollToTarget';
 import { segClass, segGroup } from '@/components/tab-class';
 import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, getReportsAgainst, getReportsAgainstAll, groupFeedback, parseFeedbackFilter } from '@/lib/feedback';
+import { opinionsOn } from '@/lib/report-opinion';
 import { WEB_SERVER } from '@/lib/report-alerts';
 import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
@@ -39,6 +40,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   // a reported player brings their older reports along, from any server: « already reported » is what a moderator needs
   const history = getReportsAgainstAll(db, [...new Set(v.items.flatMap((f) => (f.target ? [f.target.steamId] : [])))]);
   const entries = groupFeedback(v.items, (steamId) => (history.get(steamId) ?? []).map(place));
+  const info = opinionsOn(db, entries.flatMap((e) => (e.kind === 'player' ? e.group.reports : [])));
   const filtered = filter.type !== 'all' || filter.state !== 'all';
   const href = (p: Partial<FeedbackFilter>) => {
     const f = { ...filter, ...p };
@@ -74,7 +76,8 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
             ))}
           </ul>
         </div>
-        <FeedbackList entries={entries} filtered={filtered} teams={getTeams(db)} names={serverNames(db)} t={t} />
+        {info.opinions.size ? <p className="text-sm text-muted">{t.opinion.explain}</p> : null}
+        <FeedbackList info={info} entries={entries} filtered={filtered} teams={getTeams(db)} names={serverNames(db)} t={t} />
         <ScrollToTarget id={player && `player-${player}`} />
       </Panel>
     </>

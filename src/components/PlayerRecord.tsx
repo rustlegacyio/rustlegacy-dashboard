@@ -9,6 +9,8 @@ import { countReports } from '@/lib/feedback';
 import { ClosedNote, closedLook } from './FeedbackList';
 import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
+import { AuthorNote } from './ReportOpinion';
+import { NO_OPINIONS, type Opinions } from '@/lib/report-opinion';
 import { EmptiedLines, OwnedText } from './OwnedText';
 import { alertNotes, alertText } from '@/lib/ownership';
 import type { Team } from '@/lib/teams';
@@ -17,12 +19,14 @@ import { LinkedText } from './LinkedText';
 const link = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
 
 /** One timeline of a player: reports, anti-cheat warnings and sanctions, newest first, each with what can be done from it. */
-export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], owners = {}, t }: {
+export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], owners = {}, info = NO_OPINIONS, t }: {
   steamId: string; items: RecordItem[]; nowMs: number;
   /** Each server's name as players see it in the game: staff know the servers by name, not by number. */
   names?: Record<number, string>;
   /** Every server's teams now, and the names of the owners the alerts speak of. */
-  teams?: Team[]; owners?: Record<string, string>; t: T;
+  teams?: Team[]; owners?: Record<string, string>;
+  /** What is known of who made each open report. */
+  info?: Opinions; t: T;
 }) {
   const r = t.record;
   const server = (id: number) => serverLabel(names, id);
@@ -55,7 +59,7 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
             <>
               <span className="text-muted">{r.reportBy(f.actorName?.trim() || t.common.unknown)}{t.common.colon}</span>
               <span className="whitespace-pre-wrap"><LinkedText text={f.text} /></span>
-              <span className="block"><ClosedNote f={f} t={t} /></span>
+              <span className="block">{f.read ? <ClosedNote f={f} t={t} /> : <AuthorNote id={f.id} info={info} t={t} />}</span>
             </>
           );
           side = (
