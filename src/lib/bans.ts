@@ -1,5 +1,6 @@
+import { envAdding, envRules, scorePlayers } from './anticheat-score';
 import type { Db } from './db/client';
-import { closeReportsAgainst, parseFeedbackDetail, setFeedbackRead } from './feedback';
+import { closeReportsAgainst, getReportsAgainstAll, parseFeedbackDetail, setFeedbackRead } from './feedback';
 import { type GameBan, type GameBanOrder, orderGameBan } from './game-bans';
 import { playerModeration, queueModeration, type ServerModeration, versionAtLeast } from './moderation';
 import {
@@ -7,6 +8,7 @@ import {
 } from './moderation-shared';
 import { type AccessAdmin, getAccess } from './queries/access';
 import { getAgentHealth } from './queries/machine';
+import { allAntiCheatLines } from './queries/logs';
 import { playerNames } from './queries/players';
 import { listServers, v1ServerIds } from './servers';
 
@@ -57,6 +59,14 @@ export function resolveEvidence(db: Db, from: string | null | undefined, steamId
   };
 }
 
+/** What a ban opened from no line keeps instead: where the player stood on the suspects' list and how many reported them, to tell later what the staff went by. */
+function standing(db: Db, steamId: string, nowMs: number): string | null {
+  const rules = envRules();
+  const score = rules.length ? scorePlayers(allAntiCheatLines(db, nowMs - 7 * 86_400_000), rules, envAdding()).find((s) => s.steamId === steamId)?.score ?? 0 : 0;
+  const reporters = new Set((getReportsAgainstAll(db, [steamId]).get(steamId) ?? []).map((f) => f.actorId).filter(Boolean)).size;
+  return score || reporters ? `No line chosen; then: score ${score}, reported by ${reporters}` : null;
+}
+
 export type BanRequest = {
   action: 'ban' | 'unban'; steamId: string; scope: BanScope;
   /** Server scope: the servers picked. Ignored for the whole game: every server that can run it. */
@@ -104,6 +114,7 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
     servers = states.filter((s) => !s.blocker && s.server !== r.except && (!ban || !s.ban || s.ban.until < untilMs)).map((s) => s.server);
   }
   const evidence = ban ? resolveEvidence(db, r.from, r.steamId) : null;
+  const stood = ban && !evidence && !r.seen ? standing(db, r.steamId, nowMs) : null;
   const closed = { actor: r.actor, note: `Banned${reason ? `: ${reason}` : ''}` };
   db.transaction(() => {
     if (servers.length) {
@@ -115,7 +126,7 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
     db.prepare(`INSERT INTO sanctions (steam_id, action, scope, servers, minutes, reason, evidence, evidence_href, report_id, actor, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       r.steamId, r.action, r.scope, servers.join(','), ban ? minutes : null, ban ? reason || null : null,
-      evidence?.text ?? (ban ? r.seen : null) ?? null, evidence?.href ?? null, evidence?.reportId ?? null, r.actor ?? null, nowMs,
+      evidence?.text ?? (ban ? r.seen : null) ?? stood, evidence?.href ?? (stood ? `/players/${r.steamId}` : null), evidence?.reportId ?? null, r.actor ?? null, nowMs,
     );
     if (evidence?.reportId) setFeedbackRead(db, evidence.reportId, true, nowMs, closed);
     // a ban from a report, or any ban from the whole game (the anti-cheat's too), closes the whole case: every report about that player

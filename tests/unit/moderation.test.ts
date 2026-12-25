@@ -233,6 +233,19 @@ describe('bans from the dashboard (POST /api/moderation)', () => {
     expect((await post({ action: 'ban', steamId: P, scope: 'server', servers: [ready], minutes: 60, reason: 'x', from: `report:${other}` })).status).toBe(200);
     expect(getReportsAgainst(live, Q)[0].read).toBe(false);
   });
+
+  it('a ban opened from no line keeps where the player stood then; nothing for a player nobody reported', async () => {
+    site(() => Response.json({ bans: [] }));
+    const { live, ready } = fleet();
+    live.prepare("INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?, ?, 'FEEDBACK', ?, 'Rep', ?, 'r1')").run(ready, Date.now(), Q, `type=cheat v=3.1.4 target=Pat (${P}) :: aimbot`);
+    live.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (?, ?, ?)').run(ready, Date.now(), `Warning: [AntiCheat] Pat (${P}) hopped`);
+    process.env.ANTICHEAT_RULES = 'hopped=4';
+    expect((await post({ action: 'ban', steamId: P, scope: 'server', servers: [ready], minutes: 60, reason: 'x' })).status).toBe(200);
+    expect((await post({ action: 'ban', steamId: Q, scope: 'server', servers: [ready], minutes: 60, reason: 'x' })).status).toBe(200);
+    delete process.env.ANTICHEAT_RULES;
+    expect(playerSanctions(live, P)[0]).toMatchObject({ evidence: 'No line chosen; then: score 4, reported by 1', evidenceHref: `/players/${P}`, reportId: null });
+    expect(playerSanctions(live, Q)[0]).toMatchObject({ evidence: null, evidenceHref: null });
+  });
   it('takes a SteamID out of a profile link, nothing out of a longer number', () => {
     expect(steamIdIn(` https://steamcommunity.com/profiles/${P}/ `)).toBe(P);
     expect(steamIdIn(`${P}1`)).toBeNull();
