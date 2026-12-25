@@ -59,10 +59,21 @@ describe('Ko-fi webhook', () => {
     expect(discord().content).toMatch(/^❤️ Someone just supported/);
   });
 
-  it.each([null, undefined, ''])('without a linked Discord account (%s), thanks without a name: from_name can be the real one', async (discord_username) => {
-    await post({ discord_username, discord_userid: null });
+  it.each([null, undefined, ''])('without a linked Discord account (%s), thanks by the public name on Ko-fi', async (discord_username) => {
+    await post({ discord_username, discord_userid: null, from_name: 'Jo Public' });
+    expect(said()[0].text).toMatch(/^Thank you Jo Public for/);
+    expect(discord().content).toMatch(/^❤️ Thank you Jo Public for/);
+  });
+
+  it('a private donation without Discord never shows the Ko-fi name', async () => {
+    await post({ is_public: false, discord_username: null });
     expect(said()[0].text).toMatch(/^Someone just supported/);
     expect(discord().content).toMatch(/^❤️ Someone just supported/);
+  });
+
+  it.each([null, undefined, '', '🎁', 'Ko-fi Supporter', 'Somebody', 'anonymous'])('without any real name (%s), thanks without a name', async (from_name) => {
+    await post({ discord_username: null, from_name });
+    expect(said()[0].text).toMatch(/^Someone just supported/);
   });
 
   it('thanks once when Ko-fi sends the same payment again', async () => {
@@ -101,5 +112,6 @@ describe('Ko-fi webhook', () => {
     expect(name('x'.repeat(90))).toHaveLength(40);
     expect(name('🎁')).toBeNull();
     expect(name(null)).toBeNull();
+    expect(donorName({ is_public: true, discord_username: '🎁', from_name: '<b>@everyone' })).toBe('b everyone');
   });
 });

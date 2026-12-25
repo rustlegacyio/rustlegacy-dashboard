@@ -4,20 +4,30 @@ import type { Db } from './db/client';
 import { call, plain } from './discord-status';
 import { activeServerIds } from './servers';
 
-/** What we read of a Ko-fi payment (https://ko-fi.com/manage/webhooks). The amount, e-mail, message and from_name are never kept nor shown:
- * from_name can be the donor's real name. discord_username is only there when the donor linked Discord on Ko-fi. */
+/** What we read of a Ko-fi payment (https://ko-fi.com/manage/webhooks). The amount, e-mail and message are never kept nor shown.
+ * discord_username is only there when the donor linked Discord on Ko-fi; from_name is the name they show on the Ko-fi page. */
 export const kofiSchema = z.object({
   verification_token: z.string(),
   message_id: z.string().min(1).max(100),
   is_public: z.boolean(),
   discord_username: z.string().nullish(),
+  from_name: z.string().nullish(),
 });
 export type KofiPayment = z.infer<typeof kofiSchema>;
 
-/** The donor's Discord name, without the old « #1234 ». Everyone will read it: letters, digits and a few signs, so no link, mention or markup. */
-export function donorName(p: Pick<KofiPayment, 'is_public' | 'discord_username'>): string | null {
+/** What Ko-fi puts for a donor who gave no name. */
+const NO_NAME = /^(ko-fi supporter|somebody|someone|anonymous)$/i;
+
+/** The donor's Discord name, else the name they made public on Ko-fi; nobody for a private donation. */
+export function donorName(p: Pick<KofiPayment, 'is_public' | 'discord_username' | 'from_name'>): string | null {
   if (!p.is_public) return null;
-  const name = (p.discord_username ?? '').replace(/#\d+$/, '').replace(/[^\p{L}\p{M}\p{N} ._'-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const shown = cleanName(p.from_name);
+  return cleanName(p.discord_username?.replace(/#\d+$/, '')) ?? (shown && !NO_NAME.test(shown) ? shown : null);
+}
+
+/** Everyone will read it: letters, digits and a few signs, so no link, mention or markup. */
+function cleanName(raw: string | null | undefined): string | null {
+  const name = (raw ?? '').replace(/[^\p{L}\p{M}\p{N} ._'-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   return [...name].slice(0, 40).join('').trim() || null;
 }
 
