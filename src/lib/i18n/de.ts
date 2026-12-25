@@ -1,3 +1,4 @@
+import { opinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
 import type { T } from '.';
@@ -456,14 +457,7 @@ const de: T = {
     inGame: 'im Spiel gesetzt',
   },
   owner,
-  opinion: {
-    label: "Erste Einschätzung",
-    levels: { first: "Zuerst ansehen", look: "Einen Blick wert", few: "Zu wenig Daten", nothing: "Nichts gesehen" },
-    explain: "Die erste Einschätzung ist automatisch, aus dem, was das Dashboard rund um die Meldung über den Spieler gespeichert hat. Sie sagt, wen man zuerst ansehen sollte: Sie ist kein Beweis, und « Nichts gesehen » entlastet niemanden.",
-    pending: "wird noch einige Minuten geprüft",
-    killed: (min: number) => (min < 1 ? 'kurz davor von diesem Spieler getötet' : `${min} min davor von diesem Spieler getötet`),
-    author: (n: number, banned: number) => `hat ${n} andere Spieler gemeldet, ${banned} gebannt`,
-  },
+  opinion,
   suspicion: {
     title: "Verdächtige (7 Tage)",
     aside: "noch nicht gebannt, ohne Rauschen",

@@ -1,3 +1,4 @@
+import { opinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
 import type { T } from '.';
@@ -457,14 +458,7 @@ const en: T = {
     inGame: 'set in game',
   },
   owner,
-  opinion: {
-    label: "First opinion",
-    levels: { first: "Look here first", look: "Worth a look", few: "Not enough data", nothing: "Nothing seen" },
-    explain: "The first opinion is automatic, from what the dashboard kept of the player around the report. It says whom to look at first: it is not evidence, and « Nothing seen » clears no one.",
-    pending: "still being checked for a few minutes",
-    killed: (min: number) => (min < 1 ? 'killed by this player just before' : `killed by this player ${min} min before`),
-    author: (n: number, banned: number) => `reported ${n} other player${n > 1 ? 's' : ''}, ${banned} banned`,
-  },
+  opinion,
   suspicion: {
     title: "Suspects (7 days)",
     aside: "not banned yet, noise left out",

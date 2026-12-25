@@ -1,3 +1,4 @@
+import { opinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
 
@@ -460,14 +461,7 @@ const fr = {
     inGame: 'posé en jeu',
   },
   owner,
-  opinion: {
-    label: "Premier avis",
-    levels: { first: "À regarder en premier", look: "Vaut un coup d'œil", few: "Pas assez de données", nothing: "Rien vu" },
-    explain: "Le premier avis est automatique, d'après ce que le dashboard a gardé du joueur autour du signalement. Il dit qui regarder d'abord : ce n'est pas une preuve, et « Rien vu » n'innocente personne.",
-    pending: "encore vérifié pendant quelques minutes",
-    killed: (min: number) => (min < 1 ? 'tué par ce joueur juste avant' : `tué par ce joueur ${min} min avant`),
-    author: (n: number, banned: number) => `a signalé ${n} autre${n > 1 ? 's' : ''} joueur${n > 1 ? 's' : ''}, ${banned} banni${banned > 1 ? 's' : ''}`,
-  },
+  opinion,
   suspicion: {
     title: "Suspects (7 jours)",
     aside: "pas encore bannis, bruit exclu",
