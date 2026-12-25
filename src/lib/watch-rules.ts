@@ -197,7 +197,8 @@ function reportAlerts(db: Db, rule: ReportRule, nowMs: number): WatchAlert[] {
 
 /** The new alerts, each written in the player's record. The same rule on the same player waits two days before a second one. */
 export function runWatchRules(db: Db, rules: WatchRule[], bans: ReadonlyMap<string, unknown>, nowMs: number): WatchAlert[] {
-  const already = db.prepare('SELECT 1 FROM raw_logs WHERE ts >= ? AND instr(line, ?) > 0 LIMIT 1');
+  // the LIKE lets SQLite use the index of the anti-cheat lines (queries/logs): without it, two days of every line are read per player found
+  const already = db.prepare("SELECT 1 FROM raw_logs WHERE ts >= ? AND line LIKE '%[AntiCheat]%' AND instr(line, ?) > 0 LIMIT 1");
   const write = db.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (?, ?, ?)');
   let written = 0; // each line a minute before the last: two players named in one pass did not share a line (`@alone`)
   return db.transaction(() => rules.flatMap((rule) => {
