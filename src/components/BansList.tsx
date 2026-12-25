@@ -9,15 +9,16 @@ import { control, smallButton, type Status, useModeration } from './BanForm';
 import { EmptyState } from './EmptyState';
 import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
+import { LinkedText } from './LinkedText';
 import { TeamMark } from './TeamMark';
 import type { Team } from '@/lib/teams';
 import { useServerName } from './ServerName';
 
-/** The same ban on several servers (a whole-game ban's orders, the same admin's) on one line: same end (to the hour), reason, author; the first start. */
+/** The same ban on several servers (a whole-game ban's orders, the same admin's) on one line: same end (to the hour), reason, author, proof; the first start. */
 function fold(list: BanRow['servers']) {
-  const groups = new Map<string, { servers: number[]; until: number | null; reason: string | null; by: string | null; at: number | null }>();
+  const groups = new Map<string, { servers: number[]; until: number | null; reason: string | null; by: string | null; at: number | null; proof?: string }>();
   for (const s of list) {
-    const key = [s.until === null ? 'x' : Math.round(s.until / 3_600_000), s.reason, s.by].join('|');
+    const key = [s.until === null ? 'x' : Math.round(s.until / 3_600_000), s.reason, s.by, s.proof].join('|');
     const g = groups.get(key);
     if (g) {
       g.servers.push(s.server);
@@ -84,7 +85,7 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
                       <span className="text-muted"> · {meta(r.game)}</span>
                       {r.game.evidence ? (
                         <span className="block break-words text-xs text-muted">
-                          {b.evidence}{t.common.colon}{r.game.evidenceHref ? <Link href={r.game.evidenceHref} className="underline underline-offset-2">{r.game.evidence}</Link> : r.game.evidence}
+                          {b.evidence}{t.common.colon}{r.game.evidenceHref ? <Link href={r.game.evidenceHref} className="underline underline-offset-2">{r.game.evidence}</Link> : <LinkedText text={r.game.evidence} />}
                         </span>
                       ) : null}
                     </p>
@@ -93,6 +94,7 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
                     <p key={g.servers.join()} className="text-sm">
                       <span className="font-bold">{g.servers.map(serverName).join(', ')}</span> <span className="font-bold text-warn">{until(g.until)}</span>
                       <span className="text-muted"> · {meta(g)}</span>
+                      {g.proof ? <span className="block break-words text-xs text-muted">{b.evidence}{t.common.colon}<LinkedText text={g.proof} /></span> : null}
                     </p>
                   ))}
                 </div>

@@ -35,7 +35,13 @@ describe('staff log', () => {
     expect(sent[0]).toContain('spectating Bob');
     expect(sent[0]).toContain('at …'); // the moderators read the channel: no position
     expect(sent[1]).toContain('Preuve : https://v.test/a');
-    expect(bans).toEqual([[EVE, 'Boss', 1]]);
+    expect(bans).toEqual([[EVE, 'Boss', 1, 'aimbot through walls https://v.test/a']]);
+  });
+
+  it('posts a ban from one server with its whole proof, even a long link', async () => {
+    const sent: string[] = [], link = `https://v.test/${'a'.repeat(450)}`;
+    await postStaffLog(db(), [line(`Mo (${MOD}): Banned Eve for 7d 0h: ${'x'.repeat(170)}. Proof: ${link}`)], NOW, async (t) => { sent.push(t); });
+    expect(sent[0]).toContain(link);
   });
 
   it('says when the site refused the ban, and sends a failed message again with the next batch', async () => {

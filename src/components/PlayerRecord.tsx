@@ -91,7 +91,7 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
               {s.scope === 'game' && s.servers.length ? <span className="text-muted">{s.action === 'ban' ? ' · ' : ''}{r.ordered(servers(s.servers))}</span> : null}
               {s.evidence ? (
                 <span className="block text-sm text-muted">
-                  {t.bans.evidence}{t.common.colon}{s.evidenceHref ? <Link href={s.evidenceHref} className="underline underline-offset-2">{s.evidence}</Link> : s.evidence}
+                  {t.bans.evidence}{t.common.colon}{s.evidenceHref ? <Link href={s.evidenceHref} className="underline underline-offset-2">{s.evidence}</Link> : <LinkedText text={s.evidence} />}
                 </span>
               ) : null}
             </>
@@ -118,6 +118,7 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
             <>
               <span className="font-bold">{t.mod.banned(t.dateTime(it.ban.until))}</span>
               {it.ban.reason ? <span> · {it.ban.reason}</span> : null}
+              {it.ban.proof ? <span className="block text-sm text-muted">{t.bans.evidence}{t.common.colon}<LinkedText text={it.ban.proof} /></span> : null}
             </>
           );
           side = <span className="text-xs text-muted">{it.ban.by ? t.admin.by(it.ban.by) : r.inGame}</span>;

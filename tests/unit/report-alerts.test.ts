@@ -427,6 +427,15 @@ describe('the automatic ban from the whole game (banForGood)', () => {
     expect(await banForGood(db, BOB, WHY, origin, 0)).toBe(true);
     expect(calls).toHaveLength(3);
   });
+
+  it('a ban a staff member set in game keeps what they saw and their link as its evidence, never in the public reason', async () => {
+    const calls = site(200);
+    const { origin } = fleet();
+    const db = getDb();
+    expect((await applyBan(db, { action: 'ban', scope: 'game', steamId: BOB, minutes: 0, reason: 'Corrosion', except: origin, actor: 'Mo', seen: 'aimbot https://v.test/a' }, Date.now())).ok).toBe(true);
+    expect(calls).toEqual([{ action: 'ban', steam_id: BOB, until: 0, reason: 'Corrosion' }]);
+    expect(playerSanctions(db, BOB)[0]).toMatchObject({ actor: 'Mo', reason: 'Corrosion', evidence: 'aimbot https://v.test/a' });
+  });
   it('the site refusing three times: false, no order, nothing recorded', async () => {
     const calls = site(503);
     const { origin } = fleet();

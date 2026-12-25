@@ -34,11 +34,11 @@ function roleOf(db: Db, server: number, steamId: string, now: number): 'admin' |
 /**
  * #staff-log (RedFive, 20/12): every action of a moderator, and every ban from the whole game by a staff member, posted once
  * (a re-sent batch finds it claimed). A whole-game ban is made here, public reason "Corrosion" only: who banned and the proof stay
- * in the staff channel. An admin's other actions are not posted: the channel is there to watch the moderators.
+ * in the staff channel and on this dashboard (the ban's author and evidence). An admin's other actions are not posted: the channel is there to watch the moderators.
  */
 export async function postStaffLog(
   db: Db, lines: IngestLine[], now: number, send: (text: string) => Promise<void>,
-  ban?: (steamId: string, actor: string, server: number) => Promise<boolean>,
+  ban?: (steamId: string, actor: string, server: number, seen: string) => Promise<boolean>,
 ): Promise<number> {
   let sent = 0;
   const names = serverNames(db);
@@ -51,9 +51,9 @@ export async function postStaffLog(
     if (!(role === 'moderator' || (role && s.ban))) continue;
     db.exec('CREATE TABLE IF NOT EXISTS staff_log_sent (server INTEGER NOT NULL, cursor TEXT NOT NULL, PRIMARY KEY (server, cursor))');
     if (db.prepare('INSERT OR IGNORE INTO staff_log_sent (server, cursor) VALUES (?, ?)').run(l.server, l.cursor).changes !== 1) continue;
-    let text = `${role === 'moderator' ? '🛡️' : '👑'} **${s.actor}** (${where(s.server)}) : ${withoutPlaces(s.what).slice(0, 400)}`; // the moderators read this channel
+    let text = `${role === 'moderator' ? '🛡️' : '👑'} **${s.actor}** (${where(s.server)}) : ${withoutPlaces(s.what).slice(0, 800)}`; // the moderators read this channel; a ban's reason (200) and its link (500) whole
     if (s.ban) {
-      const done = ban ? await ban(s.ban.steamId, s.actor, s.server) : false;
+      const done = ban ? await ban(s.ban.steamId, s.actor, s.server, `${s.ban.note} ${s.ban.proof}`) : false;
       text = `⛔ **${s.actor}** a banni de tout le jeu **${s.ban.name}** (${s.ban.steamId}, ${where(s.server)})\nVu : ${s.ban.note}\nPreuve : ${s.ban.proof}`
         + (done ? '' : '\n⚠️ Le site n\'a pas pris le ban de tout le jeu : à poser à la main (page Modération), sinon il ne vaut que pour ce serveur.');
     }
@@ -86,8 +86,8 @@ export async function notifyStaffLog(db: Db, lines: IngestLine[], gameBan: boole
     const r = await call(token, 'POST', `/channels/${to}/messages`, { content, allowed_mentions: { parse: [] }, flags: 4 });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
   };
-  const ban = gameBan ? async (steamId: string, actor: string, server: number) =>
-    (await applyBan(db, { action: 'ban', scope: 'game', steamId, minutes: 0, reason: 'Corrosion', except: server, actor }, Date.now())).ok : undefined;
+  const ban = gameBan ? async (steamId: string, actor: string, server: number, seen: string) =>
+    (await applyBan(db, { action: 'ban', scope: 'game', steamId, minutes: 0, reason: 'Corrosion', except: server, actor, seen }, Date.now())).ok : undefined;
   try {
     await postStaffLog(db, lines, Date.now(), send, ban);
   } catch (e) {

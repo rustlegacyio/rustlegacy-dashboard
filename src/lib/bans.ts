@@ -66,6 +66,8 @@ export type BanRequest = {
   /** Ban only: 1..MAX_MINUTES, or 0 for a permanent ban from the whole game. */
   minutes?: number;
   reason?: string; from?: string | null; actor?: string | null;
+  /** What a member of the staff saw and their link, for a ban made in the game: kept as its evidence, for the staff alone. */
+  seen?: string;
 };
 export type BanResult =
   | { ok: true; servers: number[] }
@@ -113,7 +115,7 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
     db.prepare(`INSERT INTO sanctions (steam_id, action, scope, servers, minutes, reason, evidence, evidence_href, report_id, actor, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       r.steamId, r.action, r.scope, servers.join(','), ban ? minutes : null, ban ? reason || null : null,
-      evidence?.text ?? null, evidence?.href ?? null, evidence?.reportId ?? null, r.actor ?? null, nowMs,
+      evidence?.text ?? (ban ? r.seen : null) ?? null, evidence?.href ?? null, evidence?.reportId ?? null, r.actor ?? null, nowMs,
     );
     if (evidence?.reportId) setFeedbackRead(db, evidence.reportId, true, nowMs, closed);
     // a ban from a report, or any ban from the whole game (the anti-cheat's too), closes the whole case: every report about that player
@@ -137,7 +139,7 @@ export function playerSanctions(db: Db, steamId: string, limit = 50): Sanction[]
 }
 
 /** `until` null: set for good (the admin menu's permanent ban lasts a century). */
-export type ServerBanEntry = { server: number; until: number | null; reason: string | null; by: string | null; at: number | null };
+export type ServerBanEntry = { server: number; until: number | null; reason: string | null; by: string | null; at: number | null; proof?: string };
 /** One player in the list of every ban: their ban from the whole game (null if none) and their bans on servers. */
 export type BanRow = {
   steamId: string; name: string | null;
@@ -171,7 +173,7 @@ export function listAllBans(db: Db, game: Map<string, GameBan> | undefined, nowM
     for (const b of getAccess(db, s.id, nowMs)?.bans ?? []) {
       const r = row(b.id);
       r.name ??= b.name;
-      r.servers.push({ server: s.id, until: b.until - nowMs > FOR_GOOD_MS ? null : b.until, reason: b.reason, by: b.by, at: b.at });
+      r.servers.push({ server: s.id, until: b.until - nowMs > FOR_GOOD_MS ? null : b.until, reason: b.reason, by: b.by, at: b.at, ...(b.proof ? { proof: b.proof } : {}) });
       if (b.at !== null && (r.at === null || b.at > r.at)) r.at = b.at;
     }
   }

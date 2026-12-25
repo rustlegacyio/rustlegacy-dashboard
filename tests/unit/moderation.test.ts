@@ -323,14 +323,14 @@ describe('PlayerModeration panel', () => {
   it('shows the state per server, which servers can run commands, the whole-game ban, and opens the ban form filled', () => {
     const game = createServer(db, { name: 'NA', region: 'NA' }).id;
     const s = Date.now() / 1000;
-    access(db, game, { admins: [], bans: [{ id: P, reason: 'esp', by: 'the server', at: s - 60, until: s + 3600 }], mutes: [] });
+    access(db, game, { admins: [], bans: [{ id: P, reason: 'esp', by: 'the server', at: s - 60, until: s + 3600, proof: 'https://v.test/esp' }], mutes: [] });
     const render = (banOpen: boolean) => renderToString(createElement(LangProvider, { lang: 'en', children: createElement(PlayerModeration, {
       steamId: P, name: 'Pat', servers: playerModeration(db, P, Date.now()), gameBan: { until: null, reason: 'Cheating' }, canGameBan: true, banOpen,
       evidence: { kind: 'cheat-report', from: 'report:5', server: game, ts: Date.now(), text: 'wallhack', href: '/feedback#report-5', closesReport: true },
       defaultServer: game,
     }) }));
     const closed = render(false);
-    for (const x of ['Banned until', 'Not yet: the server runs an older game build', 'Banned from the whole game for good: Cheating.', 'Unban', 'Ban…']) expect(closed).toContain(x);
+    for (const x of ['Banned until', 'Not yet: the server runs an older game build', 'Banned from the whole game for good: Cheating.', 'Unban', 'Ban…', 'href="https://v.test/esp"']) expect(closed).toContain(x);
     expect(closed).not.toContain('wallhack');
     const open = render(true);
     for (const x of ['Ban Pat', 'cheating report', 'wallhack', 'The ban will mark this report as handled.', 'Whole game', 'Permanent', 'Ban (Whole game)']) expect(open).toContain(x);
@@ -343,11 +343,12 @@ describe('BansList', () => {
     const until = Date.now() + 86_400_000;
     const same = { until, reason: 'Cheating', by: 'the server', at: Date.now() };
     const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(BansList, {
-      rows: [{ steamId: P, name: 'Pat', game: null, at: null, servers: [{ server: 1, ...same }, { server: 2, ...same, at: same.at + 3000 }, { server: 3, ...same, reason: 'Spam' }] }],
+      rows: [{ steamId: P, name: 'Pat', game: null, at: null, servers: [{ server: 1, ...same }, { server: 2, ...same, at: same.at + 3000 }, { server: 3, ...same, reason: 'Spam', proof: 'https://v.test/spam' }] }],
       ready: [1, 2, 3], canGameBan: false,
     }) }));
     expect(html).toContain('#1, #2'); // no names known here: the numbers stand in
     expect(html).toContain('#3');
     expect(html.match(/Cheating/g)).toHaveLength(1);
+    expect(html.match(/href="https:\/\/v\.test\/spam"/g)).toHaveLength(1);
   });
 });

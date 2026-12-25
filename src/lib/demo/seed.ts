@@ -267,7 +267,7 @@ export function seedDemo(db: Db, nowMs: number): void {
   add(1, nowMs - 4 * MIN, `[Access] ${JSON.stringify({
     admins: [{ id: PLAYERS[3].id, name: PLAYERS[3].name, owner: true }, { id: PLAYERS[5].id, name: null, owner: false }],
     bans: [
-      { id: PLAYERS[9].id, name: PLAYERS[9].name, reason: 'Cheating (speed hack)', by: PLAYERS[3].name, at: sec(nowMs - 26 * 60 * MIN), until: sec(nowMs + 6 * 24 * 60 * MIN) },
+      { id: PLAYERS[9].id, name: PLAYERS[9].name, reason: 'Cheating (speed hack)', by: PLAYERS[3].name, at: sec(nowMs - 26 * 60 * MIN), until: sec(nowMs + 6 * 24 * 60 * MIN), proof: 'https://youtu.be/example' },
       { id: PLAYERS[10].id, name: PLAYERS[10].name, reason: 'Insults in the chat', by: PLAYERS[3].name, at: sec(nowMs - 90 * MIN), until: sec(nowMs + 30 * MIN) },
     ],
     // the team that reported PLAYERS[5] together, and another one (game 3.4.1+)

@@ -74,6 +74,12 @@ describe('[Access] line', () => {
     ]);
   });
 
+  it('keeps the proof given with a ban when it is one web address, nothing else', () => {
+    const proofs = ['https://v.test/a?t=1', null, 'javascript:alert(1)', 'https://v.test/a b'];
+    report(1, NOW - 1000, { admins: [], bans: proofs.map((proof) => ({ ...ban(A, S - 60, S + 60), proof })) });
+    expect(getAccess(db, 1, NOW)!.bans.map((b) => b.proof)).toEqual(['https://v.test/a?t=1', undefined, undefined, undefined]);
+  });
+
   it('reads the chat and voice mutes; their list, even empty, tells a build that runs dashboard moderation', () => {
     report(1, NOW - 1000, { admins: [], bans: [], mutes: [{ ...ban(A, S - 60, S + 600), voice: true }, ban(B, S - 60, S + 600), ban(B, 0, S - 1)] });
     const access = getAccess(db, 1, NOW)!;

@@ -4,8 +4,8 @@ import { isRecord, numOrNull, safeParse, strOrNull } from './util';
 
 /** A Steam account the server made admin. `owner`: host or users.json admin (only listed while connected). */
 export type AccessAdmin = { id: string; name: string | null; owner: boolean };
-/** A running ban; times in ms, `at` null for bans set before the game recorded their start. */
-export type AccessBan = { id: string; name: string | null; reason: string | null; by: string | null; at: number | null; until: number };
+/** A running ban; times in ms, `at` null for bans set before the game recorded their start; `proof`: the link the staff gave with it, if any. */
+export type AccessBan = { id: string; name: string | null; reason: string | null; by: string | null; at: number | null; until: number; proof?: string };
 /** A running chat (`voice` false) or voice mute, same fields as a ban. */
 export type AccessMute = AccessBan & { voice: boolean };
 /**
@@ -44,7 +44,11 @@ export function getAccess(db: Db, server: ServerId, nowMs: number): Access | nul
     const until = numOrNull(e.until);
     if (until === null || until * 1000 <= nowMs) return [];
     const at = numOrNull(e.at);
-    return [{ id, name: nameOf(id, e.name), reason: strOrNull(e.reason), by: strOrNull(e.by), at: at && at > 0 ? at * 1000 : null, until: until * 1000 }];
+    const proof = strOrNull(e.proof);
+    return [{
+      id, name: nameOf(id, e.name), reason: strOrNull(e.reason), by: strOrNull(e.by), at: at && at > 0 ? at * 1000 : null, until: until * 1000,
+      ...(proof && /^https?:\/\/[^\s<>"']+$/.test(proof) ? { proof } : {}),
+    }];
   };
   const bans = list(d.bans).flatMap(running);
   const mutes = list(d.mutes).flatMap((e) => running(e).map((m) => ({ ...m, voice: e.voice === true })));

@@ -9,6 +9,7 @@ import type { AccessBan } from '@/lib/queries/access';
 import { type BanEvidence, BanForm, control, keyButton, smallButton, type Status, useModeration } from './BanForm';
 import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
+import { LinkedText } from './LinkedText';
 import { Panel } from './Panel';
 import { useServerName } from './ServerName';
 
@@ -106,9 +107,9 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
           <tbody>
             {servers.map((s) => {
               const rows = [
-                s.ban ? { key: 'ban', text: m.banned(t.dateTime(s.ban.until)), sub: detail(s.ban) } : null,
-                s.chatMute ? { key: 'chat', text: m.chatMuted(t.dateTime(s.chatMute.until)), sub: detail(s.chatMute) } : null,
-                s.voiceMute ? { key: 'voice', text: m.voiceMuted(t.dateTime(s.voiceMute.until)), sub: detail(s.voiceMute) } : null,
+                s.ban ? { key: 'ban', text: m.banned(t.dateTime(s.ban.until)), sub: detail(s.ban), proof: s.ban.proof } : null,
+                s.chatMute ? { key: 'chat', text: m.chatMuted(t.dateTime(s.chatMute.until)), sub: detail(s.chatMute), proof: undefined } : null,
+                s.voiceMute ? { key: 'voice', text: m.voiceMuted(t.dateTime(s.voiceMute.until)), sub: detail(s.voiceMute), proof: undefined } : null,
               ].filter((r) => r !== null);
               return (
                 <tr key={s.server} className="border-t border-line align-top">
@@ -121,6 +122,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
                       <p key={r.key} className="font-bold text-warn">
                         {r.text}
                         {r.sub ? <span className="block text-sm font-normal text-muted">{r.sub}</span> : null}
+                        {r.proof ? <span className="block break-words text-sm font-normal text-muted">{b.evidence}{t.common.colon}<LinkedText text={r.proof} /></span> : null}
                       </p>
                     )) : <p className="text-muted">{s.reported ? m.clear : m.notReported}</p>}
                   </td>
