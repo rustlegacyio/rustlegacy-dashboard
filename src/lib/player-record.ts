@@ -8,8 +8,8 @@ import type { Emptied, WallBox } from './wall-box';
 /** One line of a player's record: what was said about them, what the game saw, what was done. */
 export type RecordItem =
   | { kind: 'report'; ts: number; report: FeedbackItem }
-  /** `emptied`: what they took just after, behind the wall this line is about. */
-  | { kind: 'anticheat'; ts: number; server: number; line: string; emptied?: Emptied[] }
+  /** `emptied`: what they took just after, behind the wall this line is about. `notCounted`: why the score leaves the line out. */
+  | { kind: 'anticheat'; ts: number; server: number; line: string; emptied?: Emptied[]; notCounted?: string }
   | { kind: 'sanction'; ts: number; sanction: Sanction }
   | { kind: 'order'; ts: number; order: ModerationOrder; servers: number[]; delivered: number }
   | { kind: 'serverBan'; ts: number; server: number; ban: AccessBan };
@@ -24,6 +24,7 @@ const ORDER_TO_BAN_MS = 15 * 60_000;
  */
 export function buildRecord(p: {
   reports: FeedbackItem[]; antiCheat: RawLogRow[]; sanctions: Sanction[]; orders: ModerationOrder[]; servers: ServerModeration[]; wallBoxes?: WallBox[];
+  notCounted?: (l: RawLogRow) => string | undefined;
 }): RecordItem[] {
   const emptied = (l: RawLogRow) => p.wallBoxes?.find((w) => w.server === l.server && w.ts === l.ts && w.line === l.line)?.emptied;
   const sanctionTimes = new Set(p.sanctions.map((s) => s.createdAt));
@@ -38,7 +39,7 @@ export function buildRecord(p: {
   const banOrdered = (server: number, at: number) => p.orders.some((o) => o.kind === 'ban' && o.server === server && at >= o.createdAt - 60_000 && at - o.createdAt < ORDER_TO_BAN_MS);
   const items: RecordItem[] = [
     ...p.reports.map((r) => ({ kind: 'report' as const, ts: r.ts, report: r })),
-    ...p.antiCheat.map((l) => ({ kind: 'anticheat' as const, ts: l.ts, server: l.server, line: l.line, emptied: emptied(l) })),
+    ...p.antiCheat.map((l) => ({ kind: 'anticheat' as const, ts: l.ts, server: l.server, line: l.line, emptied: emptied(l), notCounted: p.notCounted?.(l) })),
     ...p.sanctions.map((s) => ({ kind: 'sanction' as const, ts: s.createdAt, sanction: s })),
     ...groups.values(),
     ...p.servers.flatMap((s) => (s.ban?.at && !banOrdered(s.server, s.ban.at) ? [{ kind: 'serverBan' as const, ts: s.ban.at, server: s.server, ban: s.ban }] : [])),

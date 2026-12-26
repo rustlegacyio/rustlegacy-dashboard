@@ -52,6 +52,12 @@ export function allAntiCheatLines(db: Db, sinceMs: number, limit = 50_000): RawL
   return db.prepare(ANTICHEAT_SQL).all(sinceMs, '%', limit) as RawLogRow[];
 }
 
+/** Every player's « [AntiCheat] » warnings within `ms` of each of `lines` (repeated where two are close): short reads of the index, whatever their age. */
+export function antiCheatAround(db: Db, lines: RawLogRow[], ms: number): RawLogRow[] {
+  const near = db.prepare(ANTICHEAT_SQL.replace('ts >= ?', 'ts BETWEEN ? AND ?'));
+  return [...new Set(lines.map((l) => l.ts))].flatMap((ts) => near.all(ts - ms, ts + ms, '%', 1000) as RawLogRow[]);
+}
+
 /**
  * The LIKE '%[AntiCheat]%' term must stay as written: it is what lets SQLite use idx_raw_logs_anticheat (db/migrate).
  * The tag must open the line (« Warning: » from the game's own feed, nothing left by the agent once it strips the journal

@@ -6,9 +6,9 @@ import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
 import { closePlayers, getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
 import { forViewer, withoutPlaces } from '../auth/role';
-import { allAntiCheatLines, antiCheatLines } from '../queries/logs';
+import { allAntiCheatLines, antiCheatAround, antiCheatLines } from '../queries/logs';
 import { combatProfile, type CombatProfile } from '../combat';
-import { envAdding, envRules, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
+import { envAdding, envRules, notCounted, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
 import { alertText, isCrossing, lootLines, ownerNames, type Tally, tally } from '../ownership';
 import { type Opinions, opinionsOn } from '../report-opinion';
@@ -55,7 +55,7 @@ export type PlayerView = PlayerProfile & {
   moderation: ServerModeration[];
   /** Reports naming this player, the game's [AntiCheat] warnings about them, and the sanctions, newest first. */
   record: RecordItem[];
-  /** Score of the last 7 days (null without ANTICHEAT_RULES or without a counted line) and the lines of weight 0 left out of the record. */
+  /** Score of the last 7 days (null without ANTICHEAT_RULES or without a counted line) and the lines of weight 0 without a reason, left out of the record. */
   suspicion: Suspicion | null; hiddenLines: number;
   /** Their shots of the last 30 days against the other players'; null without any. */
   combat: CombatProfile | null;
@@ -92,7 +92,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const antiCheat = lines.filter((l) => latest.has(l) || wallBoxes.slice(0, RECORD_LINES).some((w) => w.server === l.server && w.ts === l.ts && w.line === l.line));
   const reports = getReportsAgainst(db, steamId);
   const record = buildRecord({
-    reports, antiCheat, wallBoxes, sanctions: playerSanctions(db, steamId),
+    reports, antiCheat, notCounted: notCounted(adding?.alone ? antiCheatAround(db, antiCheat, adding.alone) : [], rules, adding), wallBoxes, sanctions: playerSanctions(db, steamId),
     orders: recentModeration(db, steamId, 100), servers: moderation,
   });
   const alerts = lines.map((l) => ({ server: l.server, text: alertText(l.line) ?? '' }));

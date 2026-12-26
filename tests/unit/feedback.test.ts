@@ -1,7 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PlayerRecord } from '@/components/PlayerRecord';
+import { FREEZE } from '@/lib/anticheat-score';
 import { describeEvent } from '@/lib/activity-text';
 import { openDb, type Db } from '@/lib/db/client';
 import { getDb, resetDb } from '@/lib/db/instance';
@@ -187,6 +191,25 @@ describe('cheat reports and anti-cheat warnings', () => {
     // read through the partial index, not by scanning every line (the page took seconds on a full database)
     const plan = db.prepare(`EXPLAIN QUERY PLAN ${ANTICHEAT_SQL}`).all(0, '', 1) as { detail: string }[];
     expect(plan.map((p) => p.detail).join()).toContain('idx_raw_logs_anticheat');
+  });
+  it('greys out a warning that does not count, with why, however old it is', () => {
+    const DAY = 86_400_000;
+    const warn = (cursor: string, ts: number, name: string, id: string, what: string) => ({ server: 1, ts, cursor, line: `Warning: [AntiCheat] ${name} (${id}) ${what}` });
+    applyBatch(db, { agent_version: 't', batch: [
+      warn('g1', T0 - 20 * DAY, 'Bob', BOB, 'odd thing'), warn('g2', T0 - 20 * DAY + 2000, 'Alice', ALICE, 'odd thing'),
+      warn('g3', T0 + 1000, 'Bob', BOB, 'odd thing'), warn('g4', T0 + 2000, 'Bob', BOB, 'by a door'), warn('g5', T0 + 3000, 'Bob', BOB, 'calm'),
+    ] }, T0);
+    process.env.ANTICHEAT_RULES = 'by a door=0|Walked round it;odd thing=3;calm=0;@alone=2';
+    try {
+      const view = getPlayerView(db, BOB, T0 + 5000)!;
+      expect(view.record.map((r) => r.kind === 'anticheat' && r.notCounted)).toEqual(['Walked round it', undefined, FREEZE]);
+      expect(view).toMatchObject({ hiddenLines: 1, suspicion: { score: 3 } });
+      const out = renderToString(createElement(PlayerRecord, { steamId: BOB, items: view.record, nowMs: T0, t: fr }));
+      expect(out).toContain('Walked round it');
+      expect(out.match(/opacity-70/g)).toHaveLength(2);
+    } finally {
+      delete process.env.ANTICHEAT_RULES;
+    }
   });
 });
 

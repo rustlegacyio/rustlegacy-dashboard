@@ -74,10 +74,11 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
           where = server(it.server);
           const what = alertText(it.line);
           const alert = alertNotes(what ?? '');
+          const why = it.notCounted ? <span className="block text-xs">{it.notCounted}</span> : null;
           body = what
             ? <span className="break-words"><OwnedText text={alert.text} player={steamId} server={it.server} teams={teams} names={owners} t={t} />{alert.notes.map((n) => <span key={n} className={`chip chip-${n.startsWith('strike') ? 'admin' : 'other'} ml-1.5 w-auto!`}>{n}</span>)}
-                <EmptiedLines emptied={it.emptied} player={steamId} server={it.server} teams={teams} names={owners} t={t} /></span>
-            : <span className="break-words">{it.line.slice(it.line.indexOf('[AntiCheat]') + '[AntiCheat]'.length).trim()}</span>;
+                <EmptiedLines emptied={it.emptied} player={steamId} server={it.server} teams={teams} names={owners} t={t} />{why}</span>
+            : <span className="break-words">{it.line.slice(it.line.indexOf('[AntiCheat]') + '[AntiCheat]'.length).trim()}{why}</span>;
           side = <Link data-admin href={banHref(steamId, `log:${it.server}:${it.ts}`)} className={link}>{t.bans.open}</Link>;
         } else if (it.kind === 'sanction') {
           const s = it.sanction;
@@ -124,7 +125,7 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
           side = <span className="text-xs text-muted">{it.ban.by ? t.admin.by(it.ban.by) : r.inGame}</span>;
         }
         return (
-          <li key={`${it.kind}-${it.ts}-${where}-${label}-${i}`} className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-2 ${it.kind === 'report' && it.report.read ? closedLook : ''}`}>
+          <li key={`${it.kind}-${it.ts}-${where}-${label}-${i}`} className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-2 ${(it.kind === 'report' && it.report.read) || (it.kind === 'anticheat' && it.notCounted) ? closedLook : ''}`}>
             <time dateTime={new Date(it.ts).toISOString()} className="num w-[6.6rem] flex-none text-xs text-muted">{t.shortDateTime(it.ts)}</time>
             <KindChip chip={chip} label={label} className="flex-none" />
             <span className="num min-w-0 max-w-full flex-none break-words text-xs text-muted">{where}</span>
