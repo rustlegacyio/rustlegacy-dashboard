@@ -13,13 +13,15 @@ import { ONE_LINE, serverNamer } from './report-alerts';
  * - `back`: an account that once had the name of a cheater joined the server they were on, `within` minutes after their ban;
  * - `loot`: within `within` minutes a player took from `count` of the `box`es of `owners` other players at least, none of them open to
  *   them, with nothing broken within `near` m in the `quiet` hours before. With `line` and `after`, only what was taken at most `after`
- *   seconds after a line of theirs holding one of the `line` texts counts; with `played`, only players of that many hours at most.
+ *   seconds after a line of theirs holding one of the `line` texts counts; with `played`, only players of that many hours at most. With
+ *   `fresh` and `beside`, a box does not count if another player it was not open to, not banned since, had taken from one of the `box`es
+ *   within `beside` m of it in the `fresh` hours before: the base was open to all (worn away, a door left open, raided without a line).
  * - `reports`: `count` different players sent a report of one of the `type`s about the same player within `within` hours, and that
  *   player had played `played` hours at most by then. Two friends can make it speak: like the others, a reason to look.
  */
 export type KillRule = { kind: 'kills'; text: string; hit: string[]; weapon: string[]; last: number; count: number; victims: number; days: number; skip: number[] };
 export type BackRule = { kind: 'back'; text: string; within: number };
-export type LootRule = { kind: 'loot'; text: string; box: string[]; count: number; owners: number; within: number; quiet: number; near: number; line: string[]; after: number; played: number; skip: number[] };
+export type LootRule = { kind: 'loot'; text: string; box: string[]; count: number; owners: number; within: number; quiet: number; near: number; line: string[]; after: number; played: number; fresh: number; beside: number; skip: number[] };
 export type ReportRule = { kind: 'reports'; text: string; type: string[]; count: number; within: number; played: number };
 export type WatchRule = KillRule | BackRule | LootRule | ReportRule;
 export type WatchAlert = { server: number; steamId: string; name: string; text: string };
@@ -45,8 +47,8 @@ export function parseWatchRules(file: string): WatchRule[] {
     }
     if (kind === 'back') return ok(whole('within')) ? [{ kind, text, within: whole('within') }] : [];
     if (kind === 'loot') {
-      const r = { kind, text, box: list('box'), count: whole('count'), owners: whole('owners', 1), within: whole('within'), quiet: whole('quiet'), near: whole('near'), line: list('line'), after: whole('after', 0), played: whole('played', 0), skip: list('skip').map(Number) } as const;
-      return ok(r.count, r.owners, r.within, r.quiet, r.near) && r.box.length && !!r.line.length === r.after > 0 && r.played >= 0 ? [r] : [];
+      const r = { kind, text, box: list('box'), count: whole('count'), owners: whole('owners', 1), within: whole('within'), quiet: whole('quiet'), near: whole('near'), line: list('line'), after: whole('after', 0), played: whole('played', 0), fresh: whole('fresh', 0), beside: whole('beside', 0), skip: list('skip').map(Number) } as const;
+      return ok(r.count, r.owners, r.within, r.quiet, r.near) && r.box.length && !!r.line.length === r.after > 0 && r.played >= 0 && (ok(r.fresh, r.beside) || (r.fresh === 0 && r.beside === 0)) ? [r] : [];
     }
     if (kind === 'reports') {
       const r = { kind, text, type: list('type'), count: whole('count'), within: whole('within'), played: whole('played') } as const;
@@ -135,11 +137,11 @@ const OWN_LINE = /^(?:Warning: )?\[AntiCheat\] .+? \((\d{17})\) (.*)$/;
 
 /** Only what was taken in the last day brings an alert; the hours played are those of the sessions, up to now. `+kind`: the index on the
  * time is the one to use, the events of a kind are those of all time. */
-function lootAlerts(db: Db, rule: LootRule, nowMs: number): WatchAlert[] {
+function lootAlerts(db: Db, rule: LootRule, bans: ReadonlyMap<string, unknown>, nowMs: number): WatchAlert[] {
   const from = nowMs - DAY_MS - rule.within * 60_000;
   const taken = db.prepare(
     "SELECT server, ts, actor_id AS id, actor_name AS name, x, y, detail FROM events WHERE +kind = 'LOOT' AND ts >= ? AND ts <= ? AND detail LIKE '%access=none: took %' ORDER BY ts, id",
-  ).all(from, nowMs) as { server: number; ts: number; id: string | null; name: string | null; x: number | null; y: number | null; detail: string }[];
+  ).all(from - rule.fresh * 3_600_000, nowMs) as { server: number; ts: number; id: string | null; name: string | null; x: number | null; y: number | null; detail: string }[];
   const broken = db.prepare("SELECT server, ts, x, y FROM events WHERE +kind IN ('RAID', 'DEMOLISH') AND ts >= ? AND ts <= ? AND x IS NOT NULL")
     .all(from - rule.quiet * 3_600_000, nowMs) as { server: number; ts: number; x: number; y: number }[];
   const lines = new Map<string, number[]>();
@@ -151,11 +153,15 @@ function lootAlerts(db: Db, rule: LootRule, nowMs: number): WatchAlert[] {
     }
   }
   const by = new Map<string, { name: string; server: number; ts: number; box: string; owner: string }[]>();
+  const visits: { server: number; ts: number; id: string; x: number; y: number }[] = []; // those before the row being read
   for (const r of taken) {
     const m = TOOK.exec(r.detail);
     if (!m || !r.id || m[2] === r.id || !rule.box.includes(m[1]) || rule.skip.includes(r.server) || r.x === null || r.y === null) continue;
+    const { x, y, id } = r;
+    const open = visits.some((v) => v.server === r.server && v.id !== id && r.ts - v.ts <= rule.fresh * 3_600_000 && (v.x - x) ** 2 + (v.y - y) ** 2 <= rule.beside ** 2);
+    if (rule.fresh && !bans.has(id)) visits.push({ server: r.server, ts: r.ts, id, x, y });
+    if (open || r.ts < from) continue;
     if (rule.after && !lines.get(r.id)?.some((t) => t <= r.ts && r.ts - t <= rule.after * 1000)) continue;
-    const { x, y } = r;
     if (broken.some((b) => b.server === r.server && b.ts <= r.ts && r.ts - b.ts <= rule.quiet * 3_600_000 && (b.x - x) ** 2 + (b.y - y) ** 2 <= rule.near ** 2)) continue;
     (by.get(r.id) ?? by.set(r.id, []).get(r.id)!).push({ name: r.name ?? r.id, server: r.server, ts: r.ts, box: `${r.server} ${m[3]}`, owner: m[2] });
   }
@@ -202,7 +208,7 @@ export function runWatchRules(db: Db, rules: WatchRule[], bans: ReadonlyMap<stri
   const write = db.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (?, ?, ?)');
   let written = 0; // each line a minute before the last: two players named in one pass did not share a line (`@alone`)
   return db.transaction(() => rules.flatMap((rule) => {
-    const found = rule.kind === 'kills' ? killAlerts(deaths(db, rule, nowMs), rule, nowMs) : rule.kind === 'loot' ? lootAlerts(db, rule, nowMs) : rule.kind === 'reports' ? reportAlerts(db, rule, nowMs) : backAlerts(db, rule, bans, nowMs);
+    const found = rule.kind === 'kills' ? killAlerts(deaths(db, rule, nowMs), rule, nowMs) : rule.kind === 'loot' ? lootAlerts(db, rule, bans, nowMs) : rule.kind === 'reports' ? reportAlerts(db, rule, nowMs) : backAlerts(db, rule, bans, nowMs);
     return found.filter((a) => {
       if (bans.has(a.steamId) || already.get(nowMs - 2 * DAY_MS, `(${a.steamId}) ${rule.text}`)) return false;
       write.run(a.server, nowMs - written++ * 60_000, `Warning: [AntiCheat] ${a.name} (${a.steamId}) ${a.text}`);

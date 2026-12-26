@@ -157,6 +157,28 @@ describe('watch rules', () => {
     expect(run(parseWatchRules(LOOT)).length).toBe(1);
   });
 
+  it('leaves out what stands where another player helped themselves before, when the rule asks for a fresh place', () => {
+    const fresh = parseWatchRules(`${LOOT};fresh=6;beside=20`);
+    expect(parseWatchRules(`${LOOT};fresh=6\n${LOOT};beside=20\n${LOOT};fresh=x;beside=20`)).toEqual([]);
+    take(1, NOW - 5 * 60 * MIN, { who: ALT });
+    take(1, NOW - 20 * MIN, { at: '18 5 3' }); // another box of the same open base
+    take(2, NOW - 10 * MIN, { at: '300 5 3' });
+    expect(run(fresh)).toEqual([]);
+    expect(run(fresh, [ALT])).toHaveLength(1); // a cheater's visit does not clear the next one
+  });
+
+  it('keeps a place as fresh after its own team, a visit too old, too far, later or elsewhere', () => {
+    take(1, NOW - 7 * 60 * MIN, { who: ALT });
+    take(1, NOW - 60 * MIN, { who: victim(5), access: 'team' });
+    take(3, NOW - 60 * MIN, { who: victim(6), at: '40 5 3' });
+    take(1, NOW - 50 * MIN); // the player's own visit
+    take(1, NOW - 20 * MIN);
+    take(2, NOW - 10 * MIN, { at: '300 5 3' });
+    take(1, NOW - 5 * MIN, { who: victim(8) });
+    send(`[Activity] LOOT Vic (${victim(7)}) at 300 5 3 Crate of ${victim(2)} at 300 5 3, access=none: took Rock x1`, NOW - 60 * MIN, 2);
+    expect(run(parseWatchRules(`${LOOT};fresh=6;beside=20`))).toEqual([{ server: 1, steamId: ME, name: 'Me', text: 'helped themselves (2 of 2)' }]);
+  });
+
   it('counts only what follows a line of the player, when the rule names lines', () => {
     const after = parseWatchRules(`${LOOT};line=hopped;after=60`);
     take(1, NOW - 20 * MIN);
