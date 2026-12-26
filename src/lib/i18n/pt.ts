@@ -1,3 +1,4 @@
+import { loot } from './loot';
 import { opinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
@@ -458,6 +459,7 @@ const pt: T = {
     inGame: 'feito no jogo',
   },
   owner,
+  loot,
   opinion,
   suspicion: {
     title: "Suspeitos (7 dias)",

@@ -9,7 +9,7 @@ import { TeamMark } from './TeamMark';
 const link = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
 const TINT: Record<Relation, string> = { own: 'join', team: 'team', teamNow: 'team', friend: 'death', others: 'kill', notTeamNow: 'kill' };
 
-function Owner({ id, names }: { id: string; names: Record<string, string> }) {
+export function Owner({ id, names }: { id: string; names: Record<string, string> }) {
   return <Link href={`/players/${id}`} title={id} className={link}>{shownName(names[id], id)}</Link>;
 }
 

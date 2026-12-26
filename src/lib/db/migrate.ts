@@ -24,6 +24,8 @@ export function migrate(db: Database): void {
   // a player's page lists their [AntiCheat] lines (queries/logs antiCheatLines): without it, a LIKE over every line of 14 days,
   // ~2-4 s on each page opened; the query repeats this exact term, so SQLite reads only these rows
   db.exec("CREATE INDEX IF NOT EXISTS idx_raw_logs_anticheat ON raw_logs (ts) WHERE line LIKE '%[AntiCheat]%'");
+  // who searched a place before (loot-story.ts): a few hundred rows a day and server instead of every event; its queries repeat these exact words
+  db.exec("CREATE INDEX IF NOT EXISTS idx_events_searched ON events (server, ts, x, y) WHERE kind IN ('LOOT', 'SLEEPER_KILL')");
   // Sentences of the bots, and bots without an id (mini-games), were stored as unreadable before the parser left them as plain lines.
   db.exec(`UPDATE raw_logs SET unreadable_reason = NULL
     WHERE (unreadable_reason = 'invalid json' AND line LIKE '%[Bots] %' AND line NOT LIKE '%[Bots] [%' AND line NOT LIKE '%[Bots] {%')

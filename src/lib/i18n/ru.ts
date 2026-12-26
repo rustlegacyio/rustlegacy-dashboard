@@ -1,3 +1,4 @@
+import { loot } from './loot';
 import { opinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
@@ -458,6 +459,7 @@ const ru: T = {
     inGame: 'наложен в игре',
   },
   owner,
+  loot,
   opinion,
   suspicion: {
     title: "Подозреваемые (7 дней)",

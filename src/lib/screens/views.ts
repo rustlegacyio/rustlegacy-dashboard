@@ -4,13 +4,14 @@ import { buildRecord, type RecordItem } from '../player-record';
 import { playerModeration, recentModeration, type Sanctions, sanctionsBySteamId, type ServerModeration } from '../moderation';
 import { getOnline } from '../queries/online';
 import { type EventRow, listActivity } from '../queries/activity';
-import { closePlayers, getPlayer, listPlayers, type PlayerProfile, type PlayerRow } from '../queries/players';
+import { closePlayers, getPlayer, listPlayers, playerNames, type PlayerProfile, type PlayerRow } from '../queries/players';
 import { forViewer, withoutPlaces } from '../auth/role';
 import { allAntiCheatLines, antiCheatAround, antiCheatLines } from '../queries/logs';
 import { combatProfile, type CombatProfile } from '../combat';
 import { envAdding, envRules, notCounted, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
 import { alertText, isCrossing, lootLines, ownerNames, type Tally, tally } from '../ownership';
+import { lootPeople, type LootStory, lootStory } from '../loot-story';
 import { type Opinions, opinionsOn } from '../report-opinion';
 import { getTeams } from '../teams';
 import { type WallBox, wallThenBox } from '../wall-box';
@@ -59,8 +60,10 @@ export type PlayerView = PlayerProfile & {
   suspicion: Suspicion | null; hiddenLines: number;
   /** Their shots of the last 30 days against the other players'; null without any. */
   combat: CombatProfile | null;
-  /** Whose buildings they went through and whose loot they took over 30 days, and the names of the owners the page speaks of. */
-  crossed: Tally | null; looted: Tally | null; owners: Record<string, string>;
+  /** Whose buildings they went through over 30 days, and the names of the players the page speaks of. */
+  crossed: Tally | null; owners: Record<string, string>;
+  /** What they took from others, visit by visit, and how it was open to them. */
+  loot: LootStory;
   /** Walls of others they went through, then emptied something of others behind. */
   wallBoxes: WallBox[];
   /** The first opinion on their open reports for cheating. */
@@ -97,10 +100,14 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   });
   const alerts = lines.map((l) => ({ server: l.server, text: alertText(l.line) ?? '' }));
   const crossed = tally(alerts.filter((a) => isCrossing(a.text)), steamId, teams);
-  const owners = ownerNames(db, [...alerts, ...loot].map((l) => l.text).concat(profile.events.map((e) => e.detail ?? '')));
+  const story = lootStory(db, steamId, lines, teams, nowMs);
+  const owners = {
+    ...ownerNames(db, [...alerts, ...loot].map((l) => l.text).concat(profile.events.map((e) => e.detail ?? ''))),
+    ...Object.fromEntries(playerNames(db, lootPeople(story))),
+  };
   return {
     ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length,
-    crossed, looted: tally(loot, steamId, teams), wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), opinions: opinionsOn(db, reports),
+    crossed, loot: story, wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), opinions: opinionsOn(db, reports),
   };
 }
 
@@ -111,6 +118,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
 export function playerForViewer(v: PlayerView): PlayerView {
   return {
     ...v, events: forViewer(v.events), lastPosition: null,
+    loot: { ...v.loot, visits: v.loot.visits.map((x) => ({ ...x, place: null })) },
     wallBoxes: v.wallBoxes.map((w) => ({ ...w, line: withoutPlaces(w.line) })),
     record: v.record.map((r) => r.kind === 'anticheat' ? { ...r, line: withoutPlaces(r.line) }
       : r.kind === 'sanction' && !r.sanction.evidenceHref?.startsWith('/feedback') ? { ...r, sanction: { ...r.sanction, evidence: null, evidenceHref: null } }
