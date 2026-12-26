@@ -13,6 +13,7 @@ const POLL_MS = 15_000;
 /**
  * Opens the SSE stream and asks the server components to re-read the database (debounced to
  * once per 2 s). A 15 s poll also refreshes, so the silence banner appears even when no event comes.
+ * A page nobody sees (hidden tab, minimised window) does not refresh: it catches up as soon as it is shown again.
  * No answer from the server: the page stays as it is until the next try (serverUp).
  * The connection state is written in words, not only shown by a colour.
  */
@@ -24,7 +25,10 @@ export function LiveRefresh() {
   useEffect(() => {
     let pending: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
+    let missed = false;
     const refreshIfUp = async () => {
+      missed = document.hidden;
+      if (missed) return;
       if ((await serverUp()) && !gone) router.refresh();
     };
     const refresh = () => {
@@ -53,8 +57,13 @@ export function LiveRefresh() {
     });
     es.addEventListener('snapshots', refresh);
     const poll = setInterval(() => void refreshIfUp(), POLL_MS);
+    const shown = () => {
+      if (missed && !document.hidden) void refreshIfUp();
+    };
+    document.addEventListener('visibilitychange', shown);
     return () => {
       gone = true;
+      document.removeEventListener('visibilitychange', shown);
       es.close();
       clearInterval(poll);
       if (pending) clearTimeout(pending);

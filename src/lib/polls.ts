@@ -1,3 +1,5 @@
+import { fromSite } from '@/lib/site-memo';
+
 /** Votes of the polls in the game's main menu, kept by rustlegacy.io (its functions/api/poll-votes.ts), read with the token of its site feed. */
 export type PollStats = Record<string, number | string>;
 export type PollVote = {
@@ -15,9 +17,12 @@ export type PollData = { polls: PollInfo[]; votes: PollVote[] };
 /** The answers of one vote. */
 export const idsOf = (v: PollVote) => v.answer.split('+');
 
-/** Undefined when the site cannot be read, or this dashboard has no token for it. */
+/** At most a minute old. Undefined when the site cannot be read, or this dashboard has no token for it. */
 export async function getPollVotes(): Promise<PollData | undefined> {
-  if (!process.env.SITE_FEED_TOKEN) return undefined;
+  return process.env.SITE_FEED_TOKEN ? fromSite('poll-votes', read) : undefined;
+}
+
+async function read(): Promise<PollData | undefined> {
   try {
     const res = await fetch(new URL('/api/poll-votes', process.env.SITE_FEED_URL || 'https://rustlegacy.io'), {
       headers: { authorization: `Bearer ${process.env.SITE_FEED_TOKEN}` }, cache: 'no-store', signal: AbortSignal.timeout(6000),

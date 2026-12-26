@@ -47,8 +47,7 @@ describe('votes of the menu polls', () => {
     expect(await getPollVotes()).toBeUndefined();
     expect(fetched).not.toHaveBeenCalled();
     vi.stubEnv('SITE_FEED_TOKEN', 'x');
-    expect(await getPollVotes()).toEqual({ polls: [], votes: [] });
-    fetched.mockResolvedValue(new Response(null, { status: 401 }));
+    fetched.mockResolvedValueOnce(new Response(null, { status: 401 }));
     expect(await getPollVotes()).toBeUndefined();
   });
 });
