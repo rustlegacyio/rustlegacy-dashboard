@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openDb } from '@/lib/db/client';
+import { loot } from '@/lib/i18n/loot';
 import { lootPeople, lootStory } from '@/lib/loot-story';
 import { getPlayerView, playerForViewer } from '@/lib/screens/views';
 import type { Team } from '@/lib/teams';
@@ -70,6 +71,20 @@ describe('how a box of others was open to them', () => {
     const s = story([box(0, 'took Wood x1; stored M4 x1'), box(H, 'stored M4 x1'), box(2 * H)]);
     expect(s.visits.map((v) => v.how)).toEqual(['unknown', 'unknown']);
     expect(story([box(0, 'took Wood x1; stored M4 x1'), box(H, 'took Wood x1; stored M4 x1'), box(2 * H)]).visits[0]).toMatchObject({ how: 'lived', clues: [{ kind: 'uses', visits: 2 }] });
+  });
+  it('what stood open around the box, as the game saw it', () => {
+    const at = (way: string, more: Ev[] = []) => only(story([...more, box(H, `took C4 x2 +1; stored Wood x5; way in: ${way}`)]));
+    const v = at('open door + no wall, decaying');
+    expect(v).toMatchObject({ how: 'stoodOpen', clues: [{ kind: 'way', ways: ['open door', 'no wall'], decaying: true }] });
+    expect(v.boxes[0]).toMatchObject({ took: { list: [{ name: 'C4', n: 2 }], more: 1 }, stored: { list: [{ name: 'Wood', n: 5 }] } });
+    expect(loot.clue.way(['open door', 'no wall'], false)).toBe('A door stood open and a wall was missing when they opened it.');
+    expect(['in the open', 'from outside', 'closed', 'a moat'].map((w) => at(w).how)).toEqual(['outside', 'outside', 'unknown', 'unknown']);
+    expect(at('closed').clues).toEqual([{ kind: 'way', ways: ['closed'], decaying: false }]);
+    expect(at('no roof', [raid(0, M)])).toMatchObject({ how: 'raid', clues: [{ kind: 'raid' }, { kind: 'way' }] });
+    // a camp fire in a closed base is not outside
+    expect(only(story([box(0, 'took Wood x1; way in: closed', { what: 'Camp Fire' })])).how).toBe('unknown');
+    expect(only(story([box(0, 'took Wood x1; way in: in the open'), box(S, 'took Wood x1; way in: no door', { at: [104, -50] })]))).toMatchObject({ how: 'stoodOpen' });
+    expect(only(story([box(40 * S, 'took C4 x2; way in: open door')], [wall])).how).toBe('wall');
   });
   it('what stands outside, when nothing says more', () => {
     expect(only(story([box(0, undefined, { what: 'Camp Fire' })])).how).toBe('outside');

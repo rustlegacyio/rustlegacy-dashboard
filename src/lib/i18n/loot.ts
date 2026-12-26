@@ -1,4 +1,4 @@
-import type { Clue, How } from '../loot-story';
+import type { Clue, How, Way } from '../loot-story';
 
 const s = (n: number) => (n === 1 ? '' : 's');
 /** « 21 s », « 8 min », « 1 h 44 min », « 2 days ». */
@@ -32,7 +32,7 @@ export const loot = {
     ground: 'Thrown on the ground, left by a broken box, or an empty object picked up.',
     open: "Their team's, or a friend's who gave them the code of a door. Normal.",
   },
-  how: { wall: 'Suspicious', unknown: 'Not explained', raid: 'Raid', before: 'After others', lived: 'Lives there', outside: 'Outside', open: 'Allowed', body: 'Body', ground: 'Ground' } satisfies Record<How, string>,
+  how: { wall: 'Suspicious', unknown: 'Not explained', raid: 'Raid', before: 'After others', stoodOpen: 'Was open', lived: 'Lives there', outside: 'Outside', open: 'Allowed', body: 'Body', ground: 'Ground' } satisfies Record<How, string>,
   visits: (n: number) => `${n} visit${s(n)}`,
   boxes: (n: number) => `${n} boxes`,
   of: 'of',
@@ -68,11 +68,26 @@ export const loot = {
     uses: (visits: number) => `had put things in here on ${visits} visits before: used as their own.`,
     home: 'Boxes they may open stand right beside it.',
     outside: 'Often placed outside, where anyone can reach it.',
+    way,
   } satisfies Record<Clue['kind'] | 'killedBody' | 'died' | 'diedBody', unknown>,
   open: { team: "Their team's box.", friend: 'The owner gave them the code of a door.' },
   unknown: 'Not in the log: nobody had raided this place in the 3 days before, nor taken from it.',
-  unknownHint: '« Not explained » is not cheating by itself: a base worn away, a door left open or a box within reach of a window leave no line.',
+  unknownHint: '« Not explained » is not cheating by itself: a base worn away, a door left open or a box within reach of a window may leave no line.',
 };
+
+const OPENINGS: Record<Exclude<Way, 'in the open' | 'from outside' | 'closed'>, string> = {
+  'open door': 'a door stood open', 'no door': 'a doorway had no door', 'unlocked door': 'a door was not locked for them',
+  'no wall': 'a wall was missing', window: 'a window had no bars', 'no roof': 'the roof was open',
+};
+/** « A door stood open and a wall was missing when they opened it. The base was wearing away: … » */
+function way(ways: Way[], decaying: boolean) {
+  const open = ways.flatMap((w) => (w in OPENINGS ? [OPENINGS[w as keyof typeof OPENINGS]] : [])).join(' and ');
+  const said = ways[0] === 'in the open' ? 'It stood in the open, where anyone can reach it.'
+    : ways[0] === 'from outside' ? 'They reached it from outside: it stuck out of a closed base.'
+      : ways[0] === 'closed' ? 'Every door, wall and roof around it was closed when they opened it.'
+        : `${open[0].toUpperCase()}${open.slice(1)} when they opened it.`;
+  return decaying ? `${said} The base was wearing away: no door of it used for days.` : said;
+}
 
 function when(ms: number) {
   return ms <= 0 ? 'during this visit' : `${span(ms)} before`;

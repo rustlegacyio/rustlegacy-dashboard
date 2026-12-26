@@ -8,8 +8,8 @@ import { Owner } from './OwnedText';
 import { Panel } from './Panel';
 
 type Names = Record<string, string>;
-const CHIP: Record<How, string> = { wall: 'kill', unknown: 'death', raid: 'build', before: 'build', lived: 'team', outside: 'build', open: 'join', body: 'other', ground: 'other' };
-const GROUPS = { box: ['wall', 'unknown', 'raid', 'before', 'lived', 'outside'], body: ['body'], ground: ['ground'], open: ['open'] } satisfies Record<string, How[]>;
+const CHIP: Record<How, string> = { wall: 'kill', unknown: 'death', raid: 'build', before: 'build', stoodOpen: 'build', lived: 'team', outside: 'build', open: 'join', body: 'other', ground: 'other' };
+const GROUPS = { box: ['wall', 'unknown', 'raid', 'before', 'stoodOpen', 'lived', 'outside'], body: ['body'], ground: ['ground'], open: ['open'] } satisfies Record<string, How[]>;
 type Group = keyof typeof GROUPS;
 /** Shown before « n earlier ». */
 const SHOWN = 8, ITEMS = 9;
@@ -41,6 +41,7 @@ function ClueText({ c, v, names, t }: { c: Clue; v: Visit; names: Names; t: T })
   const l = t.loot.clue;
   if (c.kind === 'home') return <>{l.home}</>;
   if (c.kind === 'outside') return <>{l.outside}</>;
+  if (c.kind === 'way') return <>{l.way(c.ways, c.decaying)}</>;
   if (c.kind === 'uses') return <><b>{t.loot.they}</b> {l.uses(c.visits)}</>;
   const before = v.ts - c.ts;
   if (c.kind === 'wall') return <><b>{t.loot.they}</b> {l.wall(c.piece)} <Owner id={c.owner} names={names} />, {t.loot.when(before)}.</>;

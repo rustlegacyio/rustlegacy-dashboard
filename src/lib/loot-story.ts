@@ -24,14 +24,18 @@ export type Clue =
   /** Boxes they may open stand beside it. */
   | { kind: 'home'; ts: number }
   /** Nothing but things that often stand outside: a camp fire, a furnace, a stash. */
-  | { kind: 'outside' };
+  | { kind: 'outside' }
+  /** What stood open around it when they opened it, as the game saw it: the way out from the box, or why there was none. */
+  | { kind: 'way'; ways: Way[]; decaying: boolean };
+const WAYS = ['open door', 'no door', 'unlocked door', 'no wall', 'window', 'no roof', 'in the open', 'from outside', 'closed'] as const;
+export type Way = (typeof WAYS)[number];
 export type Who = 'self' | 'team' | 'other';
 /**
  * `open`: theirs to open (their team's, or a friend's who gave them the code); `body`: a dead player's bag or a sleeper; `ground`: what
  * others threw or left; the rest are boxes of others: `raid`: they or their team raided it; `before`: others had raided it or taken from
- * it first; `lived`: a base they share or shared; `outside`; `unknown`: nothing in the log says how; `wall`: suspicious.
+ * it first; `stoodOpen`: a door, a wall or the roof was open; `lived`: a base they share or shared; `outside`; `unknown`: nothing in the log says how; `wall`: suspicious.
  */
-export type How = 'open' | 'body' | 'ground' | 'raid' | 'before' | 'lived' | 'outside' | 'unknown' | 'wall';
+export type How = 'open' | 'body' | 'ground' | 'raid' | 'before' | 'stoodOpen' | 'lived' | 'outside' | 'unknown' | 'wall';
 export type Visit = {
   server: number; ts: number; endTs: number; how: How; boxes: Box[]; clues: Clue[];
   /** Teammates who took from there at the same time. */
@@ -55,7 +59,7 @@ const BODIES = ['Death bag', 'Sleeper'];
 const LET_IN: Relation[] = ['own', 'team', 'teamNow', 'friend'];
 
 type Row = { server: number; ts: number; kind: string; x: number | null; y: number | null; detail: string };
-type Line = { server: number; ts: number; what: string; owner: string; relation: Relation; x: number; y: number; took: Items; stored: Items };
+type Line = { server: number; ts: number; what: string; owner: string; relation: Relation; x: number; y: number; took: Items; stored: Items; way: { ways: Way[]; decaying: boolean } | null };
 
 const AT = /^ at (-?\d+) (-?\d+) -?\d+/;
 const none = (): Items => ({ list: [], more: 0 });
@@ -71,6 +75,14 @@ function items(text: string | undefined): Items {
   return { list, more: more ? Number(more[1]) : 0 };
 }
 
+/** « ; way in: open door + no wall, decaying », the end of a LOOT line; older versions of the game do not write it. */
+const WAY = /; way in: ([a-z +]+?)(, decaying)?$/;
+function wayIn(text: string): Line['way'] {
+  const m = WAY.exec(text);
+  const ways = m?.[1].split(' + ').filter((w): w is Way => (WAYS as readonly string[]).includes(w)) ?? [];
+  return m && ways.length ? { ways, decaying: !!m[2] } : null;
+}
+
 function add(a: Items, b: Items): Items {
   const by = new Map(a.list.map((i) => [i.name, i.n]));
   for (const i of b.list) by.set(i.name, (by.get(i.name) ?? 0) + i.n);
@@ -83,14 +95,15 @@ export function lootLine(r: Row, player: string, teams: Team[]): Line | null {
   if (!o?.owner || !o.relation || o.relation === 'own') return null;
   const at = AT.exec(o.after);
   const colon = o.after.indexOf(': ');
-  const text = colon < 0 ? '' : o.after.slice(colon + 2);
+  const end = colon < 0 ? '' : o.after.slice(colon + 2);
+  const text = end.replace(WAY, '');
   const cut = r.kind === 'LOOT' ? /^(?:took (.+?))?(?:(?:; )?stored (.+))?$/s.exec(text) : null;
   const what = o.before.replace(/ of $/, '');
   // a pouch lists what was in it; an object picked up is what was taken
   const took = r.kind === 'LOOT' ? items(cut?.[1]) : what === 'Bag' ? items(text) : { list: [{ name: what, n: 1 }], more: 0 };
   return {
     server: r.server, ts: r.ts, what: r.kind === 'PICKUP' && what === 'Bag' ? 'Thrown bag' : what, owner: o.owner, relation: o.relation,
-    x: at ? Number(at[1]) : r.x ?? 0, y: at ? Number(at[2]) : r.y ?? 0, took, stored: items(cut?.[2]),
+    x: at ? Number(at[1]) : r.x ?? 0, y: at ? Number(at[2]) : r.y ?? 0, took, stored: items(cut?.[2]), way: wayIn(end),
   };
 }
 
@@ -135,7 +148,7 @@ function boxes(g: Group): Box[] {
 
 /**
  * What a player took from others over the last month, visit by visit, and what the log tells of how each box was open to them. Only
- * what the game wrote: a base worn away, a door left open or a window leave no line, and the visit then says it does not know.
+ * what the game wrote: when it did not write what stood open around the box, the visit says it does not know.
  * `alerts`: their anti-cheat lines. A banned player who took there first explains nothing.
  */
 export function lootStory(db: Db, player: string, alerts: { server: number; ts: number; line: string }[], teams: Team[], nowMs = Date.now()): LootStory {
@@ -226,13 +239,18 @@ export function lootStory(db: Db, player: string, alerts: { server: number; ts: 
       if (home) clues.push({ kind: 'home', ts: home.ts });
       const used = others.filter((o) => o.server === g.server && o.endTs < g.ts && o.lines.some((l) => l.stored.list.length && close(l, 10)));
       if (used.length > 1) clues.push({ kind: 'uses', ts: used[0].endTs, visits: used.length });
-      if (all.every((b) => OUTSIDE.includes(b.what))) clues.push({ kind: 'outside' });
+      // the first box tells how they came in; one in the open says nothing of the room beside it
+      const seen = g.lines.flatMap((l) => l.way ?? []);
+      const way = seen.find((w) => w.ways[0] !== 'in the open') ?? seen[0];
+      if (way) clues.push({ kind: 'way', ...way });
+      if (!way && all.every((b) => OUTSIDE.includes(b.what))) clues.push({ kind: 'outside' });
       const has = (...k: Clue['kind'][]) => clues.some((c) => k.includes(c.kind));
-const lived = has('wasOpen', 'home', 'uses');
+      const lived = has('wasOpen', 'home', 'uses');
       const raided = raid && who(raid.id, g.server) !== 'other';
       // a wall gone through in a raid of theirs, or where they live, is most often lag among the debris: told, not held against them
       const explained = lived || (raided && g.ts - raid.ts <= RAID_MS);
-      how = wall && !explained ? 'wall' : raided ? 'raid' : has('raid', 'before') ? 'before' : lived ? 'lived' : has('outside') ? 'outside' : 'unknown';
+      how = wall && !explained ? 'wall' : raided ? 'raid' : has('raid', 'before') ? 'before' : lived ? 'lived'
+        : (way ? way.ways[0] === 'in the open' || way.ways[0] === 'from outside' : has('outside')) ? 'outside' : way && way.ways[0] !== 'closed' ? 'stoodOpen' : 'unknown';
       if (wall && explained) clues.push(clues.shift()!);
     }
     counts[how] = (counts[how] ?? 0) + 1;
