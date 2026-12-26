@@ -1,5 +1,5 @@
 import { loot } from './loot';
-import { opinion } from './opinion';
+import { opinion, shotOpinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
 import type { T } from '.';
@@ -461,6 +461,7 @@ const en: T = {
   owner,
   loot,
   opinion,
+  shotOpinion,
   suspicion: {
     title: "Suspects (7 days)",
     aside: "not banned yet, noise left out",
@@ -481,7 +482,7 @@ const en: T = {
     higher: (p: string, n: number) => `higher than ${p} % of ${n} players`,
     few: "not enough players yet",
     explain: "Unusual figures say whom to watch, they are not evidence: a good player is also far from the average.",
-    heads: "Headshots, rifles and pistols",
+    heads: "Headshots beyond 10 m, rifles and pistols",
     farHeads: "Headshots beyond 40 m",
     sniper: "Headshots, Bolt Action Rifle",
     accuracy: "Shots that hit someone",

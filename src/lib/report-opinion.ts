@@ -151,6 +151,9 @@ export function worstOpinion(reports: Pick<FeedbackItem, 'id' | 'read'>[], opini
   return worst;
 }
 
+/** Staff are asked to look at this player. */
+export const toLookAt = (o: Opinion | null) => o?.level === 'look' || o?.level === 'first';
+
 /** For each of `reports` whose author reported other players for cheating: how many, and how many of them are banned for it now. */
 export type AuthorRecord = { others: number; banned: number };
 /** What the pages show beside open reports, by report. */

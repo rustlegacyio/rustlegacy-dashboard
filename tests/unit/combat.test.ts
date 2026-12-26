@@ -37,16 +37,16 @@ describe('combat figures', () => {
     expect(addCounts({ a: 1 }, { a: [2] })).toEqual({ a: [2] });
   });
 
-  it('judges the sniper apart and leaves pellets out', () => {
-    const w = { M4: { s: 10, h: 4, z: [1, 3] }, 'Bolt Action Rifle': { s: 5, h: 4, z: [4] }, Shotgun: { s: 5, p: 5, h: 5, z: [5] } };
-    expect(measures({ w, v: [100, 6, 4], f: 2 })).toMatchObject({ heads: [1, 4], sniper: [4, 4], accuracy: [8, 15], hidden: [2, 100], refused: [2, 15] });
+  it('judges the sniper apart, leaves pellets out, and headshots nearer than 10 m', () => {
+    const w = { M4: { s: 10, h: 7, z: [4, 3], r: [3, 4], rh: [3, 1] }, 'Bolt Action Rifle': { s: 5, h: 4, z: [4] }, Shotgun: { s: 5, p: 5, h: 5, z: [5] } };
+    expect(measures({ w, v: [100, 6, 4], f: 2 })).toMatchObject({ heads: [1, 4], sniper: [4, 4], accuracy: [11, 15], hidden: [2, 100], refused: [2, 18] });
   });
 
   it('places a player among the others, once there are enough', () => {
     const db = openDb(':memory:');
     send(db, id(0), m4(30, 10));
     expect(combatProfile(db, id(99), NOW)).toBeNull();
-    expect(combatProfile(db, id(0), NOW)?.rows.find((r) => r.measure === 'heads')).toMatchObject({ share: 0.75, of: 40, above: null });
+    expect(combatProfile(db, id(0), NOW)?.rows.find((r) => r.measure === 'heads')).toMatchObject({ share: 0.75, n: 30, of: 40, above: null });
     for (let i = 1; i <= 20; i++) send(db, id(i), m4(i === 1 ? 35 : 5, i === 1 ? 5 : 35));
     expect(combatProfile(db, id(0), NOW)?.rows.find((r) => r.measure === 'heads')).toMatchObject({ above: 0.95, among: 20 });
   });

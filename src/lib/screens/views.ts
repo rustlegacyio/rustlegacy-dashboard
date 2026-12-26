@@ -8,6 +8,7 @@ import { closePlayers, getPlayer, listPlayers, playerNames, type PlayerProfile, 
 import { forViewer, withoutPlaces } from '../auth/role';
 import { allAntiCheatLines, antiCheatAround, antiCheatLines } from '../queries/logs';
 import { combatProfile, type CombatProfile } from '../combat';
+import { shotOpinions, type ShotOpinion } from '../shot-opinion';
 import { envAdding, envRules, notCounted, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
 import { alertText, isCrossing, lootLines, ownerNames, type Tally, tally } from '../ownership';
@@ -60,6 +61,8 @@ export type PlayerView = PlayerProfile & {
   suspicion: Suspicion | null; hiddenLines: number;
   /** Their shots of the last 30 days against the other players'; null without any. */
   combat: CombatProfile | null;
+  /** What these shots and their kills look like; null without shot-rules.txt or without a shot nor a kill. */
+  shots: ShotOpinion | null;
   /** Whose buildings they went through over 30 days, and the names of the players the page speaks of. */
   crossed: Tally | null; owners: Record<string, string>;
   /** What they took from others, visit by visit, and how it was open to them. */
@@ -107,7 +110,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   };
   return {
     ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length,
-    crossed, loot: story, wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), opinions: opinionsOn(db, reports),
+    crossed, loot: story, wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), shots: shotOpinions(db, [steamId], nowMs).get(steamId) ?? null, opinions: opinionsOn(db, reports),
   };
 }
 
@@ -167,8 +170,11 @@ export function getActivityView(db: Db, p: ActivityParams, viewer = false): Acti
 /** `reporters`: how many different players reported them. */
 export type Suspect = Suspicion & { reporters: number };
 
+/** The score from which a player is a suspect. */
+export const SUSPECT_SCORE = 8;
+
 /** Players not in `banned` whose score over the last 7 days reaches `min`, highest first; null without ANTICHEAT_RULES. */
-export function getSuspects(db: Db, nowMs: number, banned: Set<string>, min = 8, limit = 30): Suspect[] | null {
+export function getSuspects(db: Db, nowMs: number, banned: Set<string>, min = SUSPECT_SCORE, limit = 30): Suspect[] | null {
   const rules = envRules();
   if (!rules.length) return null;
   const found = scorePlayers(allAntiCheatLines(db, nowMs - WEEK_MS), rules, envAdding()).filter((s) => s.score >= min && !banned.has(s.steamId)).slice(0, limit);

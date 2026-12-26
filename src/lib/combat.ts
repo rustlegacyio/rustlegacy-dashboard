@@ -61,14 +61,14 @@ export function recordCombat(db: Db, server: ServerId, ts: number, data: Record<
 }
 
 export type Measure = 'heads' | 'farHeads' | 'sniper' | 'accuracy' | 'offView' | 'snaps' | 'hidden' | 'refused';
-/** `share` 0..1 of `of`; `above`: share of the `among` other players with enough data who are lower, null when they are too few. */
-export type CombatRow = { measure: Measure; unit: 'hits' | 'shots' | 'samples'; share: number; of: number; above: number | null; among: number };
+/** `share` 0..1 of `of`, that is `n` of them; `above`: share of the `among` other players with enough data who are lower, null when they are too few. */
+export type CombatRow = { measure: Measure; unit: 'hits' | 'shots' | 'samples'; share: number; n: number; of: number; above: number | null; among: number };
 export type CombatProfile = { rows: CombatRow[] };
 
 /** Under this many, a share says nothing: not shown for the player, nor counted among the others. */
-const ENOUGH: Record<Measure, number> = { heads: 30, farHeads: 15, sniper: 15, accuracy: 100, offView: 60, snaps: 30, hidden: 400, refused: 30 };
+const ENOUGH: Record<Measure, number> = { heads: 20, farHeads: 15, sniper: 15, accuracy: 100, offView: 60, snaps: 30, hidden: 400, refused: 30 };
 const UNIT: Record<Measure, CombatRow['unit']> = { heads: 'hits', farHeads: 'hits', sniper: 'hits', accuracy: 'shots', offView: 'shots', snaps: 'hits', hidden: 'samples', refused: 'hits' };
-const MEASURES = Object.keys(ENOUGH) as Measure[];
+export const MEASURES = Object.keys(ENOUGH) as Measure[];
 /** Fewer players than this to compare with: no rank. */
 const FEW = 20;
 /** Its rounds nearly all go for the head, and a head is what kills with it: judged apart. */
@@ -94,8 +94,12 @@ export function measures(d: Counts): Record<Measure, [number, number]> {
     const hits = num(g.h) + num(g.b);
     m.refused[1] += hits;
     if (num(g.p)) continue; // pellets
-    add(title === SNIPER ? 'sniper' : 'heads', at(g.z, 0), sum(g.z));
-    if (title !== SNIPER) add('farHeads', sum(g.rh, 3), sum(g.r, 3));
+    if (title === SNIPER) add('sniper', at(g.z, 0), sum(g.z));
+    else {
+      // nearer than 10 m, friends who shoot one another in the head for fun make up whole pages of headshots
+      add('heads', sum(g.rh, 1), sum(g.r, 1));
+      add('farHeads', sum(g.rh, 3), sum(g.r, 3));
+    }
     add('accuracy', Math.min(hits, num(g.s)), num(g.s));
   }
   return m;
@@ -111,6 +115,22 @@ function totals(db: Db, sinceMs: number): Map<string, Record<Measure, [number, n
   return new Map([...by].map(([id, c]) => [id, measures(c)]));
 }
 
+/** The counters of these players since `sinceMs`: all together, and day by day (every server). */
+export function daysOf(db: Db, steamIds: string[], sinceMs: number): Map<string, { all: Counts; days: Map<number, Counts> }> {
+  const out = new Map<string, { all: Counts; days: Map<number, Counts> }>();
+  const rows = db.prepare('SELECT day, steam_id AS id, json FROM combat_days WHERE steam_id IN (SELECT value FROM json_each(?)) AND day >= ? ORDER BY day')
+    .all(JSON.stringify(steamIds), sinceMs) as { day: number; id: string; json: string }[];
+  for (const r of rows) {
+    const c = counts(safeParse(r.json));
+    if (!c) continue;
+    const p = out.get(r.id);
+    if (!p) { out.set(r.id, { all: c, days: new Map([[r.day, c]]) }); continue; }
+    p.all = addCounts(p.all, c);
+    p.days.set(r.day, addCounts(p.days.get(r.day), c));
+  }
+  return out;
+}
+
 /** This player's shots of the last 30 days, each measure placed among the players who have enough of them; null without any. */
 export function combatProfile(db: Db, steamId: string, nowMs: number): CombatProfile | null {
   const since = nowMs - PROFILE_DAYS * DAY_MS;
@@ -123,7 +143,7 @@ export function combatProfile(db: Db, steamId: string, nowMs: number): CombatPro
     if (of < ENOUGH[measure]) return [];
     const share = n / of;
     const others = [...all].flatMap(([id, m]) => (id !== steamId && m[measure][1] >= ENOUGH[measure] ? [m[measure][0] / m[measure][1]] : []));
-    return [{ measure, unit: UNIT[measure], share, of, among: others.length, above: others.length < FEW ? null : others.filter((s) => s < share).length / others.length }];
+    return [{ measure, unit: UNIT[measure], share, n, of, among: others.length, above: others.length < FEW ? null : others.filter((s) => s < share).length / others.length }];
   });
   return rows.length ? { rows } : null;
 }

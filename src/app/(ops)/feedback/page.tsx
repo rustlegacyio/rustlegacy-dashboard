@@ -6,6 +6,7 @@ import { ScrollToTarget } from '@/components/ScrollToTarget';
 import { segClass, segGroup } from '@/components/tab-class';
 import { type FeedbackFilter, FEEDBACK_TYPES, getFeedbackView, getReportsAgainst, getReportsAgainstAll, groupFeedback, parseFeedbackFilter } from '@/lib/feedback';
 import { opinionsOn } from '@/lib/report-opinion';
+import { shotOpinions } from '@/lib/shot-opinion';
 import { WEB_SERVER } from '@/lib/report-alerts';
 import { currentRole } from '@/lib/auth/current-role';
 import { getDb } from '@/lib/db/instance';
@@ -41,6 +42,8 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   const history = getReportsAgainstAll(db, [...new Set(v.items.flatMap((f) => (f.target ? [f.target.steamId] : [])))]);
   const entries = groupFeedback(v.items, (steamId) => (history.get(steamId) ?? []).map(place));
   const info = opinionsOn(db, entries.flatMap((e) => (e.kind === 'player' ? e.group.reports : [])));
+  // the shots of the players still to be looked at, and of the one the link leads to
+  const shots = shotOpinions(db, entries.flatMap((e) => (e.kind === 'player' && (e.group.target.steamId === player || e.group.reports.some((f) => !f.read)) ? [e.group.target.steamId] : [])), Date.now());
   const filtered = filter.type !== 'all' || filter.state !== 'all';
   const href = (p: Partial<FeedbackFilter>) => {
     const f = { ...filter, ...p };
@@ -77,7 +80,8 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
           </ul>
         </div>
         {info.opinions.size ? <p className="text-sm text-muted">{t.opinion.explain}</p> : null}
-        <FeedbackList info={info} entries={entries} filtered={filtered} teams={getTeams(db)} names={serverNames(db)} t={t} />
+        {shots.size ? <p className="text-sm text-muted"><strong>{t.shotOpinion.label}</strong>{t.common.colon}{t.shotOpinion.explain}</p> : null}
+        <FeedbackList info={info} shots={shots} entries={entries} filtered={filtered} teams={getTeams(db)} names={serverNames(db)} t={t} />
         <ScrollToTarget id={player && `player-${player}`} />
       </Panel>
     </>

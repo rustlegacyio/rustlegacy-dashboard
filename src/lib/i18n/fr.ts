@@ -1,5 +1,5 @@
 import { loot } from './loot';
-import { opinion } from './opinion';
+import { opinion, shotOpinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
 
@@ -464,6 +464,7 @@ const fr = {
   owner,
   loot,
   opinion,
+  shotOpinion,
   suspicion: {
     title: "Suspects (7 jours)",
     aside: "pas encore bannis, bruit exclu",
@@ -484,7 +485,7 @@ const fr = {
     higher: (p: string, n: number) => `plus que ${p} % de ${n} joueurs`,
     few: "pas encore assez de joueurs",
     explain: "Un chiffre inhabituel dit qui regarder, ce n'est pas une preuve : un bon joueur est aussi loin de la moyenne.",
-    heads: "Têtes, fusils et pistolets",
+    heads: "Têtes à plus de 10 m, fusils et pistolets",
     farHeads: "Têtes à plus de 40 m",
     sniper: "Têtes, Bolt Action Rifle",
     accuracy: "Tirs qui touchent quelqu'un",

@@ -3,8 +3,8 @@ import type { GameBan } from '@/lib/game-bans';
 import { serverLabel } from '@/lib/server-label';
 import type { T } from '@/lib/i18n';
 import type { PlayerView } from '@/lib/screens/views';
-import { worstOpinion } from '@/lib/report-opinion';
-import { STEAM_ID } from '@/lib/screens/views';
+import { toLookAt, worstOpinion } from '@/lib/report-opinion';
+import { STEAM_ID, SUSPECT_SCORE } from '@/lib/screens/views';
 import { CountryFlag } from './CountryFlag';
 import { DiscordErase } from './DiscordErase';
 import { EmptyState } from './EmptyState';
@@ -53,6 +53,8 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
     [t.player.pingAvg, ping ? ms(ping.avg) : '—'],
     [t.player.pingRange, ping ? `${ms(ping.min)} / ${ms(ping.max)}` : '—'],
   ];
+  const opinion = worstOpinion(view.record.flatMap((r) => (r.kind === 'report' ? [r.report] : [])), view.opinions.opinions);
+  const doubt = !!gameBan || toLookAt(opinion) || (view.suspicion?.score ?? 0) >= SUSPECT_SCORE;
   const closedBy = t.player.closedBy as Record<string, string>;
   const pastNames = view.names.filter((n) => n.name !== p.name);
   return (
@@ -124,7 +126,7 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
         />
 
         <Panel id="player-record-title" title={t.record.title} icon="feedback" aside={t.record.aside} className="lg:col-span-2">
-          <OpinionLine o={worstOpinion(view.record.flatMap((r) => (r.kind === 'report' ? [r.report] : [])), view.opinions.opinions)} t={t} />
+          <OpinionLine o={opinion} t={t} />
           <SuspicionLine s={view.suspicion} hidden={view.hiddenLines} t={t} />
           <OwnershipLine label={t.owner.crossed} tally={view.crossed?.others.length ? view.crossed : null} names={view.owners} t={t} />
           <WallBoxLine links={view.wallBoxes} names={view.owners} t={t} />
@@ -133,7 +135,7 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
 
         <LootPanel story={view.loot} names={view.owners} servers={serverNames} t={t} />
 
-        {view.combat ? <CombatPanel combat={view.combat} t={t} /> : null}
+        {view.combat || view.shots?.seen ? <CombatPanel combat={view.combat} shots={view.shots} doubt={doubt} t={t} /> : null}
 
         <PlayerChatPanel steamId={p.steamId} name={p.name} chat={chat} online={online} ban={banParam} t={t} />
 

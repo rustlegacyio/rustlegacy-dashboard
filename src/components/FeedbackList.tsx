@@ -12,8 +12,10 @@ import { FeedbackReadButton } from './FeedbackReadButton';
 import { KindChip } from './KindChip';
 import { LinkedText } from './LinkedText';
 import { AuthorNote, OpinionLine } from './ReportOpinion';
+import { ShotLine } from './ShotOpinion';
 import { TeamMark } from './TeamMark';
-import { NO_OPINIONS, type Opinions, worstOpinion } from '@/lib/report-opinion';
+import { NO_OPINIONS, type Opinions, toLookAt, worstOpinion } from '@/lib/report-opinion';
+import type { ShotOpinion } from '@/lib/shot-opinion';
 import { reportingTeams, type Team, teamOf } from '@/lib/teams';
 
 /** A closed report stays readable, greyed out; it comes back to full strength under the pointer or the keyboard. */
@@ -27,12 +29,14 @@ const nameLink = 'underline decoration-line underline-offset-2 hover:decoration-
  * The feedback in the order given (newest first). Reports about one player sit together under that player, older ones
  * included, so a player reported again, or by a whole team at once, reads as one case. An unread line has an accent bar.
  */
-export function FeedbackList({ entries, filtered, teams = [], names = {}, info = NO_OPINIONS, t }: {
+export function FeedbackList({ entries, filtered, teams = [], names = {}, info = NO_OPINIONS, shots = new Map(), t }: {
   entries: FeedbackEntry[]; filtered: boolean; teams?: Team[];
   /** Each server's name as players see it in the game: staff know the servers by name, not by number. */
   names?: Record<number, string>;
   /** The first opinion on the open reports for cheating, and what is known of their authors. */
-  info?: Opinions; t: T;
+  info?: Opinions;
+  /** What the shots of each player with an open report look like. */
+  shots?: Map<string, ShotOpinion>; t: T;
 }) {
   if (entries.length === 0) {
     return filtered
@@ -42,17 +46,18 @@ export function FeedbackList({ entries, filtered, teams = [], names = {}, info =
   return (
     <ol aria-label={t.feedback.list}>
       {entries.map((e) => e.kind === 'player'
-        ? <PlayerReports key={`p${e.group.target.steamId}`} g={e.group} teams={teams} names={names} info={info} t={t} />
+        ? <PlayerReports key={`p${e.group.target.steamId}`} g={e.group} teams={teams} names={names} info={info} shots={shots.get(e.group.target.steamId)} t={t} />
         : <FeedbackRow key={e.item.id} f={e.item} teams={teams} names={names} info={info} t={t} />)}
     </ol>
   );
 }
 
 /** One reported player: who, how many times by how many players, then each report, newest first. */
-function PlayerReports({ g, teams, names, info, t }: { g: ReportGroup; teams: Team[]; names: Record<number, string>; info: Opinions; t: T }) {
+function PlayerReports({ g, teams, names, info, shots, t }: { g: ReportGroup; teams: Team[]; names: Record<number, string>; info: Opinions; shots?: ShotOpinion; t: T }) {
   const name = shownName(g.target.name, g.target.steamId) ?? g.target.steamId;
   const unread = g.reports.filter((f) => !f.read);
   const closed = g.reports.filter((f) => f.read);
+  const opinion = worstOpinion(g.reports, info.opinions);
   const count = countReports(g.reports);
   const rows = (list: FeedbackItem[]) => list.map((f) => <FeedbackRow key={f.id} f={f} teams={teams} names={names} info={info} t={t} inGroup />);
   const types = [...new Set(g.reports.map((f) => f.type))];
@@ -82,7 +87,8 @@ function PlayerReports({ g, teams, names, info, t }: { g: ReportGroup; teams: Te
           {unread.length > 1 ? <FeedbackReadButton ids={unread.map((f) => f.id)} read={false} label={t.feedback.closeAll} report cheat={g.reports.some((f) => f.type !== 'behaviour')} /> : null}
         </span>
       </div>
-      <OpinionLine o={worstOpinion(g.reports, info.opinions)} t={t} />
+      <OpinionLine o={opinion} t={t} />
+      <ShotLine o={shots} doubt={toLookAt(opinion)} t={t} />
       <ol aria-label={t.feedback.reportsOf(name)} className="mt-2 ml-1 border-l border-line pl-3">
         {rows(unread)}
         {closed.length ? (

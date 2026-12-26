@@ -1,0 +1,120 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CombatPanel } from '@/components/CombatPanel';
+import { ShotLine } from '@/components/ShotOpinion';
+import { combatProfile } from '@/lib/combat';
+import { openDb, type Db } from '@/lib/db/client';
+import en from '@/lib/i18n/en';
+import { applyBatch } from '@/lib/ingest/apply';
+import { atLeast, envShotRules, parseShotRules, shotOpinions } from '@/lib/shot-opinion';
+
+const NOW = Date.UTC(2026, 11, 26, 12);
+const DAY = 86_400_000;
+const id = (n: number) => `765611900000${String(n).padStart(5, '0')}`;
+// made-up values: the real ones are not in this repository
+const RULES = parseShotRules([
+  'shots;measure=heads;min=10;usual=0.1;good=0.2;look=0.5;first=0.7;base=1',
+  'shots;measure=hidden;min=100;usual=0;look=0.1',
+  'kills;text=Kills in the head;hit=head;weapon=M4;min=5;usual=0.3;look=0.5;first=0.8;skip=8;base=1',
+  'duels;text=Fights won;min=10;usual=0.5;good=0.6;skip=8',
+  'line;text=aim:;level=look',
+].join('\n'));
+let n = 0;
+const send = (db: Db, line: string, ts = NOW - 60_000, server = 1) => applyBatch(db, { agent_version: '1', batch: [{ server, cursor: `c${n++}`, ts, line }] }, NOW);
+const shots = (db: Db, who: string, heads: number, hits: number, extra: object = {}, ts?: number) =>
+  send(db, `[Combat] ${JSON.stringify({ id: who, d: { w: { M4: { s: hits * 5, h: hits, z: [heads, hits - heads], r: [0, hits], rh: [0, heads] } }, ...extra } })}`, ts);
+const kill = (db: Db, killer: string, part: string, server = 1, victim = id(50)) =>
+  db.prepare("INSERT INTO events (server, cursor, ts, kind, actor_id, actor_name, detail) VALUES (?, ?, ?, 'DEATH', ?, 'Vic', ?)").run(server, `k${n}`, NOW - 60_000 - n++, victim, `type=Bullet by=player Kim (${killer}) :: Kim killed you using a M4 with a hit to your ${part} You survived for 3 minutes.`);
+const kills = (db: Db, killer: string, part: string, times: number, server = 1) => { for (let i = 0; i < times; i++) kill(db, killer, part, server); };
+const of = (db: Db, who = id(1)) => shotOpinions(db, [who], NOW, RULES).get(who)!;
+
+describe('the opinion on shots', () => {
+  it('says nothing without rules, and drops a rule it cannot read', () => {
+    const db = openDb(':memory:');
+    shots(db, id(1), 40, 40);
+    expect(shotOpinions(db, [id(1)], NOW, []).size).toBe(0);
+    expect(RULES).toHaveLength(5);
+    expect(parseShotRules('shots;measure=nope;min=1;usual=0\nshots;measure=heads;usual=0\nshots;measure=heads;min=5;usual=0;look=x\nshots;measure=heads;min=5;usual=0;look=\nkills;text=a;min=5;usual=0\nline;text=aim:;level=ban\nother')).toEqual([]);
+  });
+
+  it('is only as sure as the number of shots allows', () => {
+    expect(atLeast(1, 1076)).toBeLessThan(0.001);
+    expect(atLeast(5, 5)).toBeCloseTo(0.57, 2);
+    expect(atLeast(0, 0)).toBe(0);
+    expect(atLeast(500, 1000)).toBeGreaterThan(atLeast(10, 20));
+  });
+
+  it('goes from too few shots to suspicious', () => {
+    const db = openDb(':memory:');
+    shots(db, id(1), 5, 5); shots(db, id(2), 2, 20); shots(db, id(3), 12, 30); shots(db, id(4), 28, 40); shots(db, id(5), 39, 40);
+    expect([1, 2, 3, 4, 5].map((i) => of(db, id(i)).level)).toEqual(['few', 'nothing', 'good', 'look', 'first']);
+    expect(of(db, id(1)).why).toMatchObject([{ what: 'heads', n: 5, of: 5 }]);
+    expect(of(db, id(9))).toMatchObject({ level: 'few', seen: false, why: [] });
+  });
+
+  it('a high rank for one case out of a thousand stays usual', () => {
+    const db = openDb(':memory:');
+    for (let i = 2; i < 25; i++) shots(db, id(i), 2, 20, { v: [1000, 0, 0] });
+    shots(db, id(1), 2, 20, { v: [1000, 1, 0] });
+    const combat = combatProfile(db, id(1), NOW);
+    expect(combat?.rows.find((r) => r.measure === 'hidden')).toMatchObject({ n: 1, of: 1000, above: 1 });
+    expect(of(db)).toMatchObject({ level: 'nothing' });
+    expect(of(db).figures.find((f) => f.what === 'hidden')?.level).toBe('nothing');
+    const html = renderToStaticMarkup(createElement(CombatPanel, { combat, shots: of(db), t: en }));
+    expect(html).toContain('Nothing unusual');
+    expect(html).toContain('1 / 1,000 readings');
+  });
+
+  it('sees the one day that is not like the others', () => {
+    const db = openDb(':memory:');
+    for (let d = 1; d <= 5; d++) shots(db, id(1), 5, 100, {}, NOW - d * DAY);
+    expect(of(db).level).toBe('nothing');
+    shots(db, id(1), 29, 30);
+    const o = of(db);
+    expect(o).toMatchObject({ level: 'first', why: [{ what: 'heads', n: 29, of: 30, day: Date.UTC(2026, 11, 26) }] });
+    expect(renderToStaticMarkup(createElement(ShotLine, { o, t: en }))).toContain('headshots beyond 10 m 97%, 29 of 30 on Dec 26 (usual: 10%)');
+  });
+
+  it('reads the kills: the part hit, another weapon and a server left out', () => {
+    const db = openDb(':memory:');
+    kills(db, id(1), 'chest', 9);
+    kills(db, id(2), "head That's the 2nd time Kim got you.", 20);
+    kills(db, id(3), 'head', 20, 8);
+    expect(of(db, id(1)).level).toBe('nothing');
+    expect(of(db, id(2))).toMatchObject({ level: 'first', why: [{ what: { text: 'Kills in the head' }, n: 20, of: 20 }] });
+    expect(of(db, id(3)).level).toBe('few');
+  });
+
+  it('a player who wins their fights with ordinary shots is good, unless something else speaks against them', () => {
+    const db = openDb(':memory:');
+    kills(db, id(1), 'chest', 30);
+    const o = of(db);
+    expect(o).toMatchObject({ level: 'good', why: [{ what: { text: 'Fights won' }, n: 30, of: 30 }, { what: { text: 'Kills in the head' }, n: 0, of: 30 }] });
+    expect(renderToStaticMarkup(createElement(ShotLine, { o, t: en }))).toContain('Good player');
+    const doubted = renderToStaticMarkup(createElement(ShotLine, { o, doubt: true, t: en }));
+    expect(doubted).toContain('Nothing unusual');
+    expect(doubted).not.toContain('Good player');
+  });
+
+  it('takes the anti-cheat at its word, for that player only', () => {
+    const db = openDb(':memory:');
+    send(db, `Warning: [AntiCheat] Kim (${id(1)}) aim: 18 headshots in 30 hits`);
+    expect(of(db)).toMatchObject({ level: 'look', lines: ['aim: 18 headshots in 30 hits'] });
+    expect(of(db, id(2)).level).toBe('few');
+  });
+});
+
+describe('the file of rules', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('is read from the data folder; none, no opinion', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shots-'));
+    vi.stubEnv('DATA_DIR', dir);
+    expect(envShotRules()).toEqual([]);
+    writeFileSync(join(dir, 'shot-rules.txt'), 'line;text=aim:;level=look\r\n');
+    expect(envShotRules()).toEqual([{ kind: 'line', text: 'aim:', level: 'look' }]);
+  });
+});

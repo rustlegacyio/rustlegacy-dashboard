@@ -1,5 +1,5 @@
 import { loot } from './loot';
-import { opinion } from './opinion';
+import { opinion, shotOpinion } from './opinion';
 import { owner } from './owner';
 import { formats } from './format';
 import type { T } from '.';
@@ -461,6 +461,7 @@ const ru: T = {
   owner,
   loot,
   opinion,
+  shotOpinion,
   suspicion: {
     title: "Подозреваемые (7 дней)",
     aside: "ещё без бана, без шума",
@@ -481,7 +482,7 @@ const ru: T = {
     higher: (p: string, n: number) => `выше, чем у ${p} % из ${n} игроков`,
     few: "пока мало игроков",
     explain: "Необычные цифры говорят, за кем смотреть, это не доказательство: хороший игрок тоже далёк от среднего.",
-    heads: "В голову, винтовки и пистолеты",
+    heads: "В голову дальше 10 м, винтовки и пистолеты",
     farHeads: "В голову дальше 40 м",
     sniper: "В голову, Bolt Action Rifle",
     accuracy: "Выстрелы, попавшие в кого-то",
