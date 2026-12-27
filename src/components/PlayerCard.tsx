@@ -14,6 +14,7 @@ import { Panel } from './Panel';
 import type { BanEvidence } from './BanForm';
 import { PlayerChatPanel } from './PlayerChatPanel';
 import { PlayerModeration } from './PlayerModeration';
+import { PlayerOnCommunityPanel } from './CommunityReports';
 import { CombatPanel } from './CombatPanel';
 import { PlayerRecord } from './PlayerRecord';
 import { LootPanel } from './LootPanel';
@@ -132,6 +133,8 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
           <WallBoxLine links={view.wallBoxes} names={view.owners} t={t} />
           <PlayerRecord steamId={p.steamId} items={view.record} info={view.opinions} nowMs={nowMs} names={serverNames} teams={allTeams} owners={view.owners} t={t} />
         </Panel>
+
+        {canGameBan || view.community.length ? <PlayerOnCommunityPanel list={view.community} nowMs={nowMs} t={t} /> : null}
 
         <LootPanel story={view.loot} names={view.owners} servers={serverNames} t={t} />
 

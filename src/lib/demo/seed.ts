@@ -2,6 +2,7 @@ import type { Db } from '../db/client';
 import { applyBatch, type IngestLine, type MachineSample } from '../ingest/apply';
 import type { ServerId } from '../parse/types';
 import { createServer } from '../servers';
+import { recordCommunity } from '../community-reports';
 import { recordTelemetry } from '../telemetry';
 import { recordErrors, recordServerErrors } from '../errors';
 import { PLAYED_MARKS, recordUsage, USAGE_VALUES, type UsageBody } from '../usage';
@@ -345,6 +346,17 @@ export function seedDemo(db: Db, nowMs: number): void {
   // A real lobby, and a game client that is not hosting (0 players, named after the server it left): never listed.
   recordTelemetry(db, { install_id: 'f'.repeat(32), name: "Bob's game", game_version: '2.9.0', players: 2, slots: 8, uptime_s: 3_000, next_wipe: null, kind: 'lobby' }, nowMs - 3 * MIN);
   recordTelemetry(db, { install_id: '9'.repeat(32), name: 'Rust Legacy Official EU #1', game_version: '2.9.0', players: 0, slots: 64, uptime_s: 60, next_wipe: null, kind: 'lobby' }, nowMs - MIN);
+  // What community servers of the next version say of their players: a ban of each kind, one lifted since, figures over two wipes.
+  const S = Math.floor(nowMs / 1000), H = 3600;
+  const [a, b, c] = PLAYERS, stranger = '76561190000000042';
+  const played = (p: { id: string; name: string }, hours: number, kills: number, seen: number) =>
+    ({ id: p.id, name: p.name, played: hours * H, kills, deaths: Math.ceil(kills / 2) + 1, raids: kills % 3, life: Math.round(hours * H / 4), seen: S - seen });
+  const bob = (at: number, wipe: number, bans: object[], players: object[]) => recordCommunity(db, { server: '85568392900000001', name: 'Chez Bob [FR] Classic', at, data: { wipe, bans, players } as never });
+  const cheat = { id: a.id, name: a.name, at: S - 5 * H, until: S + 19 * H, auto: true, reason: '' };
+  bob(nowMs - 200 * H * 1000, S - 400 * H, [{ id: b.id, name: b.name, at: S - 210 * H, until: S + 900 * H, auto: false, reason: 'Insults in the chat' }], [played(a, 21, 14, 201 * H), played(b, 9, 3, 205 * H)]);
+  bob(nowMs - 6 * MIN, S - 150 * H, [cheat, { id: stranger, name: 'WallWalker', at: S - 60 * H, until: S + 36_500 * 24 * H, auto: false, reason: 'Cheating, went through our gate' }],
+    [played(a, 6, 11, 5 * H), played(c, 3, 1, 20 * 60), played({ id: stranger, name: 'WallWalker' }, 2, 5, 23 * H)]);
+  recordCommunity(db, { server: '85568392900000002', name: 'Legacy Hardcore x3', at: nowMs - 12 * MIN, data: { wipe: S - 40 * H, bans: [], players: [played(a, 1, 0, 9 * H)] } });
   seedUsage(db, nowMs);
   const demo = (server: number, hoursAgo: number, errors: unknown[]) => recordServerErrors(db, server, nowMs - hoursAgo * 60 * MIN, { v: '3.2.0', errors });
   demo(1, 3, [{ g: 'error', t: 'NullReferenceException', p: 'HostileBot.UpdateAim', n: 12 }, { g: 'warning', t: 'Log', p: 'WorldSave.Load', n: 1 }]);

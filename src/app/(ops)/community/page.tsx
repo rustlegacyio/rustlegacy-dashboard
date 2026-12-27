@@ -1,6 +1,8 @@
 import { CommunityList } from '@/components/CommunityList';
+import { CommunityReports } from '@/components/CommunityReports';
 import { CommunityChart } from '@/components/MachineCharts';
 import { PageHead } from '@/components/PageHead';
+import { communitySources } from '@/lib/community-reports';
 import { getDb } from '@/lib/db/instance';
 import { getT } from '@/lib/i18n/server';
 import { getCommunityView } from '@/lib/screens/community-view';
@@ -22,6 +24,7 @@ export default async function CommunityPage() {
       {v.curve.length ? <CommunityChart rows={v.curve.map((p) => ({ ts: p.ts, v: [p.official, p.dedicated, p.lobbies] }))} /> : null}
       <CommunityList id="community-official" title={t.community.official} note={t.community.officialNote} list={v.official} total={v.totals.official} nowMs={nowMs} t={t} />
       <CommunityList id="community-dedicated" title={t.community.dedicated} list={v.dedicated} total={v.totals.dedicated} nowMs={nowMs} t={t} />
+      <CommunityReports list={communitySources(getDb(), nowMs)} nowMs={nowMs} t={t} />
       <CommunityList id="community-lobbies" title={t.community.lobbies} list={v.lobbies} total={v.totals.lobbies} nowMs={nowMs} t={t} />
     </>
   );

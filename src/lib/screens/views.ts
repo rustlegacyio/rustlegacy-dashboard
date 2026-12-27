@@ -22,6 +22,7 @@ import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-par
 import { PLAYERS_PAGE_SIZE, type PlayersParams } from './players-params';
 import { scopeServers } from '../scope';
 import { listServers } from '../servers';
+import { type PlayerOnCommunity, playerOnCommunity } from '../community-reports';
 import { playerServerBans } from '../server-bans';
 
 export const STEAM_ID = /^\d{17}$/;
@@ -72,6 +73,8 @@ export type PlayerView = PlayerProfile & {
   wallBoxes: WallBox[];
   /** The first opinion on their open reports for cheating. */
   opinions: Opinions;
+  /** What community servers say of them, never counted in the rest. */
+  community: PlayerOnCommunity[];
 };
 
 const WEEK_MS = 7 * 86_400_000;
@@ -111,7 +114,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   };
   return {
     ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length,
-    crossed, loot: story, wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), shots: shotOpinions(db, [steamId], nowMs).get(steamId) ?? null, opinions: opinionsOn(db, reports),
+    crossed, loot: story, wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), shots: shotOpinions(db, [steamId], nowMs).get(steamId) ?? null, opinions: opinionsOn(db, reports), community: playerOnCommunity(db, steamId, nowMs),
   };
 }
 

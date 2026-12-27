@@ -1,3 +1,4 @@
+import { forgetOldCommunity } from './community-reports';
 import type { Db } from './db/client';
 import { WEB_SERVER } from './report-alerts';
 
@@ -147,7 +148,7 @@ ${b}`;
  * at a time. `deleted.machine_samples` counts rows removed by age plus rows removed by
  * downsampling (raw rows replaced minus averaged rows written).
  *
- * The website's privacy page gives players these durations: raw logs, positions, chat, sessions, community servers, usage, web reports.
+ * The website's privacy page gives players these durations: raw logs, positions, chat, sessions, community servers and their reports, usage, web reports.
  * They are deleted every night. `promisedOnly` leaves the rest alone (see retentionSkipReason).
  */
 export function runRetention(db: Db, nowMs: number, promisedOnly = false): { deleted: Record<string, number> } {
@@ -162,6 +163,7 @@ export function runRetention(db: Db, nowMs: number, promisedOnly = false): { del
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
   deleted.community_samples = byAge('community_samples', COMMUNITY_SAMPLE_DAYS);
   deleted.community_servers = byAge('community_servers', COMMUNITY_SAMPLE_DAYS, 'last_seen');
+  deleted.community_reports = forgetOldCommunity(db, nowMs);
   deleted.usage_events = byAge('usage_events', USAGE_DAYS);
   deleted.error_counts = byAge('error_counts', USAGE_DAYS);
   deleted.feature_uses = byAge('feature_uses', USAGE_DAYS);

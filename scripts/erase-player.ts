@@ -72,6 +72,9 @@ export function planErase(db: Db, steamId: string, nowMs: number): Step[] {
       table: 'server_bans', kept: ids(`SELECT rowid FROM server_bans WHERE steam_id = ? AND ${RUNNING}`, steamId, nowMs).length,
       ids: ids(`SELECT rowid FROM server_bans WHERE (steam_id = ? OR reason LIKE ?) AND NOT (${RUNNING})`, steamId, like, nowMs),
     },
+    // what community servers said of them; one that still bans them, or where they still play, sends it again
+    { table: 'community_bans', ids: ids('SELECT rowid FROM community_bans WHERE steam_id = ? OR reason LIKE ?', steamId, like) },
+    byId('community_players'),
     { table: 'events', ids: events, kept: keptEvents.length },
     ofEvents('feedback_reads'),
     ofEvents('report_alerts'),

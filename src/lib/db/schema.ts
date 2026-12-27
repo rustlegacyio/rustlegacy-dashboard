@@ -170,6 +170,42 @@ CREATE TABLE IF NOT EXISTS server_bans (
 );
 CREATE INDEX IF NOT EXISTS idx_server_bans_player ON server_bans (steam_id);
 
+-- What community servers say of their players (community-reports.ts), that server's word only, never read by anything that bans or scores.
+-- server: its SteamID; blocked: an admin hid it. Times in ms, at 0 when unknown; ended_at: gone from the server's list before until.
+CREATE TABLE IF NOT EXISTS community_sources (
+  server TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  last_at INTEGER NOT NULL,
+  blocked INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS community_bans (
+  server TEXT NOT NULL,
+  steam_id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  until INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  auto INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  ended_at INTEGER,
+  PRIMARY KEY (server, steam_id, at)
+);
+CREATE INDEX IF NOT EXISTS idx_community_bans_player ON community_bans (steam_id);
+CREATE TABLE IF NOT EXISTS community_players (
+  server TEXT NOT NULL,
+  steam_id TEXT NOT NULL,
+  wipe INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  played_s INTEGER NOT NULL,
+  kills INTEGER NOT NULL,
+  deaths INTEGER NOT NULL,
+  raids INTEGER NOT NULL,
+  life_s INTEGER NOT NULL,
+  seen INTEGER NOT NULL,
+  PRIMARY KEY (server, steam_id, wipe)
+);
+CREATE INDEX IF NOT EXISTS idx_community_players_player ON community_players (steam_id);
+CREATE INDEX IF NOT EXISTS idx_community_players_seen ON community_players (server, seen);
+
 -- Players' in-game reports (events of kind FEEDBACK) that an admin marked as read. No row = unread.
 -- actor: who closed it, the admin's name in game or their Access e-mail (shownActor); note: what they wrote for the other admins.
 CREATE TABLE IF NOT EXISTS feedback_reads (
