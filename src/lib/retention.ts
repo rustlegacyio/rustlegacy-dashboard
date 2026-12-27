@@ -25,11 +25,11 @@ export const SESSION_DAYS = 365;
 export const INSTALL_DAYS = 365;
 
 /**
- * Every event that holds typed chat: CHAT (public, and the team, room and plugin channels), whispers, chat commands (a plugin's
+ * Every event that holds typed chat: CHAT (public, and the team, room and plugin channels), whispers, what a mute blocked (MUTED), chat commands (a plugin's
  * clan chat is « /c text »), and an admin's message to one player, which the game only writes as an [Admin] line. Not FEEDBACK: a
  * report holds what its author wrote in the form, the game attaches no chat line to it.
  */
-const TYPED_SQL = "(kind IN ('CHAT', 'WHISPER', 'REPLY', 'COMMAND') OR (kind = 'ADMIN' AND detail LIKE 'Message sent to %'))";
+const TYPED_SQL = "(kind IN ('CHAT', 'WHISPER', 'REPLY', 'COMMAND', 'MUTED') OR (kind = 'ADMIN' AND detail LIKE 'Message sent to %'))";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);

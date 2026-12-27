@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accessEnv, parseSettings } from '../../src/lib/auth/access-env';
-import { forViewer, isOpenPath, roleOf, viewerHides, viewerMay, withoutPlaces } from '../../src/lib/auth/role';
+import { forViewer, isOpenPath, mutedText, roleOf, viewerHides, viewerMay, withoutPlaces } from '../../src/lib/auth/role';
 
 const TEAM = 'team.cloudflareaccess.com';
 const env = { ACCESS_TEAM: TEAM, ACCESS_AUD: 'old-app, new-app', DASHBOARD_ADMINS: 'boss@example.com' };
@@ -127,6 +127,16 @@ describe('viewerHides', () => {
     expect(viewerHides({ kind: 'CHAT', detail: '[Clan [ABC]] raid at nine' })).toBe(true);
     expect(viewerHides({ kind: 'CHAT', detail: 'hello [Team]' })).toBe(false);
     expect(viewerHides({ kind: 'KILL', detail: null })).toBe(false);
+  });
+  it('what a mute blocked: the same rule, on the shape of the line', () => {
+    expect(viewerHides({ kind: 'MUTED', detail: 'why am I muted' })).toBe(false);
+    expect(viewerHides({ kind: 'MUTED', detail: '(sign) shop closed' })).toBe(false);
+    expect(viewerHides({ kind: 'MUTED', detail: '\\[x] hello' })).toBe(false);
+    expect(viewerHides({ kind: 'MUTED', detail: '\\to=nobody' })).toBe(false);
+    expect(viewerHides({ kind: 'MUTED', detail: '[Team] raid at f10' })).toBe(true);
+    expect(viewerHides({ kind: 'MUTED', detail: 'to=Bob (bot) :: hi' })).toBe(true);
+    expect(mutedText('\\to=nobody')).toBe('to=nobody');
+    expect(mutedText('\\o/')).toBe('\\o/');
   });
   it('a clan line typed as a command, and a private message of the staff', () => {
     expect(viewerHides({ kind: 'COMMAND', detail: '/c raid tonight' })).toBe(true);

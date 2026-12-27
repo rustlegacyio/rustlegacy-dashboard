@@ -123,6 +123,7 @@ describe('runRetention: plain tables', () => {
       `[Activity] WHISPER Bob (${bob}) at 1 2 3 to=Carol (76561198000000003) :: code 1234`,
       `[Activity] REPLY Bob (${bob}) at 1 2 3 to=Admin (dashboard) :: thanks`,
       `[Activity] COMMAND Bob (${bob}) at 1 2 3 /c raid tonight`,
+      `[Activity] MUTED Bob (${bob}) at 1 2 3 why am I muted`,
       `[Admin] Zoe: Message sent to Bob: stop that (on the player of Bob, ${bob})`,
     ];
     const kept = [

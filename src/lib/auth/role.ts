@@ -20,15 +20,20 @@ export const VIEWER_PAGES = ['/', '/players', '/activity', '/chat', '/feedback',
 const VIEWER_API = ['/api/live', '/api/sbox/live'];
 /**
  * What a viewer never reads: private messages (whispers, to or from the staff) and channel lines (« [Team] … », « [Room] … », plugin
- * channels, « /c … » to a clan): moderators also play on the servers they moderate (RedFive, 20/12), so no enemy team's plans.
+ * channels, « /c … » to a clan): moderators also play on the servers they moderate (RedFive, 20/12), so no enemy team's plans. The same for
+ * one that a mute blocked (MUTED, MutedLine.cs in the game); what a muted player tried to say to everybody is theirs to read.
  */
 export const viewerHides = (e: { kind: string; detail: string | null }) =>
-  e.kind === 'WHISPER' || e.kind === 'REPLY' || (e.kind === 'CHAT' && /^\[.*\] /s.test(e.detail ?? ''))
+  e.kind === 'WHISPER' || e.kind === 'REPLY' || ((e.kind === 'CHAT' || e.kind === 'MUTED') && /^\[.*\] /s.test(e.detail ?? ''))
+  || (e.kind === 'MUTED' && (e.detail ?? '').startsWith('to='))
   || (e.kind === 'COMMAND' && /^\/c /i.test(e.detail ?? '')) || (e.kind === 'ADMIN' && (e.detail ?? '').includes('Message sent to '));
 /** The game writes a public line that starts with « [ » as « \\[ », to tell it from a channel's: shown as it was typed. */
 export const publicText = (detail: string) => detail.replace(/^\\\[/, '[');
+/** The same for a blocked line, where « to= » (a whisper) is told apart too. */
+export const mutedText = (detail: string) => detail.replace(/^\\(?=\[|to=)/, '');
 /** The same as SQL over the events table. */
-export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind = 'CHAT' AND COALESCE(detail, '') GLOB '[[]*] *')"
+export const VIEWER_HIDDEN_SQL = "(kind IN ('WHISPER', 'REPLY') OR (kind IN ('CHAT', 'MUTED') AND COALESCE(detail, '') GLOB '[[]*] *')"
+  + " OR (kind = 'MUTED' AND COALESCE(detail, '') LIKE 'to=%')"
   + " OR (kind = 'COMMAND' AND COALESCE(detail, '') LIKE '/c %') OR (kind = 'ADMIN' AND instr(COALESCE(detail, ''), 'Message sent to ') > 0))";
 /**
  * A text of the game without its positions (« at 822,940 », « at 12 -340 5 », « to 1234.5,-987.25,12 », « 12 -340 5 m »): a viewer
@@ -38,7 +43,7 @@ export const withoutPlaces = (text: string) => text
   .replace(/\b(at|to|of|exit) -?\d+(\.\d+)?((, ?-?\d+(\.\d+)?){1,2}| -?\d+(\.\d+)? -?\d+(\.\d+)?( m)?)(?![\d.]*\d)/g, '$1 …')
   .replace(/-?\d+ -?\d+ -?\d+ m\b/g, '…');
 /** What people typed: a number there is theirs. Every other line is the game's, where a loot, a raid or a staff action says its place. */
-const TYPED = ['CHAT', 'COMMAND', 'FEEDBACK', 'ANNOUNCE'];
+const TYPED = ['CHAT', 'MUTED', 'COMMAND', 'FEEDBACK', 'ANNOUNCE'];
 /** What a viewer reads of these events. */
 export const forViewer = <E extends { kind: string; detail: string | null }>(events: E[]): E[] =>
   events.filter((e) => !viewerHides(e)).map((e) => ({

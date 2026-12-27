@@ -200,6 +200,11 @@ export function seedDemo(db: Db, nowMs: number): void {
   command(1, 14, 2, '/kit starter');
   command(1, 16, 0, '/kit starter');
   command(2, 60, 1, '/home set north');
+  // a muted player's lines: to everybody, to the team, to one player
+  const muted = (agoMin: number, text: string) => add(1, nowMs - agoMin * MIN, `[Activity] MUTED ${PLAYERS[2].name} (${PLAYERS[2].id}) at 120 -80 30 ${text}`);
+  muted(5, 'why am I muted??');
+  muted(4, '[Team] tell them to unmute me');
+  muted(3, `to=${PLAYERS[0].name} (${PLAYERS[0].id}) :: can you read this?`);
   const whisper = (server: ServerId, agoMin: number, a: number, b: number, text: string, kind = 'WHISPER') => {
     const from = PLAYERS[a];
     const to = PLAYERS[b];

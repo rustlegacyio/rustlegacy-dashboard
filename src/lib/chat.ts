@@ -1,4 +1,4 @@
-import { forViewer, VIEWER_HIDDEN_SQL } from './auth/role';
+import { forViewer, mutedText, VIEWER_HIDDEN_SQL } from './auth/role';
 import type { Db } from './db/client';
 import { announcementEvents } from './announce';
 import type { T } from './i18n';
@@ -14,14 +14,16 @@ export const CHAT_KINDS = ['CHAT', 'WHISPER', 'REPLY'];
 const WHISPER_KINDS = ['WHISPER', 'REPLY'];
 /** What is done rather than said: the game's « [Admin] » lines (bans, kicks, mutes, gifts, wipes) and the commands players type. */
 export const ACTION_KINDS = ['ADMIN', 'COMMAND'];
+/** What a player muted by the staff tried to write: nobody in the game received it. */
+export const MUTED_KINDS = ['MUTED'];
 export const CHAT_SIZE = 200;
 
 /**
  * Chat filters. `from`: the author (a player, the staff; « bots » = bot lines and players' whispers to bots, Bots page only,
- * never mixed in « all »); `type`: public chat, /w /r, or the admin actions and commands; `q`: in the name or text.
+ * never mixed in « all »); `type`: public chat, /w /r, the admin actions and commands, or what a mute blocked; `q`: in the name or text.
  */
 export type ChatFilter = {
-  from: 'all' | 'players' | 'bots' | 'admin'; type: 'all' | 'public' | 'private' | 'actions'; q: string;
+  from: 'all' | 'players' | 'bots' | 'admin'; type: 'all' | 'public' | 'private' | 'actions' | 'muted'; q: string;
   /** read-only role: no whisper, whoever wrote it, and no channel line (auth/role.ts) */
   noWhispers?: boolean;
 };
@@ -31,14 +33,14 @@ const MAX_Q_LEN = 64;
 /** `?from=`, `?type=`, `?q=` of the Chat page; anything unknown is « all ». */
 export function parseChatFilter(sp: Record<string, string | string[] | undefined>): ChatFilter {
   const from = sp.from === 'players' || sp.from === 'bots' || sp.from === 'admin' ? sp.from : 'all';
-  const type = sp.type === 'public' || sp.type === 'private' || sp.type === 'actions' ? sp.type : 'all';
+  const type = sp.type === 'public' || sp.type === 'private' || sp.type === 'actions' || sp.type === 'muted' ? sp.type : 'all';
   return { from, type, q: typeof sp.q === 'string' ? sp.q.trim().slice(0, MAX_Q_LEN) : '' };
 }
 
 /** The last chat events matching `f`, newest first. */
 function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
   const kinds = (f.type === 'public' ? ['CHAT'] : f.type === 'private' ? ['WHISPER', 'REPLY']
-    : f.type === 'actions' ? ACTION_KINDS : [...CHAT_KINDS, ...ACTION_KINDS]).filter((k) => !f.noWhispers || !WHISPER_KINDS.includes(k));
+    : f.type === 'actions' ? ACTION_KINDS : f.type === 'muted' ? MUTED_KINDS : [...CHAT_KINDS, ...MUTED_KINDS, ...ACTION_KINDS]).filter((k) => !f.noWhispers || !WHISPER_KINDS.includes(k));
   if (!kinds.length) return [];
   const s = inServers(servers);
   const where = [s.sql, `kind IN (${kinds.map(() => '?').join(', ')})`];
@@ -70,7 +72,7 @@ function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
 
 /** Dashboard messages matching `f`: popup announcements and chat lines are public, whispers private. */
 function dashboardEvents(db: Db, servers: number[], nowMs: number, f: ChatFilter, t: T): EventRow[] {
-  if (f.from === 'players' || f.from === 'bots' || f.type === 'actions') return [];
+  if (f.from === 'players' || f.from === 'bots' || f.type === 'actions' || f.type === 'muted') return [];
   return announcementEvents(db, servers, CHAT_SIZE, nowMs, t).filter(
     (e) =>
       (f.type === 'all' || (f.type === 'private') === (e.kind === 'WHISPER')) && !(f.noWhispers && e.kind === 'WHISPER') &&
@@ -97,6 +99,7 @@ const STEAM = /^\d{17}$/;
 export function lastPartner(lines: ChatLine[]): ChatView['lastPartner'] {
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = lines[i];
+    if (l.kind === 'MUTED') continue; // never reached Admin
     if (l.to?.id === 'dashboard' && l.authorId) return { name: l.author, steamId: l.authorId };
     if (l.authorId === null && l.to && STEAM.test(l.to.id)) return { name: l.to.name, steamId: l.to.id };
   }
@@ -128,14 +131,14 @@ export function splitMentions(text: string, names: Map<string, string>): Segment
 
 function toLine(e: EventRow, names: Map<string, string>, t: T): ChatLine {
   const d = e.detail?.trim() ?? '';
-  const w = e.kind === 'WHISPER' || e.kind === 'REPLY' ? parseWhisper(d) : null;
+  const w = e.kind === 'WHISPER' || e.kind === 'REPLY' || e.kind === 'MUTED' ? parseWhisper(d) : null;
   const { chip, label } = describeEvent(e, t);
   return {
     id: e.id, server: e.server, ts: e.ts, kind: e.kind, chip, label,
     author: e.actorName?.trim() || (e.kind === 'ANNOUNCE' ? 'Annonce' : 'Inconnu'),
     authorId: e.actorId,
     to: w ? { name: w.toName, id: w.toId } : null,
-    message: splitMentions(w ? w.text : e.kind === 'CHAT' ? chatLine(d).text : d, names),
+    message: splitMentions(w ? w.text : e.kind === 'CHAT' ? chatLine(d).text : e.kind === 'MUTED' ? mutedText(d) : d, names),
   };
 }
 
@@ -147,7 +150,7 @@ const nameIndex = (db: Db) => new Map(
 );
 
 /**
- * The last 200 lines matching `f` (public chat, /w, /r, dashboard messages, admin actions and players' commands), oldest
+ * The last 200 lines matching `f` (public chat, /w, /r, blocked lines, dashboard messages, admin actions and players' commands), oldest
  * first, and who is online to answer.
  */
 export function getChatView(db: Db, servers: number[], nowMs: number, t: T, f: ChatFilter = NO_CHAT_FILTER): ChatView {
@@ -165,11 +168,11 @@ export function getChatView(db: Db, servers: number[], nowMs: number, t: T, f: C
 }
 
 /** What one player wrote, by where it went: `channels` = every channel but the team's (room, watchers, plugins). */
-export const PLAYER_CHAT_TYPES = ['public', 'team', 'channels', 'private', 'commands'] as const;
+export const PLAYER_CHAT_TYPES = ['public', 'team', 'channels', 'private', 'commands', 'muted'] as const;
 export type PlayerChatType = (typeof PLAYER_CHAT_TYPES)[number];
 export const PLAYER_CHAT_SIZE = 100;
-const PLAYER_CHAT_KINDS = [...CHAT_KINDS, 'COMMAND'];
-const PLAYER_CHAT_TYPE_SQL = "CASE WHEN kind = 'COMMAND' THEN 'commands' WHEN kind <> 'CHAT' THEN 'private'"
+const PLAYER_CHAT_KINDS = [...CHAT_KINDS, 'COMMAND', ...MUTED_KINDS];
+const PLAYER_CHAT_TYPE_SQL = "CASE WHEN kind = 'COMMAND' THEN 'commands' WHEN kind = 'MUTED' THEN 'muted' WHEN kind <> 'CHAT' THEN 'private'"
   + " WHEN COALESCE(detail, '') GLOB '[[]Team] *' THEN 'team' WHEN COALESCE(detail, '') GLOB '[[]*] *' THEN 'channels' ELSE 'public' END";
 
 export type PlayerChat = {
@@ -182,7 +185,7 @@ export type PlayerChat = {
 
 /** One player's messages and commands on every server, whispers to bots included; `type`: `?chat=` of their page, unknown = all. */
 export function getPlayerChat(db: Db, steamId: string, type: string | string[] | undefined, t: T, viewer = false): PlayerChat {
-  const offered = PLAYER_CHAT_TYPES.filter((k) => !viewer || k === 'public' || k === 'commands');
+  const offered = PLAYER_CHAT_TYPES.filter((k) => !viewer || k === 'public' || k === 'commands' || k === 'muted');
   const chosen = offered.find((k) => k === type) ?? 'all';
   const where = `actor_id = ? AND kind IN (${PLAYER_CHAT_KINDS.map(() => '?').join(', ')})${viewer ? ` AND NOT ${VIEWER_HIDDEN_SQL}` : ''}`;
   const args = [steamId, ...PLAYER_CHAT_KINDS];
@@ -199,8 +202,8 @@ export function getPlayerChat(db: Db, steamId: string, type: string | string[] |
     type: chosen,
     types: [
       { type: 'all' as const, count: [...counts.values()].reduce((a, n) => a + n, 0) },
-      // the other channels are rare: offered only to a player who wrote in one
-      ...offered.map((k) => ({ type: k, count: counts.get(k) ?? 0 })).filter((k) => k.type !== 'channels' || k.count > 0),
+      // the other channels and the mutes are rare: offered only to a player who has such lines
+      ...offered.map((k) => ({ type: k, count: counts.get(k) ?? 0 })).filter((k) => (k.type !== 'channels' && k.type !== 'muted') || k.count > 0),
     ],
     lines: (viewer ? forViewer(events) : events).map((e) => toLine(e, names, t)),
   };

@@ -162,6 +162,30 @@ describe('chat view', () => {
     expect(read(undefined, true)).toEqual(['1 CHAT [x] hello', '1 CMD /kit starter', '1 CHAT salut']);
     expect(getPlayerChat(db, ALICE, 'team', fr, true)).toMatchObject({ type: 'all', types: [{ type: 'all', count: 3 }, { type: 'public', count: 2 }, { type: 'commands', count: 1 }] });
   });
+  it('shows what a mute blocked, and never takes it for a message received', () => {
+    applyBatch(db, { agent_version: 't', batch: [
+      { server: 1, ts: T0 - 90, cursor: 'm1', line: `[Activity] CHAT Alice (${ALICE}) at 1 2 3 salut` },
+      { server: 1, ts: T0 - 80, cursor: 'm2', line: `[Activity] MUTED Bob (${BOB}) at 1 2 3 let me talk` },
+      { server: 1, ts: T0 - 70, cursor: 'm3', line: `[Activity] MUTED Bob (${BOB}) at 1 2 3 \\to=all` },
+      { server: 1, ts: T0 - 60, cursor: 'm4', line: `[Activity] MUTED Bob (${BOB}) at 1 2 3 [Team] raid at f10` },
+      { server: 1, ts: T0 - 50, cursor: 'm5', line: `[Activity] MUTED Bob (${BOB}) at 1 2 3 to=Admin (dashboard) :: unmute me` },
+    ] }, T0);
+    const view = (type: string, viewer = false) => getChatView(db, [1], T0, fr, { ...parseChatFilter({ type }), noWhispers: viewer });
+    const read = (type: string, viewer = false) => view(type, viewer).lines.map((l) => `${l.label} ${l.to ? `>${l.to.name} ` : ''}${l.message.map((m) => m.text).join('')}`);
+    const blocked = ['MUTED let me talk', 'MUTED to=all', 'MUTED [Team] raid at f10', 'MUTED >Admin unmute me'];
+    expect(read('all')).toEqual(['CHAT salut', ...blocked]);
+    expect(read('muted')).toEqual(blocked);
+    expect(read('public')).toEqual(['CHAT salut']);
+    expect(read('private')).toEqual([]);
+    expect(read('muted', true)).toEqual(blocked.slice(0, 2)); // neither team nor whisper for the read-only role
+    expect(view('all').lastPartner).toBeNull(); // the whisper never arrived
+    const panel = (viewer: boolean) => getPlayerChat(db, BOB, 'muted', fr, viewer);
+    expect(panel(false).lines).toHaveLength(4);
+    expect(panel(false).types.at(-1)).toEqual({ type: 'muted', count: 4 });
+    expect(panel(true).types.at(-1)).toEqual({ type: 'muted', count: 2 });
+    expect(getPlayerChat(db, ALICE, undefined, fr).types.map((x) => x.type)).not.toContain('muted');
+    expect(describeEvent({ kind: 'MUTED', actorName: 'Bob', detail: `to=Alice (${ALICE}) :: yo` }, fr).text).toBe('Bob, muet, a voulu écrire : → Alice : yo');
+  });
   it('labels a typed command in the feeds', () => {
     expect(describeEvent({ kind: 'COMMAND', actorName: 'Alice', detail: '/kit starter' }, fr)).toMatchObject({
       label: 'CMD', text: 'Alice a tapé /kit starter',

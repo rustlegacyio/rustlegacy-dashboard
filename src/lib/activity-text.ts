@@ -1,6 +1,6 @@
 import type { T } from './i18n';
 import { parseFeedbackDetail } from './feedback-detail';
-import { publicText } from './auth/role';
+import { mutedText, publicText } from './auth/role';
 import type { EventRow } from './queries/activity';
 
 export type ChipKey = 'kill' | 'build' | 'join' | 'sleeper' | 'death' | 'leave' | 'admin' | 'chat' | 'team' | 'whisper' | 'command' | 'other';
@@ -19,6 +19,7 @@ const CHIP: Record<string, { chip: ChipKey; label: string }> = {
   LEAVE: { chip: 'leave', label: 'LEAVE' },
   ADMIN: { chip: 'admin', label: 'ADMIN' },
   CHAT: { chip: 'chat', label: 'CHAT' },
+  MUTED: { chip: 'death', label: 'MUTED' },
   COMMAND: { chip: 'command', label: 'CMD' },
   SERVER_START: { chip: 'other', label: 'START' },
   BOT_RESPAWN: { chip: 'other', label: 'RESPAWN' },
@@ -76,6 +77,11 @@ export function describeEvent(e: Pick<EventRow, 'kind' | 'actorName' | 'detail'>
       const { text: said, ...chip } = chatLine(d);
       meta = chip;
       text = said ? v.said(who, said) : v.wrote(who);
+      break;
+    }
+    case 'MUTED': {
+      const w = parseWhisper(d);
+      text = v.muted(who, w ? `→ ${w.toName}${t.common.colon}${w.text}` : mutedText(d));
       break;
     }
     // whose it is comes with the owner's SteamID in the detail (OwnedText)

@@ -23,7 +23,7 @@ export function PlayerChatPanel({ steamId, name, chat, online, ban, t }: {
       aside={total > PLAYER_CHAT_SIZE ? (
         <>
           {t.playerChat.last(PLAYER_CHAT_SIZE, total)}{' '}
-          <Link href={`/activity?kinds=CHAT,WHISPER,REPLY,COMMAND&player=${steamId}`} className="font-bold text-text underline underline-offset-2">{t.playerChat.all}</Link>
+          <Link href={`/activity?kinds=CHAT,WHISPER,REPLY,COMMAND,MUTED&player=${steamId}`} className="font-bold text-text underline underline-offset-2">{t.playerChat.all}</Link>
         </>
       ) : t.playerChat.aside}
     >

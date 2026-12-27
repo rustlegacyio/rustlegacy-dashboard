@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 const ORDERS = ['desc', 'asc'] as const;
 // bot lines are on the Bots page
 const FROMS: ChatFilter['from'][] = ['all', 'players', 'admin'];
-const TYPES: ChatFilter['type'][] = ['all', 'public', 'private', 'actions'];
+const TYPES: ChatFilter['type'][] = ['all', 'public', 'private', 'actions', 'muted'];
 
 export default async function ChatPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;

@@ -16,6 +16,7 @@ export const ACTIVITY_KINDS = [
   { kind: 'REPLY' },
   { kind: 'ADMIN' },
   { kind: 'COMMAND' },
+  { kind: 'MUTED' },
   { kind: 'SLEEPER_KILL' },
   { kind: 'SERVER_START' },
 ] as const;
@@ -25,7 +26,7 @@ export const ACTIVITY_GROUPS: readonly { key: keyof T['groups']; kinds: readonly
   { key: 'players', kinds: ['JOIN', 'LEAVE', 'TRADE'] },
   { key: 'fights', kinds: ['KILL', 'DEATH', 'SLEEPER_KILL'] },
   { key: 'builds', kinds: ['PLACE', 'DEMOLISH'] },
-  { key: 'chat', kinds: ['CHAT', 'WHISPER', 'REPLY', 'ADMIN', 'COMMAND'] },
+  { key: 'chat', kinds: ['CHAT', 'WHISPER', 'REPLY', 'ADMIN', 'COMMAND', 'MUTED'] },
   { key: 'server', kinds: ['SERVER_START'] },
 ];
 
