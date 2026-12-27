@@ -502,6 +502,7 @@ const es: T = {
     byWeapon: "Por arma",
     byDistance: "Impactos por distancia",
     touched: "Impactos",
+    countedSince: (d: string) => `Los disparos se cuentan desde el ${d}; los jugadores matados, en todo el periodo.`,
     byPart: "Dónde reciben los jugadores",
     weapon: "Arma",
     distance: "Distancia",

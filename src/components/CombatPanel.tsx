@@ -40,7 +40,7 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
   detail: ShotDetail; shots?: ShotOpinion | null; doubt?: boolean; names: Record<number, string>; href: PlayerHref; t: T;
 }) {
   const c = t.combat;
-  const { period, server, servers, profile, byServer, byWeapon, distances, parts } = detail;
+  const { period, server, servers, profile, byServer, byWeapon, distances, parts, countedSince } = detail;
   // the opinion, and its word beside each figure, only stand for the whole
   const whole = period === '30d' && server === null;
   const marks = whole && !!shots;
@@ -77,6 +77,7 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
           </nav>
         ) : null}
       </div>
+      {countedSince === null ? null : <p className="text-sm">{c.countedSince(new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(countedSince))}</p>}
       {!here ? <EmptyState title={c.noneTitle} reason={c.none} /> : null}
       {here && (profile || kills.length) ? <div role="region" aria-label={c.title} tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse text-left text-base">

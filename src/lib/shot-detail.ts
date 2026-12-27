@@ -24,6 +24,8 @@ export type ShotDetail = {
   /** The servers they fought on over 30 days: those offered. */
   servers: number[];
   profile: CombatProfile | null; byServer: ServerShots[]; byWeapon: WeaponShots[];
+  /** The first day the game counted shots, when the period starts before it: its kills are older than its shots. */
+  countedSince: number | null;
   /** Shotguns left out of both. */
   distances: { hits: number; heads: number }[]; parts: { part: (typeof PARTS)[number]; hits: number }[];
 };
@@ -52,6 +54,7 @@ export function getShotDetail(db: Db, steamId: string, period: unknown, server: 
   // the counters start with a whole day, or hour: the kills with them
   const since = Math.ceil((nowMs - chosen.days * DAY_MS) / size) * size;
 
+  const first = db.prepare('SELECT MIN(day) FROM combat_days').pluck().get() as number | null;
   const all = new Map<string, Counts>();
   const mine = new Map<number, Counts>();
   const perServer = new Map<number, Map<string, Counts>>();
@@ -101,6 +104,7 @@ export function getShotDetail(db: Db, steamId: string, period: unknown, server: 
     period: chosen.value, server: on, servers, byServer, byWeapon,
     params: { shots: chosen === SHOT_PERIODS[0] ? undefined : chosen.value, shotserver: on === null ? undefined : String(on) },
     profile: own ? combatProfile(db, steamId, nowMs, new Map([...all].map(([id, c]) => [id, measures(c)]))) : null,
+    countedSince: by === 'day' && first !== null && first > since ? first : null,
     distances: DISTANCES.map((_, i) => ({ hits: add('r', i), heads: add('rh', i) })),
     parts: PARTS.map((part, i) => ({ part, hits: add('z', i) })),
   };

@@ -503,6 +503,7 @@ const en: T = {
     byWeapon: "By weapon",
     byDistance: "Hits by distance",
     touched: "Hits",
+    countedSince: (d: string) => `Shots are counted since ${d}; kills go back over the whole period.`,
     byPart: "Where players were hit",
     weapon: "Weapon",
     distance: "Distance",

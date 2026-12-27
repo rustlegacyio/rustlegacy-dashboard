@@ -76,6 +76,16 @@ describe('shots by period and server', () => {
     expect(of(db, '24h').profile!.rows.find((r) => r.measure === 'accuracy')).toMatchObject({ share: 0.4, above: 1, among: 20 });
   });
 
+  it('says since when shots are counted, when the period starts before', () => {
+    const db = openDb(':memory:');
+    shoot(db, id(1), 'M4', 100, 40, 10, 2 * DAY);
+    kill(db, id(1), id(2), 'M4', 'head', 20 * DAY);
+    expect(of(db).countedSince).toBe(Date.UTC(2026, 11, 24));
+    expect(of(db, '3d').countedSince).toBeNull();
+    expect(of(db, '24h').countedSince).toBeNull();
+    expect(of(filled()).countedSince).toBeNull();
+  });
+
   it('says nothing of who never fought, and keeps the other filters in its links', () => {
     const db = filled();
     expect(getShotDetail(db, id(99), undefined, undefined, NOW)).toBeNull();

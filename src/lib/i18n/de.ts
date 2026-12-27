@@ -502,6 +502,7 @@ const de: T = {
     byWeapon: "Nach Waffe",
     byDistance: "Treffer nach Entfernung",
     touched: "Treffer",
+    countedSince: (d: string) => `Schüsse werden seit dem ${d} gezählt, getötete Spieler über den ganzen Zeitraum.`,
     byPart: "Wo Spieler getroffen werden",
     weapon: "Waffe",
     distance: "Entfernung",

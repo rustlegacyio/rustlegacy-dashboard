@@ -503,6 +503,7 @@ const pt: T = {
     byWeapon: "Por arma",
     byDistance: "Acertos por distância",
     touched: "Acertos",
+    countedSince: (d: string) => `Os tiros são contados desde ${d}; os jogadores mortos, em todo o período.`,
     byPart: "Onde os jogadores são atingidos",
     weapon: "Arma",
     distance: "Distância",
