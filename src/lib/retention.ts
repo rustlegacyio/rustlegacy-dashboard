@@ -160,6 +160,7 @@ export function runRetention(db: Db, nowMs: number, promisedOnly = false): { del
     `DELETE FROM raw_logs WHERE ts < ? AND (ts < ? OR NOT (line LIKE 'Warning: [AntiCheat] %' OR line LIKE '[AntiCheat] %'))`,
   ).run(nowMs - RAW_LOGS_DAYS * DAY, nowMs - EVIDENCE_DAYS * DAY).changes)();
   deleted.combat_days = byAge('combat_days', EVIDENCE_DAYS, 'day');
+  deleted.combat_hours = byAge('combat_hours', 2, 'hour');
   deleted.players_snapshots = byAge('players_snapshots', SNAPSHOT_DAYS);
   deleted.community_samples = byAge('community_samples', COMMUNITY_SAMPLE_DAYS);
   deleted.community_servers = byAge('community_servers', COMMUNITY_SAMPLE_DAYS, 'last_seen');

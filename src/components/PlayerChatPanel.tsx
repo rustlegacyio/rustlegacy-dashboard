@@ -1,21 +1,18 @@
 import Link from 'next/link';
 import { type PlayerChat, PLAYER_CHAT_SIZE } from '@/lib/chat';
 import type { T } from '@/lib/i18n';
+import type { PlayerHref } from '@/lib/player-query';
 import { ChatLog } from './ChatLog';
 import { EmptyState } from './EmptyState';
 import { Panel } from './Panel';
 import { segClass, segGroup } from './tab-class';
 
 /** What a player wrote (public, team, whispers, commands), on their page: the Chat page's lines, without their name on each. */
-export function PlayerChatPanel({ steamId, name, chat, online, ban, t }: {
+export function PlayerChatPanel({ steamId, name, chat, online, href, t }: {
   steamId: string; name: string; chat: PlayerChat; online: boolean;
-  /** `?ban=` of the page, kept by the filters: the ban form stays open. */
-  ban?: string; t: T;
+  /** The page's address with one thing changed: the ban form stays open, the other filters stay. */
+  href: PlayerHref; t: T;
 }) {
-  const href = (type: PlayerChat['type']) => {
-    const q = new URLSearchParams({ ...(ban ? { ban } : {}), ...(type === 'all' ? {} : { chat: type }) });
-    return `/players/${steamId}${q.size ? `?${q}` : ''}`;
-  };
   const total = chat.types.find((k) => k.type === chat.type)?.count ?? 0;
   return (
     <Panel
@@ -30,7 +27,7 @@ export function PlayerChatPanel({ steamId, name, chat, online, ban, t }: {
       <ul className={`${segGroup} self-start`} aria-label={t.chat.type}>
         {chat.types.map(({ type, count }) => (
           <li key={type}>
-            <Link href={href(type)} scroll={false} aria-current={chat.type === type ? 'true' : undefined} className={segClass(chat.type === type)}>
+            <Link href={href({ chat: type === 'all' ? undefined : type })} scroll={false} aria-current={chat.type === type ? 'true' : undefined} className={segClass(chat.type === type)}>
               {t.playerChat.types[type]} <span className="num ml-1.5 text-xs opacity-80">{t.num(count)}</span>
             </Link>
           </li>

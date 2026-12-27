@@ -18,6 +18,8 @@ export const shotOpinion = {
   levels: { first: "Suspicious", look: "Unusual, worth a look", good: "Good player, shots look normal", nothing: "Nothing unusual", few: "Not enough shots to tell" } satisfies Record<ShotLevel, string>,
   /** Beside one figure of the table. */
   short: { first: "suspicious", look: "unusual", good: "good", nothing: "usual" } satisfies Record<Exclude<ShotLevel, 'few'>, string>,
+  /** Beside the opinion while the tables under it show less. */
+  whole: "over 30 days, on every server",
   explain: "Automatic, from their hits and kills of the last 30 days. It only speaks of how they shoot: a player who walks through walls or sees through them can have ordinary shots. It is not evidence.",
   measures: {
     heads: "headshots beyond 10 m", farHeads: "headshots beyond 40 m", sniper: "headshots with the Bolt Action Rifle", accuracy: "shots that hit someone",

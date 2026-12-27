@@ -12,6 +12,7 @@ export function migrate(db: Database): void {
   const isNew = (table: string) => !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
   const newNames = isNew('player_names');
   const newAccounts = isNew('discord_accounts');
+  const newHours = isNew('combat_hours');
   db.exec(SCHEMA_SQL);
   // Created before chat replies: every old row is a popup announcement.
   const ann = db.prepare("SELECT name FROM pragma_table_info('announcements')").all() as { name: string }[];
@@ -69,6 +70,8 @@ export function migrate(db: Database): void {
       WHERE name = steam_id;
     UPDATE events SET actor_name = COALESCE((SELECT name FROM players WHERE steam_id = actor_id), actor_name)
       WHERE kind = 'CLEARED' AND actor_name = actor_id`);
+  // First start with the shots by hour: today's, known only as a whole, stand at noon until the hours fill up.
+  if (newHours) db.prepare('INSERT INTO combat_hours (hour, steam_id, server, json) SELECT day + 43200000, steam_id, server, json FROM combat_days WHERE day > ?').run(Date.now() - 86_400_000);
   if (newAccounts) {
     db.exec(`INSERT INTO discord_accounts (steam_id, discord_id, official, linked_at)
       SELECT steam_id, discord_id, MAX(install_id IN (SELECT install_id FROM servers WHERE install_id IS NOT NULL)), MAX(linked_at)

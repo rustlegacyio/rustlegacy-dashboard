@@ -7,7 +7,6 @@ import { type EventRow, listActivity } from '../queries/activity';
 import { closePlayers, getPlayer, listPlayers, playerNames, type PlayerProfile, type PlayerRow } from '../queries/players';
 import { forViewer, withoutPlaces } from '../auth/role';
 import { allAntiCheatLines, antiCheatAround, antiCheatLines } from '../queries/logs';
-import { combatProfile, type CombatProfile } from '../combat';
 import { shotOpinions, type ShotOpinion } from '../shot-opinion';
 import { envAdding, envRules, notCounted, scorePlayers, type Suspicion, worthShowing } from '../anticheat-score';
 import { getReportsAgainst, getReportsAgainstAll } from '../feedback';
@@ -61,8 +60,6 @@ export type PlayerView = PlayerProfile & {
   record: RecordItem[];
   /** Score of the last 7 days (null without ANTICHEAT_RULES or without a counted line) and the lines of weight 0 without a reason, left out of the record. */
   suspicion: Suspicion | null; hiddenLines: number;
-  /** Their shots of the last 30 days against the other players'; null without any. */
-  combat: CombatProfile | null;
   /** What these shots and their kills look like; null without shot-rules.txt or without a shot nor a kill. */
   shots: ShotOpinion | null;
   /** Whose buildings they went through over 30 days, and the names of the players the page speaks of. */
@@ -114,7 +111,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   };
   return {
     ...profile, online: !!me, pingNow: me?.ping ?? null, nowMs, moderation, record, suspicion, hiddenLines: lines.length - shown.length,
-    crossed, loot: story, wallBoxes, owners, combat: combatProfile(db, steamId, nowMs), shots: shotOpinions(db, [steamId], nowMs).get(steamId) ?? null, opinions: opinionsOn(db, reports), community: playerOnCommunity(db, steamId, nowMs),
+    crossed, loot: story, wallBoxes, owners, shots: shotOpinions(db, [steamId], nowMs).get(steamId) ?? null, opinions: opinionsOn(db, reports), community: playerOnCommunity(db, steamId, nowMs),
   };
 }
 

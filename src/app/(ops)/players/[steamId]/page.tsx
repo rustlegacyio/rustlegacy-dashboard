@@ -11,11 +11,12 @@ import { getT } from '@/lib/i18n/server';
 import { getSboxCountry } from '@/lib/sbox';
 import { getPlayerView, playerForViewer } from '@/lib/screens/views';
 import { serverNames } from '@/lib/servers';
+import { getShotDetail } from '@/lib/shot-detail';
 import { getPlayerTeams, getTeams } from '@/lib/teams';
 
 export const dynamic = 'force-dynamic';
 
-/** `?chat=` filters their messages (PLAYER_CHAT_TYPES). `?ban=` opens the ban form: `?ban=1`, or the evidence it was opened from (`report:12`, `chat:34`, `log:3:1797…`). Reading it writes nothing. */
+/** `?chat=` filters their messages (PLAYER_CHAT_TYPES). `?ban=` opens the ban form: `?ban=1`, or the evidence it was opened from (`report:12`, `chat:34`, `log:3:1797…`). Reading it writes nothing. `?shots=` and `?shotserver=`: the period and the server of their shots (shot-detail.ts). */
 export default async function PlayerPage({ params, searchParams }: {
   params: Promise<{ steamId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
@@ -24,7 +25,7 @@ export default async function PlayerPage({ params, searchParams }: {
   if (!found) notFound();
   const admin = (await currentRole()) === 'admin';
   const view = admin ? found : playerForViewer(found);
-  const { ban: from, chat } = await searchParams;
+  const { ban: from, chat, shots, shotserver } = await searchParams;
   const [t, country, gameBan, letIn] = await Promise.all([
     getT(), getSboxCountry(view.player.steamId), getGameBan(view.player.steamId), admin && canGameBan() ? getLetIn(view.player.steamId) : undefined,
   ]);
@@ -32,7 +33,7 @@ export default async function PlayerPage({ params, searchParams }: {
   return (
     <>
       <Link href="/players" className="font-bold text-sm text-muted hover:text-text">{t.player.allPlayers}</Link>
-      <PlayerCard view={view} chat={getPlayerChat(db, view.player.steamId, chat, t, !admin)} banParam={typeof from === 'string' ? from : undefined} teams={getPlayerTeams(db, view.player.steamId)} allTeams={getTeams(db)} country={country} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan()} ban={ban} serverNames={serverNames(db)} t={t} />
+      <PlayerCard view={view} chat={getPlayerChat(db, view.player.steamId, chat, t, !admin)} shotDetail={getShotDetail(db, view.player.steamId, shots, shotserver, view.nowMs)} banParam={typeof from === 'string' ? from : undefined} teams={getPlayerTeams(db, view.player.steamId)} allTeams={getTeams(db)} country={country} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan()} ban={ban} serverNames={serverNames(db)} t={t} />
     </>
   );
 }

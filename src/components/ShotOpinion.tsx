@@ -11,7 +11,7 @@ const date = (ms: number) => new Intl.DateTimeFormat('en', { day: 'numeric', mon
  * What a player's shots look like, and the figures that say so. `doubt`: something else speaks against the player (a ban, an opinion
  * to look at them): their shots can be ordinary, they are not called a good player.
  */
-export function ShotLine({ o, doubt = false, label, t }: { o: ShotOpinion | null | undefined; doubt?: boolean; label?: string; t: T }) {
+export function ShotLine({ o, doubt = false, label, scoped = false, t }: { o: ShotOpinion | null | undefined; doubt?: boolean; label?: string; /** Say what it is drawn from. */ scoped?: boolean; t: T }) {
   if (!o) return null;
   const s = t.shotOpinion;
   const level = o.level === 'good' && doubt ? 'nothing' : o.level;
@@ -24,6 +24,7 @@ export function ShotLine({ o, doubt = false, label, t }: { o: ShotOpinion | null
     <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm" title={s.explain}>
       <span className="text-xs font-bold text-muted">{label ?? s.label}</span>
       <span className={`chip chip-${CHIP[level]} w-auto!`}>{s.levels[level]}</span>
+      {scoped ? <span className="text-muted">{s.whole}</span> : null}
       {why.length ? <span className="min-w-0 break-words text-text">{why.join(' · ')}</span> : null}
     </p>
   );

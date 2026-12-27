@@ -4,7 +4,7 @@ import { isRecord, safeParse } from './queries/util';
 
 /**
  * What each player's shots add up to. An official server sends a `[Combat] {"id","d"}` line per player every few minutes: counters
- * since the last one, added here into one row per day. Figures to compare players with one another, never a verdict.
+ * since the last one, added here into one row per day, and one per hour for the last two days. Figures to compare players with one another, never a verdict.
  *
  * d.w[weapon]: s shots, p 1 or more = pellets, h hits on players, b hits on bots, bh those on a bot's head,
  *   z where players were hit [head, chest, torso, hip, arms, legs, no part, part refused], r hits by distance [<10, <20, <40, <80, 80+ m], rh those on the head
@@ -14,7 +14,7 @@ import { isRecord, safeParse } from './queries/util';
  */
 export type Counts = { [key: string]: Counts } | Counts[] | number;
 
-const DAY_MS = 86_400_000;
+const DAY_MS = 86_400_000, HOUR_MS = 3_600_000;
 const PROFILE_DAYS = 30;
 const MAX_KEYS = 60, MAX_DEPTH = 4, MAX_ITEMS = 16;
 const KEY = /^[\w .'-]{1,40}$/;
@@ -49,15 +49,28 @@ export function addCounts(a: Counts | undefined, b: Counts): Counts {
   return b;
 }
 
+/** The same into `a`, which must be the caller's own: a sum over thousands of rows, without a copy at each. */
+export function pourCounts(a: Counts | undefined, b: Counts): Counts {
+  if (typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return a === undefined ? structuredClone(b) : addCounts(a, b);
+  const into = a as Record<string, Counts>;
+  for (const [k, v] of Object.entries(b)) {
+    const old = Object.hasOwn(into, k) ? into[k] : undefined;
+    if (k !== '__proto__') into[k] = typeof v === 'number' && typeof old === 'number' ? old + v : pourCounts(old, v);
+  }
+  return a;
+}
+
 export function recordCombat(db: Db, server: ServerId, ts: number, data: Record<string, unknown>): void {
   const { id } = data;
   const d = isRecord(data.d) ? counts(data.d) : null;
   if (typeof id !== 'string' || !/^\d{17}$/.test(id) || !d) return;
-  const day = Math.floor(ts / DAY_MS) * DAY_MS;
-  const row = db.prepare('SELECT json FROM combat_days WHERE day = ? AND steam_id = ? AND server = ?').get(day, id, server) as { json: string } | undefined;
-  const old = row ? (counts(safeParse(row.json)) ?? undefined) : undefined;
-  db.prepare('INSERT INTO combat_days (day, steam_id, server, json) VALUES (?, ?, ?, ?) ON CONFLICT (day, steam_id, server) DO UPDATE SET json = excluded.json')
-    .run(day, id, server, JSON.stringify(addCounts(old, d)));
+  for (const [table, column, size] of [['combat_days', 'day', DAY_MS], ['combat_hours', 'hour', HOUR_MS]] as const) {
+    const start = Math.floor(ts / size) * size;
+    const row = db.prepare(`SELECT json FROM ${table} WHERE ${column} = ? AND steam_id = ? AND server = ?`).get(start, id, server) as { json: string } | undefined;
+    const old = row ? (counts(safeParse(row.json)) ?? undefined) : undefined;
+    db.prepare(`INSERT INTO ${table} (${column}, steam_id, server, json) VALUES (?, ?, ?, ?) ON CONFLICT (${column}, steam_id, server) DO UPDATE SET json = excluded.json`)
+      .run(start, id, server, JSON.stringify(addCounts(old, d)));
+  }
 }
 
 export type Measure = 'heads' | 'farHeads' | 'sniper' | 'accuracy' | 'offView' | 'snaps' | 'hidden' | 'refused';
@@ -70,14 +83,14 @@ const ENOUGH: Record<Measure, number> = { heads: 20, farHeads: 15, sniper: 15, a
 const UNIT: Record<Measure, CombatRow['unit']> = { heads: 'hits', farHeads: 'hits', sniper: 'hits', accuracy: 'shots', offView: 'shots', snaps: 'hits', hidden: 'samples', refused: 'hits' };
 export const MEASURES = Object.keys(ENOUGH) as Measure[];
 /** Fewer players than this to compare with: no rank. */
-const FEW = 20;
+export const FEW = 20;
 /** Its rounds nearly all go for the head, and a head is what kills with it: judged apart. */
 const SNIPER = 'Bolt Action Rifle';
 
-const num = (v: Counts | undefined) => (typeof v === 'number' ? v : 0);
-const at = (v: Counts | undefined, i: number) => (Array.isArray(v) ? num(v[i]) : 0);
-const sum = (v: Counts | undefined, from = 0) => (Array.isArray(v) ? v.slice(from).reduce<number>((s, x) => s + num(x), 0) : 0);
-const obj = (v: Counts | undefined): Record<string, Counts> => (typeof v === 'object' && !Array.isArray(v) ? v : {});
+export const num = (v: Counts | undefined) => (typeof v === 'number' ? v : 0);
+export const at = (v: Counts | undefined, i: number) => (Array.isArray(v) ? num(v[i]) : 0);
+export const sum = (v: Counts | undefined, from = 0) => (Array.isArray(v) ? v.slice(from).reduce<number>((s, x) => s + num(x), 0) : 0);
+export const obj = (v: Counts | undefined): Record<string, Counts> => (typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 /** Each measure as [how many, out of how many]. */
 export function measures(d: Counts): Record<Measure, [number, number]> {
@@ -108,12 +121,19 @@ export function measures(d: Counts): Record<Measure, [number, number]> {
 export type Totals = Map<string, Record<Measure, [number, number]>>;
 export function totals(db: Db, sinceMs: number): Totals {
   const by = new Map<string, Counts>();
-  const rows = db.prepare('SELECT steam_id AS id, json FROM combat_days WHERE day >= ?').iterate(sinceMs) as IterableIterator<{ id: string; json: string }>;
-  for (const r of rows) {
-    const c = counts(safeParse(r.json));
-    if (c) by.set(r.id, addCounts(by.get(r.id), c));
-  }
+  for (const r of countsSince(db, sinceMs)) by.set(r.id, pourCounts(by.get(r.id), r.counts));
   return new Map([...by].map(([id, c]) => [id, measures(c)]));
+}
+
+/** Everyone's counters since `sinceMs`, a row per player, server and day, or hour (two days back at most). */
+export function* countsSince(db: Db, sinceMs: number, by: 'day' | 'hour' = 'day'): Generator<{ id: string; server: number; counts: Counts }> {
+  const rows = db.prepare(by === 'day' ? 'SELECT steam_id AS id, server, json FROM combat_days WHERE day >= ?' : 'SELECT steam_id AS id, server, json FROM combat_hours WHERE hour >= ?')
+    .iterate(sinceMs) as IterableIterator<{ id: string; server: number; json: string }>;
+  for (const r of rows) {
+    // checked when it was written (recordCombat): checking each of these thousands of rows again takes longer than reading them
+    const c = safeParse(r.json);
+    if (isRecord(c)) yield { id: r.id, server: r.server, counts: c as Counts };
+  }
 }
 
 /** The counters of these players since `sinceMs`: all together, and day by day (every server). */
@@ -132,7 +152,7 @@ export function daysOf(db: Db, steamIds: string[], sinceMs: number): Map<string,
   return out;
 }
 
-/** This player's shots of the last 30 days, each measure placed among the players who have enough of them; null without any. `all`: the totals, when already read. */
+/** This player's shots of the last 30 days (or of what `all` holds), each measure placed among the players who have enough of them; null without any. `all`: the totals, when already read. */
 export function combatProfile(db: Db, steamId: string, nowMs: number, all?: Totals): CombatProfile | null {
   const since = nowMs - PROFILE_DAYS * DAY_MS;
   if (!all && !db.prepare('SELECT 1 FROM combat_days WHERE steam_id = ? AND day >= ? LIMIT 1').get(steamId, since)) return null;

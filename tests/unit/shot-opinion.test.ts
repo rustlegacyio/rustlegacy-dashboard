@@ -10,6 +10,7 @@ import { combatProfile } from '@/lib/combat';
 import { openDb, type Db } from '@/lib/db/client';
 import en from '@/lib/i18n/en';
 import { applyBatch } from '@/lib/ingest/apply';
+import { getShotDetail } from '@/lib/shot-detail';
 import { atLeast, envShotRules, parseShotRules, shotOpinions } from '@/lib/shot-opinion';
 
 const NOW = Date.UTC(2026, 11, 26, 12);
@@ -64,7 +65,7 @@ describe('the opinion on shots', () => {
     expect(combat?.rows.find((r) => r.measure === 'hidden')).toMatchObject({ n: 1, of: 1000, above: 1 });
     expect(of(db)).toMatchObject({ level: 'nothing' });
     expect(of(db).figures.find((f) => f.what === 'hidden')?.level).toBe('nothing');
-    const html = renderToStaticMarkup(createElement(CombatPanel, { combat, shots: of(db), t: en }));
+    const html = renderToStaticMarkup(createElement(CombatPanel, { detail: getShotDetail(db, id(1), undefined, undefined, NOW)!, shots: of(db), names: {}, href: () => '/', t: en }));
     expect(html).toContain('Nothing unusual');
     expect(html).toContain('1 / 1,000 readings');
   });

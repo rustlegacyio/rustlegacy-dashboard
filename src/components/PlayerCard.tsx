@@ -22,9 +22,11 @@ import { OwnershipLine, WallBoxLine } from './OwnedText';
 import { OpinionLine } from './ReportOpinion';
 import { SuspicionLine } from './Suspicion';
 import { PlayerTeamsPanel } from './PlayerTeamsPanel';
+import type { ShotDetail } from '@/lib/shot-detail';
+import { playerQuery } from '@/lib/player-query';
 import type { PlayerTeams, Team } from '@/lib/teams';
 
-export function PlayerCard({ view, chat, banParam, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams, allTeams = [], serverNames = {}, t }: {
+export function PlayerCard({ view, chat, shotDetail = null, banParam, country = null, gameBan = null, letIn, canGameBan = false, ban = null, teams, allTeams = [], serverNames = {}, t }: {
   /** Each server's name as players see it in the game. */
   serverNames?: Record<number, string>;
   /** The player's teams, one per server world. */
@@ -34,6 +36,8 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
   view: PlayerView;
   /** Their messages and commands; `banParam`: `?ban=` of the page, for the links that must keep it. */
   chat: PlayerChat; banParam?: string;
+  /** Their shots over the chosen period and server; null when they fired none in 30 days. */
+  shotDetail?: ShotDetail | null;
   country?: string | null; gameBan?: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
   /** The page was opened on the ban form (`?ban=`), with what it was opened from. */
   ban?: { evidence: BanEvidence | null; defaultServer: number | null } | null; t: T;
@@ -56,6 +60,7 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
   ];
   const opinion = worstOpinion(view.record.flatMap((r) => (r.kind === 'report' ? [r.report] : [])), view.opinions.opinions);
   const doubt = !!gameBan || toLookAt(opinion) || (view.suspicion?.score ?? 0) >= SUSPECT_SCORE;
+  const query = playerQuery(p.steamId, { ban: banParam, chat: chat.type === 'all' ? undefined : chat.type, ...shotDetail?.params });
   const closedBy = t.player.closedBy as Record<string, string>;
   const pastNames = view.names.filter((n) => n.name !== p.name);
   return (
@@ -138,9 +143,9 @@ export function PlayerCard({ view, chat, banParam, country = null, gameBan = nul
 
         <LootPanel story={view.loot} names={view.owners} servers={serverNames} t={t} />
 
-        {view.combat || view.shots?.seen ? <CombatPanel combat={view.combat} shots={view.shots} doubt={doubt} t={t} /> : null}
+        {shotDetail ? <CombatPanel detail={shotDetail} shots={view.shots} doubt={doubt} names={serverNames} href={query} t={t} /> : null}
 
-        <PlayerChatPanel steamId={p.steamId} name={p.name} chat={chat} online={online} ban={banParam} t={t} />
+        <PlayerChatPanel steamId={p.steamId} name={p.name} chat={chat} online={online} href={query} t={t} />
 
         <Panel id="sessions-title" title={t.player.sessions} icon="calendar" aside={t.player.last20f}>
           {sessions.length === 0 ? (

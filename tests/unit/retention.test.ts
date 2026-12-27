@@ -57,7 +57,8 @@ describe('runRetention: plain tables', () => {
     add(300, 'Warning: [AntiCheat] Pat (76561190000000001) odd'); add(366, 'Warning: [AntiCheat] Pat (76561190000000001) old');
     add(20, '[Activity] CHAT Pat (76561190000000001) [AntiCheat] Sam (76561190000000002) odd');
     for (const d of [300, 366]) db.prepare('INSERT INTO combat_days (day, steam_id, server, json) VALUES (?, ?, 1, ?)').run(NOW - d * DAY, '76561190000000001', '{}');
-    expect(runRetention(db, NOW).deleted).toMatchObject({ raw_logs: 2, combat_days: 1 });
+    for (const h of [40, 50]) db.prepare('INSERT INTO combat_hours (hour, steam_id, server, json) VALUES (?, ?, 1, ?)').run(NOW - h * 3_600_000, '76561190000000001', '{}');
+    expect(runRetention(db, NOW).deleted).toMatchObject({ raw_logs: 2, combat_days: 1, combat_hours: 1 });
     expect(db.prepare('SELECT line FROM raw_logs').pluck().all()).toEqual(['Warning: [AntiCheat] Pat (76561190000000001) odd']);
   });
 
@@ -203,7 +204,7 @@ describe('runRetention: plain tables', () => {
 
   it('returns a count for every managed table (0 when nothing to do)', () => {
     const r = runRetention(openDb(':memory:'), NOW);
-    expect(r.deleted).toEqual({ raw_logs: 0, combat_days: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, community_servers: 0, community_reports: 0, usage_events: 0, error_counts: 0, feature_uses: 0, web_reports: 0, chat: 0, joins_leaves: 0, sessions: 0, player_installs: 0 });
+    expect(r.deleted).toEqual({ raw_logs: 0, combat_days: 0, combat_hours: 0, machine_samples: 0, bot_snapshots: 0, stats_snapshots: 0, players_snapshots: 0, sbox_samples: 0, community_samples: 0, community_servers: 0, community_reports: 0, usage_events: 0, error_counts: 0, feature_uses: 0, web_reports: 0, chat: 0, joins_leaves: 0, sessions: 0, player_installs: 0 });
   });
 });
 
