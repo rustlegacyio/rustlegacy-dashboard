@@ -154,6 +154,22 @@ CREATE TABLE IF NOT EXISTS sanctions (
 );
 CREATE INDEX IF NOT EXISTS idx_sanctions_player ON sanctions (steam_id, created_at);
 
+-- Every ban a server reported in its [Access] line, kept once over or lifted (server-bans.ts). at: its start; actor: who set it;
+-- ended_at: lifted, or replaced by a later ban, before until; lifted_by: null when no line says who.
+CREATE TABLE IF NOT EXISTS server_bans (
+  server INTEGER NOT NULL,
+  steam_id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  until INTEGER NOT NULL,
+  reason TEXT,
+  actor TEXT,
+  proof TEXT,
+  ended_at INTEGER,
+  lifted_by TEXT,
+  PRIMARY KEY (server, steam_id, at)
+);
+CREATE INDEX IF NOT EXISTS idx_server_bans_player ON server_bans (steam_id);
+
 -- Players' in-game reports (events of kind FEEDBACK) that an admin marked as read. No row = unread.
 -- actor: who closed it, the admin's name in game or their Access e-mail (shownActor); note: what they wrote for the other admins.
 CREATE TABLE IF NOT EXISTS feedback_reads (

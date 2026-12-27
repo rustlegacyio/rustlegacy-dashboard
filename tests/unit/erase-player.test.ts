@@ -82,11 +82,11 @@ describe('erase-player', () => {
     // the list of tables is checked by the dump, not by this test: a new one holding a SteamID fails here
     expect(Object.keys(naming(db, BOB)).sort()).toEqual([
       'access_snapshots', 'announcements', 'discord_accounts', 'discord_codes', 'discord_links', 'events', 'player_names', 'players',
-      'players_snapshots', 'raw_logs', 'sanctions', 'sessions', 'structure_snapshots',
+      'players_snapshots', 'raw_logs', 'sanctions', 'server_bans', 'sessions', 'structure_snapshots',
     ]);
     applyErase(db, planErase(db, BOB, NOW));
     // only where someone else's running sanction quotes it
-    expect(naming(db, BOB)).toEqual({ access_snapshots: 1, announcements: 1 });
+    expect(naming(db, BOB)).toEqual({ access_snapshots: 1, announcements: 1, server_bans: 1 });
     expect(getAccess(db, 1, NOW)).toMatchObject({ admins: [], bans: [{ id: CAROL }], mutes: [] });
     expect(db.prepare("SELECT kind FROM announcements WHERE target = ? ORDER BY id").pluck().all(CAROL)).toEqual(['whisper', 'mute']);
     expect(db.prepare('SELECT COUNT(*) FROM feedback_reads').pluck().get()).toBe(0);
@@ -105,7 +105,7 @@ describe('erase-player', () => {
     expect(getAccess(db, 1, NOW)).toMatchObject({ admins: [], bans: [{ id: BOB, reason: `friend of ${BOB}` }, { id: CAROL }], mutes: [] });
     expect(db.prepare('SELECT detail FROM events WHERE detail LIKE ?').pluck().all(`%${BOB}%`)).toEqual([`Banned Bob (${BOB}) for 2 d 0 h, kicked: insults.`]);
     expect(db.prepare('SELECT kind FROM announcements WHERE target = ?').pluck().all(BOB)).toEqual(['ban']);
-    expect(naming(db, BOB)).toEqual({ access_snapshots: 1, announcements: 2, events: 1 });
+    expect(naming(db, BOB)).toEqual({ access_snapshots: 1, announcements: 2, events: 1, server_bans: 2 });
   });
 
   it('works on a dashboard that never sent a report alert (no report_alerts table)', () => {

@@ -1,4 +1,5 @@
 import type { Database } from 'better-sqlite3';
+import { backfillServerBans } from '../server-bans';
 import { SCHEMA_SQL } from './schema';
 
 export function migrate(db: Database): void {
@@ -11,6 +12,7 @@ export function migrate(db: Database): void {
   const isNew = (table: string) => !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
   const newNames = isNew('player_names');
   const newAccounts = isNew('discord_accounts');
+  const newBans = isNew('server_bans');
   db.exec(SCHEMA_SQL);
   // Created before chat replies: every old row is a popup announcement.
   const ann = db.prepare("SELECT name FROM pragma_table_info('announcements')").all() as { name: string }[];
@@ -26,6 +28,8 @@ export function migrate(db: Database): void {
   db.exec("CREATE INDEX IF NOT EXISTS idx_raw_logs_anticheat ON raw_logs (ts) WHERE line LIKE '%[AntiCheat]%'");
   // who searched a place before (loot-story.ts): a few hundred rows a day and server instead of every event; its queries repeat these exact words
   db.exec("CREATE INDEX IF NOT EXISTS idx_events_searched ON events (server, ts, x, y) WHERE kind IN ('LOOT', 'SLEEPER_KILL')");
+  // who lifted a ban (server-bans.ts): a handful of rows; its query repeats these exact words
+  db.exec("CREATE INDEX IF NOT EXISTS idx_events_unban ON events (server, ts) WHERE kind = 'ADMIN' AND detail LIKE 'unbanned %'");
   // Sentences of the bots, and bots without an id (mini-games), were stored as unreadable before the parser left them as plain lines.
   db.exec(`UPDATE raw_logs SET unreadable_reason = NULL
     WHERE (unreadable_reason = 'invalid json' AND line LIKE '%[Bots] %' AND line NOT LIKE '%[Bots] [%' AND line NOT LIKE '%[Bots] {%')
@@ -70,6 +74,11 @@ export function migrate(db: Database): void {
     db.exec(`INSERT INTO discord_accounts (steam_id, discord_id, official, linked_at)
       SELECT steam_id, discord_id, MAX(install_id IN (SELECT install_id FROM servers WHERE install_id IS NOT NULL)), MAX(linked_at)
       FROM discord_links GROUP BY steam_id, discord_id`);
+  }
+  if (newBans) {
+    const t = Date.now();
+    const n = db.transaction(() => backfillServerBans(db))();
+    if (n) console.log(`bans des serveurs : ${n} retrouvés en ${Date.now() - t} ms`);
   }
   // The two servers that existed before the registry keep their old labels.
   db.exec(`INSERT OR IGNORE INTO servers (id, name, region) VALUES

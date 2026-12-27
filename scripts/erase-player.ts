@@ -11,6 +11,7 @@ type Entry = Record<string, unknown>;
 
 /** An order its server has not picked up yet is still to be carried out: dropping it would cancel a ban (MODERATION_TTL_MS). */
 const ORDER_TTL_MS = 86_400_000;
+const RUNNING = 'ended_at IS NULL AND until > ?';
 
 /**
  * What holds this player, table by table. Read only. Kept: a ban still running on a server, which is its entry in that server's
@@ -66,6 +67,11 @@ export function planErase(db: Db, steamId: string, nowMs: number): Step[] {
     ...['players', 'player_names', 'sessions', 'discord_accounts', 'discord_links', 'discord_codes', 'player_installs', 'combat_days'].map(byId),
     // the dashboard's bans: theirs, and the others' whose evidence quotes them
     { table: 'sanctions', ids: ids('SELECT id FROM sanctions WHERE steam_id = ? OR evidence LIKE ?', steamId, like) },
+    // their bans on servers, but a running one; and the others' whose reason names them
+    {
+      table: 'server_bans', kept: ids(`SELECT rowid FROM server_bans WHERE steam_id = ? AND ${RUNNING}`, steamId, nowMs).length,
+      ids: ids(`SELECT rowid FROM server_bans WHERE (steam_id = ? OR reason LIKE ?) AND NOT (${RUNNING})`, steamId, like, nowMs),
+    },
     { table: 'events', ids: events, kept: keptEvents.length },
     ofEvents('feedback_reads'),
     ofEvents('report_alerts'),

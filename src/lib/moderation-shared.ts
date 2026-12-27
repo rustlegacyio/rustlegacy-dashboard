@@ -6,6 +6,8 @@ export type ModerationAction = (typeof MODERATION_ACTIONS)[number];
 export const TIMED_ACTIONS: readonly ModerationAction[] = ['ban', 'mute', 'voicemute'];
 /** One year, the game's limit (LegacyAdminArguments.TryBan). */
 export const MAX_MINUTES = 525_600;
+/** A server ban longer than this is shown as permanent (the admin menu's lasts a century). */
+export const FOR_GOOD_MS = 20 * 365 * 86_400_000;
 export const REASON_MAX = 200;
 /** A note left when a report is closed, as long as the game's (RequestAdminResolveReport). */
 export const NOTE_MAX = 200;

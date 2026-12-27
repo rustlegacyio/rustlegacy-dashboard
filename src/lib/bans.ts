@@ -4,7 +4,7 @@ import { closeReportsAgainst, getReportsAgainstAll, parseFeedbackDetail, setFeed
 import { type GameBan, type GameBanOrder, orderGameBan } from './game-bans';
 import { playerModeration, queueModeration, type ServerModeration, versionAtLeast } from './moderation';
 import {
-  type BanScope, cleanReason, EVIDENCE_FROM, type EvidenceKind, MAX_MINUTES, type Role, shownActor,
+  type BanScope, cleanReason, EVIDENCE_FROM, type EvidenceKind, FOR_GOOD_MS, MAX_MINUTES, type Role, shownActor,
 } from './moderation-shared';
 import { type AccessAdmin, getAccess } from './queries/access';
 import { getAgentHealth } from './queries/machine';
@@ -17,8 +17,6 @@ export const AGENT_ROLE_VERSION = '1.6.0';
 /** rl_ban refuses an empty reason; a whole-game ban may have none. */
 export const FALLBACK_REASON = 'Banned from the whole game';
 const EXCERPT = 300;
-/** A server ban longer than this is shown as permanent. */
-const FOR_GOOD_MS = 20 * 365 * 86_400_000;
 
 /** What a ban was decided on: a report, a chat line, a log line (an anti-cheat warning among them). Never sent to the site. */
 export type Evidence = {

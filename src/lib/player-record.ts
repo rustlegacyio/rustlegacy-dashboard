@@ -1,8 +1,8 @@
 import type { Sanction } from './bans';
 import type { FeedbackItem } from './feedback';
-import type { ModerationOrder, ServerModeration } from './moderation';
-import type { AccessBan } from './queries/access';
+import type { ModerationOrder } from './moderation';
 import type { RawLogRow } from './queries/logs';
+import type { ServerBan } from './server-bans';
 import type { Emptied, WallBox } from './wall-box';
 
 /** One line of a player's record: what was said about them, what the game saw, what was done. */
@@ -12,7 +12,8 @@ export type RecordItem =
   | { kind: 'anticheat'; ts: number; server: number; line: string; emptied?: Emptied[]; notCounted?: string }
   | { kind: 'sanction'; ts: number; sanction: Sanction }
   | { kind: 'order'; ts: number; order: ModerationOrder; servers: number[]; delivered: number }
-  | { kind: 'serverBan'; ts: number; server: number; ban: AccessBan };
+  /** `replaced`: ended because a later ban on that server took its place, not because someone lifted it. */
+  | { kind: 'serverBan'; ts: number; server: number; ban: ServerBan; replaced: boolean };
 
 /** A server ban that follows a dashboard order on that server within this delay is that order's, not one set in game. */
 const ORDER_TO_BAN_MS = 15 * 60_000;
@@ -20,10 +21,10 @@ const ORDER_TO_BAN_MS = 15 * 60_000;
 /**
  * Reports, anti-cheat warnings and sanctions together, newest first. The orders a dashboard ban sent (same instant as its
  * sanction) and the server bans those orders set are folded into that ban; a ban set in game (admin menu, console, the
- * server's own anti-cheat) shows with its author.
+ * server's own anti-cheat) shows with its author, and stays once over or lifted.
  */
 export function buildRecord(p: {
-  reports: FeedbackItem[]; antiCheat: RawLogRow[]; sanctions: Sanction[]; orders: ModerationOrder[]; servers: ServerModeration[]; wallBoxes?: WallBox[];
+  reports: FeedbackItem[]; antiCheat: RawLogRow[]; sanctions: Sanction[]; orders: ModerationOrder[]; serverBans: ServerBan[]; wallBoxes?: WallBox[];
   notCounted?: (l: RawLogRow) => string | undefined;
 }): RecordItem[] {
   const emptied = (l: RawLogRow) => p.wallBoxes?.find((w) => w.server === l.server && w.ts === l.ts && w.line === l.line)?.emptied;
@@ -42,7 +43,9 @@ export function buildRecord(p: {
     ...p.antiCheat.map((l) => ({ kind: 'anticheat' as const, ts: l.ts, server: l.server, line: l.line, emptied: emptied(l), notCounted: p.notCounted?.(l) })),
     ...p.sanctions.map((s) => ({ kind: 'sanction' as const, ts: s.createdAt, sanction: s })),
     ...groups.values(),
-    ...p.servers.flatMap((s) => (s.ban?.at && !banOrdered(s.server, s.ban.at) ? [{ kind: 'serverBan' as const, ts: s.ban.at, server: s.server, ban: s.ban }] : [])),
+    ...p.serverBans.filter((b) => !banOrdered(b.server, b.at)).map((b) => ({
+      kind: 'serverBan' as const, ts: b.at, server: b.server, ban: b, replaced: p.serverBans.some((n) => n.server === b.server && n.at === b.endedAt),
+    })),
   ];
   return items.sort((a, b) => b.ts - a.ts);
 }

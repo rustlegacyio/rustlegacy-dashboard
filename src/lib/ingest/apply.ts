@@ -8,6 +8,7 @@ import { parseLine } from '../parse/line';
 import type { ServerId } from '../parse/types';
 import { snapshotEntries } from '../queries/online';
 import { isRecord, safeParse } from '../queries/util';
+import { recordServerBans } from '../server-bans';
 import { NAME_MAX } from '../servers';
 import { closeOpenSessions, closePlayerSessions, openSession } from './sessions';
 
@@ -207,7 +208,10 @@ export function applyBatch(
       else if (p.type === 'report') closeFromGame(db, l.server, p.data, l.ts);
       else if (p.type === 'install') recordInstall(db, l.server, l.ts, p.data);
       else if (p.type === 'combat') recordCombat(db, l.server, l.ts, p.data);
-      else if (p.type === 'access') insSnap.access.run(l.server, l.ts, JSON.stringify(p.data));
+      else if (p.type === 'access') {
+        // a late report changes nothing: the bans it lists may be lifted since
+        if (insSnap.access.run(l.server, l.ts, JSON.stringify(p.data)).changes) recordServerBans(db, l.server, l.ts, p.data);
+      }
     }
 
     const m = body.machine;

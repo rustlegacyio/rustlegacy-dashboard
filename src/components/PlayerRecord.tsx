@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { orderTtlMs } from '@/lib/announce-shared';
 import type { T } from '@/lib/i18n';
-import { banHref, MAX_MINUTES } from '@/lib/moderation-shared';
+import { banHref, FOR_GOOD_MS, MAX_MINUTES } from '@/lib/moderation-shared';
 import type { RecordItem } from '@/lib/player-record';
+import type { ServerBan } from '@/lib/server-bans';
 import { serverLabel } from '@/lib/server-label';
 import { EmptyState } from './EmptyState';
 import { countReports } from '@/lib/feedback';
@@ -33,6 +34,10 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
   const servers = (ids: number[]) => ids.map(server).join(', ');
   if (items.length === 0) return <EmptyState title={r.noneTitle} reason={r.none} />;
   const minutes = (m: number | null) => (m === 0 ? t.bans.permanent : m === null ? '' : t.duration(m * 60));
+  const forGood = (b: ServerBan) => b.until - b.at > FOR_GOOD_MS;
+  const lasts = (b: ServerBan) => (forGood(b) ? t.bans.permanent : t.duration((b.until - b.at) / 1000));
+  const banState = (b: ServerBan, replaced: boolean) => (b.endedAt !== null ? (replaced ? r.banReplaced(t.dateTime(b.endedAt)) : r.banLifted(t.dateTime(b.endedAt), b.liftedBy))
+    : b.until <= nowMs ? r.banOver(t.dateTime(b.until)) : forGood(b) ? '' : t.mod.banned(t.dateTime(b.until)));
   const reports = items.flatMap((it) => (it.kind === 'report' ? [it.report] : []));
   const count = countReports(reports);
   return (
@@ -117,7 +122,8 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
           where = server(it.server);
           body = (
             <>
-              <span className="font-bold">{t.mod.banned(t.dateTime(it.ban.until))}</span>
+              <span className="font-bold">{lasts(it.ban)}</span>
+              {banState(it.ban, it.replaced) ? <span> · {banState(it.ban, it.replaced)}</span> : null}
               {it.ban.reason ? <span> · {it.ban.reason}</span> : null}
               {it.ban.proof ? <span className="block text-sm text-muted">{t.bans.evidence}{t.common.colon}<LinkedText text={it.ban.proof} /></span> : null}
             </>

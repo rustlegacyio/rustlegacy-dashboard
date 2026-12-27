@@ -22,6 +22,7 @@ import { ACTIVITY_PAGE_SIZE, type ActivityParams, PERIODS } from './activity-par
 import { PLAYERS_PAGE_SIZE, type PlayersParams } from './players-params';
 import { scopeServers } from '../scope';
 import { listServers } from '../servers';
+import { playerServerBans } from '../server-bans';
 
 export const STEAM_ID = /^\d{17}$/;
 
@@ -99,7 +100,7 @@ export function getPlayerView(db: Db, steamId: string, nowMs = Date.now()): Play
   const reports = getReportsAgainst(db, steamId);
   const record = buildRecord({
     reports, antiCheat, notCounted: notCounted(adding?.alone ? antiCheatAround(db, antiCheat, adding.alone) : [], rules, adding), wallBoxes, sanctions: playerSanctions(db, steamId),
-    orders: recentModeration(db, steamId, 100), servers: moderation,
+    orders: recentModeration(db, steamId, 100), serverBans: playerServerBans(db, steamId),
   });
   const alerts = lines.map((l) => ({ server: l.server, text: alertText(l.line) ?? '' }));
   const crossed = tally(alerts.filter((a) => isCrossing(a.text)), steamId, teams);

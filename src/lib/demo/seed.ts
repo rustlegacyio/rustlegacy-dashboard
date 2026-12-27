@@ -269,6 +269,16 @@ export function seedDemo(db: Db, nowMs: number): void {
 
   // Admins and running bans: one [Access] line that replaces the previous one (times in Unix seconds).
   const sec = (ms: number) => Math.floor(ms / 1000);
+  // before it, two reports with bans that are over or lifted since: the player's record keeps them
+  const DAY_MIN = 24 * 60 * MIN;
+  const past = { id: PLAYERS[9].id, name: PLAYERS[9].name, by: PLAYERS[3].name };
+  add(1, nowMs - 9 * DAY_MIN, `[Access] ${JSON.stringify({ admins: [], bans: [
+    { ...past, reason: 'Spam in the chat', at: sec(nowMs - 9 * DAY_MIN), until: sec(nowMs - 8 * DAY_MIN) },
+  ] })}`);
+  add(1, nowMs - 5 * DAY_MIN, `[Access] ${JSON.stringify({ admins: [], bans: [
+    { ...past, reason: 'Exploiting', at: sec(nowMs - 5 * DAY_MIN), until: sec(nowMs + 2 * DAY_MIN) },
+  ] })}`);
+  add(1, nowMs - 4 * DAY_MIN, `[Admin] ${PLAYERS[3].name} (${PLAYERS[3].id}): unbanned ${PLAYERS[9].name} (${PLAYERS[9].id})`);
   add(1, nowMs - 4 * MIN, `[Access] ${JSON.stringify({
     admins: [{ id: PLAYERS[3].id, name: PLAYERS[3].name, owner: true }, { id: PLAYERS[5].id, name: null, owner: false }],
     bans: [
