@@ -94,7 +94,7 @@ export function playerOnCommunity(db: Db, steamId: string, nowMs: number): Playe
   })).sort((a, b) => running(b) - running(a) || (b.figures?.seen ?? 0) - (a.figures?.seen ?? 0));
 }
 
-/** Every server that sent a report, the latest first, the blocked ones last. */
+/** Every server that has something to say, the latest report first, the blocked ones last. An empty server also reports: left out. */
 export function communitySources(db: Db, nowMs: number): CommunitySource[] {
   const sources = db.prepare('SELECT server, name, last_at AS lastAt, blocked FROM community_sources ORDER BY blocked, last_at DESC').all() as (Source & { blocked: number })[];
   const bans = db.prepare(`SELECT ${BAN} FROM community_bans WHERE server = ? AND ended_at IS NULL AND until > ? ORDER BY at DESC`);
@@ -105,7 +105,7 @@ export function communitySources(db: Db, nowMs: number): CommunitySource[] {
     const known = db.prepare('SELECT steam_id FROM players WHERE steam_id IN (SELECT value FROM json_each(?))').pluck()
       .all(JSON.stringify([...running, ...list].map((p) => p.steamId))) as string[];
     return { ...s, blocked: s.blocked === 1, running, players: list, known };
-  });
+  }).filter((s) => s.blocked || s.running.length || s.players.length);
 }
 
 /** Nightly (retention.ts): 90 days after the last visit, the end of a ban, or the last word of the server that sent it. */

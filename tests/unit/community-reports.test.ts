@@ -42,7 +42,7 @@ describe('community reports', () => {
     recordCommunity(db, report(NOW, {}, B));
     recordCommunity(db, { server: A, name: '', at: NOW + MIN, data: null });
     expect(pat().map((s) => s.server)).toEqual([B]);
-    expect(communitySources(db, NOW).map((s) => [s.server, s.name, s.running.length])).toEqual([[A, 'Bob', 0], [B, 'Bob', 1]]);
+    expect(communitySources(db, NOW).map((s) => [s.server, s.name, s.running.length])).toEqual([[B, 'Bob', 1]]); // A has nothing left to say
     expect(blockCommunity(db, B, true)).toBe(true);
     recordCommunity(db, report(NOW + MIN, {}, B));
     expect(pat()).toEqual([]);
