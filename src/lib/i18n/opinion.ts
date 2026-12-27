@@ -25,4 +25,5 @@ export const shotOpinion = {
   } satisfies Record<Measure, string>,
   figure: (what: string, share: string, n: string, of: string, usual: string, day: string | null) => `${what} ${share}, ${n} of ${of}${day ? ` on ${day}` : ''} (usual: ${usual})`,
   line: (text: string) => `alert « ${text} »`,
+  reports: (by: number, hours: number) => `reported by ${by} players within ${hours} hours`,
 };

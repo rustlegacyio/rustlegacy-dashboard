@@ -105,7 +105,8 @@ export function measures(d: Counts): Record<Measure, [number, number]> {
   return m;
 }
 
-function totals(db: Db, sinceMs: number): Map<string, Record<Measure, [number, number]>> {
+export type Totals = Map<string, Record<Measure, [number, number]>>;
+export function totals(db: Db, sinceMs: number): Totals {
   const by = new Map<string, Counts>();
   const rows = db.prepare('SELECT steam_id AS id, json FROM combat_days WHERE day >= ?').iterate(sinceMs) as IterableIterator<{ id: string; json: string }>;
   for (const r of rows) {
@@ -131,11 +132,11 @@ export function daysOf(db: Db, steamIds: string[], sinceMs: number): Map<string,
   return out;
 }
 
-/** This player's shots of the last 30 days, each measure placed among the players who have enough of them; null without any. */
-export function combatProfile(db: Db, steamId: string, nowMs: number): CombatProfile | null {
+/** This player's shots of the last 30 days, each measure placed among the players who have enough of them; null without any. `all`: the totals, when already read. */
+export function combatProfile(db: Db, steamId: string, nowMs: number, all?: Totals): CombatProfile | null {
   const since = nowMs - PROFILE_DAYS * DAY_MS;
-  if (!db.prepare('SELECT 1 FROM combat_days WHERE steam_id = ? AND day >= ? LIMIT 1').get(steamId, since)) return null;
-  const all = totals(db, since);
+  if (!all && !db.prepare('SELECT 1 FROM combat_days WHERE steam_id = ? AND day >= ? LIMIT 1').get(steamId, since)) return null;
+  all ??= totals(db, since);
   const mine = all.get(steamId);
   if (!mine) return null;
   const rows = MEASURES.flatMap((measure): CombatRow[] => {

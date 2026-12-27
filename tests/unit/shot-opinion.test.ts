@@ -108,6 +108,54 @@ describe('the opinion on shots', () => {
   });
 });
 
+describe('several signs on a good player', () => {
+  const SEVERAL = [...RULES, ...parseShotRules('several;count=3;top=0.95;measure=heads,hidden;text=view:;type=cheat,report;reports=3;hours=24')];
+  const report = (db: Db, by: number, hoursAgo: number, type = 'cheat') =>
+    db.prepare("INSERT INTO events (server, cursor, ts, kind, actor_id, actor_name, detail) VALUES (1, ?, ?, 'FEEDBACK', ?, 'Rep', ?)").run(`r${n++}`, NOW - hoursAgo * 3_600_000, id(by), `type=${type} v=3.7.2 mode=enhanced target=Kim (${id(1)}) :: aimbot`);
+  const now = (db: Db) => shotOpinions(db, [id(1)], NOW, SEVERAL).get(id(1))!;
+  /** Good for sure, and 50 % plain. */
+  const good = (db: Db) => shots(db, id(1), 10, 20);
+  const view = (db: Db) => send(db, `Warning: [AntiCheat] Kim (${id(1)}) view: followed the head of a player it could not see 2 times`);
+
+  it('drops the rule when a value is missing', () => {
+    expect(SEVERAL).toHaveLength(RULES.length + 1);
+    expect(parseShotRules('several;count=3;top=0.95;text=view:;type=cheat;reports=3')).toEqual([]);
+  });
+
+  it('turns to worth a look at the third sign, not before', () => {
+    const db = openDb(':memory:');
+    good(db); view(db);
+    report(db, 60, 1); report(db, 61, 2); report(db, 61, 3);
+    expect(now(db).level).toBe('good'); // two reporters: two signs
+    report(db, 62, 3);
+    const o = now(db);
+    expect(o).toMatchObject({ level: 'look', reports: { by: 3, hours: 24 }, why: [{ what: 'heads', n: 10, of: 20 }] });
+    expect(of(db).level).toBe('good'); // without the rule
+    const html = renderToStaticMarkup(createElement(ShotLine, { o, doubt: true, t: en }));
+    expect(html).toContain('Unusual, worth a look');
+    expect(html).toContain('reported by 3 players within 24 hours');
+    expect(html).toContain('followed the head');
+  });
+
+  it('counts two figures above nearly everyone as a sign', () => {
+    const db = openDb(':memory:');
+    for (let i = 2; i < 30; i++) shots(db, id(i), 2, 20, { v: [1000, 0, 0] });
+    shots(db, id(1), 10, 20, { v: [1000, 20, 0] }); view(db);
+    expect(now(db)).toMatchObject({ level: 'look', why: [{ what: 'heads' }, { what: 'hidden', n: 20 }] });
+  });
+
+  it('leaves out reports far apart, of another kind, and players who are not called good', () => {
+    const db = openDb(':memory:');
+    good(db); view(db);
+    report(db, 60, 1); report(db, 61, 30); report(db, 62, 60); report(db, 63, 1, 'bug'); report(db, 1, 1); report(db, 61, 26);
+    expect(now(db).level).toBe('good');
+    const usual = openDb(':memory:');
+    shots(usual, id(1), 2, 20); view(usual);
+    for (const i of [60, 61, 62]) report(usual, i, 1);
+    expect(now(usual).level).toBe('nothing');
+  });
+});
+
 describe('the file of rules', () => {
   afterEach(() => vi.unstubAllEnvs());
   it('is read from the data folder; none, no opinion', () => {

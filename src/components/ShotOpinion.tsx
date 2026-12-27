@@ -16,6 +16,7 @@ export function ShotLine({ o, doubt = false, label, t }: { o: ShotOpinion | null
   const s = t.shotOpinion;
   const level = o.level === 'good' && doubt ? 'nothing' : o.level;
   const why = [
+    ...(o.reports ? [s.reports(o.reports.by, o.reports.hours)] : []),
     ...o.lines.map(s.line),
     ...o.why.map((f) => s.figure(typeof f.what === 'string' ? s.measures[f.what] : f.what.text, percent(f.n / f.of), whole(f.n), whole(f.of), percent(f.usual), f.day === null ? null : date(f.day))),
   ];
