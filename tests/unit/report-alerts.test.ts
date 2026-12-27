@@ -368,6 +368,21 @@ describe('alertAntiCheat', () => {
     await run([], T + 12 * 60_000);
     expect(out).toHaveLength(2);
   });
+  it('keeps the other signs in the reason of the whole-game ban when the private file names some', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rl-signs-')), before = process.env.DATA_DIR;
+    try {
+      writeFileSync(join(dir, 'cross-rules.txt'), 'cross;text=adds up;score=9;kinds=9;within=1\nsign;name=hop;weight=1;match=^hopped');
+      process.env.DATA_DIR = dir;
+      getDb().prepare('INSERT INTO raw_logs (server, ts, line) VALUES (1, ?, ?)').run(T - 60_000, `Warning: [AntiCheat] Zed (${BOB}) hopped`);
+      banList('the anti-cheat');
+      const bans: unknown[][] = [];
+      await alertAntiCheat(getDb(), [line('s1', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)], T, async () => {}, undefined, async (...b) => { bans.push(b); return true; });
+      expect(bans).toEqual([[BOB, 'Anti-cheat: Aimbot (hop)', 1]]);
+    } finally {
+      if (before === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = before;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it('a failed send is tried again with the next batch', async () => {
     const l = [line('z', `[Admin] Anti-cheat: Banned Zed (${BOB}) for 1 d 0 h, kicked: Aimbot.`)];
     expect(await alertAntiCheat(getDb(), l, T, async () => { throw new Error('down'); })).toBe(0);

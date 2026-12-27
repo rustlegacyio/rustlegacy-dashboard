@@ -1,4 +1,5 @@
 import type { Db } from './db/client';
+import { crossAlerts, envCrossRules } from './cross-signs';
 import { getDb } from './db/instance';
 import { banFromDiscord } from './discord-alerts';
 import { closeReportsAgainst } from './feedback';
@@ -38,7 +39,9 @@ export function startBannedCases(): boolean {
       const shared = flagSharedInstalls(getDb(), bans, Date.now());
       if (shared) console.log(`bannis : ${shared} autres comptes signalés`);
       const url = process.env.REPORT_WEBHOOK_URL?.trim();
-      for (const a of runWatchRules(getDb(), envWatchRules(), bans, Date.now())) {
+      const cross = envCrossRules();
+      const crossed = cross && { text: cross.text, found: crossAlerts(getDb(), cross, bans, Date.now()) };
+      for (const a of runWatchRules(getDb(), envWatchRules(), bans, Date.now(), crossed)) {
         console.log(`à regarder : ${a.steamId}`);
         if (url) await reportSender(url)(watchMessage(getDb(), a, process.env.DASHBOARD_URL?.trim())).catch((e) => console.error('à regarder : alerte non envoyée', e instanceof Error ? e.message : e));
       }

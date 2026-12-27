@@ -77,7 +77,7 @@ export function killOf(detail: string): { killer: string; name: string; weapon: 
 
 export type DeathRow = { server: number; ts: number; victim: string | null; detail: string };
 
-function deaths(db: Db, rule: KillRule, nowMs: number): Iterable<DeathRow> {
+export function deaths(db: Db, rule: KillRule, nowMs: number): Iterable<DeathRow> {
   return db.prepare(
     "SELECT server, ts, actor_id AS victim, detail FROM events WHERE kind = 'DEATH' AND ts >= ? AND ts <= ? AND detail LIKE '%by=player %' ORDER BY ts DESC, id DESC",
   ).iterate(nowMs - rule.days * DAY_MS, nowMs) as IterableIterator<DeathRow>;
@@ -201,20 +201,23 @@ function reportAlerts(db: Db, rule: ReportRule, nowMs: number): WatchAlert[] {
   });
 }
 
-/** The new alerts, each written in the player's record. The same rule on the same player waits two days before a second one. */
-export function runWatchRules(db: Db, rules: WatchRule[], bans: ReadonlyMap<string, unknown>, nowMs: number): WatchAlert[] {
+/** The new alerts, each written in the player's record, those of `more` (its `text` opens each) included. The same rule on the same player waits two
+ * days before a second one. */
+export function runWatchRules(
+  db: Db, rules: WatchRule[], bans: ReadonlyMap<string, unknown>, nowMs: number, more: { text: string; found: WatchAlert[] } | null = null,
+): WatchAlert[] {
   // the LIKE lets SQLite use the index of the anti-cheat lines (queries/logs): without it, two days of every line are read per player found
   const already = db.prepare("SELECT 1 FROM raw_logs WHERE ts >= ? AND line LIKE '%[AntiCheat]%' AND instr(line, ?) > 0 LIMIT 1");
   const write = db.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (?, ?, ?)');
   let written = 0; // each line a minute before the last: two players named in one pass did not share a line (`@alone`)
-  return db.transaction(() => rules.flatMap((rule) => {
-    const found = rule.kind === 'kills' ? killAlerts(deaths(db, rule, nowMs), rule, nowMs) : rule.kind === 'loot' ? lootAlerts(db, rule, bans, nowMs) : rule.kind === 'reports' ? reportAlerts(db, rule, nowMs) : backAlerts(db, rule, bans, nowMs);
-    return found.filter((a) => {
-      if (bans.has(a.steamId) || already.get(nowMs - 2 * DAY_MS, `(${a.steamId}) ${rule.text}`)) return false;
-      write.run(a.server, nowMs - written++ * 60_000, `Warning: [AntiCheat] ${a.name} (${a.steamId}) ${a.text}`);
-      return true;
-    });
-  }))();
+  const news = (text: string, found: WatchAlert[]) => found.filter((a) => {
+    if (bans.has(a.steamId) || already.get(nowMs - 2 * DAY_MS, `(${a.steamId}) ${text}`)) return false;
+    write.run(a.server, nowMs - written++ * 60_000, `Warning: [AntiCheat] ${a.name} (${a.steamId}) ${a.text}`);
+    return true;
+  });
+  return db.transaction(() => [...rules.flatMap((rule) => news(rule.text,
+    rule.kind === 'kills' ? killAlerts(deaths(db, rule, nowMs), rule, nowMs) : rule.kind === 'loot' ? lootAlerts(db, rule, bans, nowMs) : rule.kind === 'reports' ? reportAlerts(db, rule, nowMs) : backAlerts(db, rule, bans, nowMs),
+  )), ...(more ? news(more.text, more.found) : [])])();
 }
 
 export function watchMessage(db: Db, a: WatchAlert, baseUrl: string | undefined): string {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { applyBan } from './bans';
+import { withSigns } from './cross-signs';
 import type { Db } from './db/client';
 import { isReport, parseFeedbackDetail, splitLinks } from './feedback-detail';
 import { canGameBan } from './game-bans';
@@ -410,6 +411,7 @@ export async function alertAntiCheat(
     db.exec('CREATE TABLE IF NOT EXISTS anticheat_alerts (server INTEGER NOT NULL, cursor TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (server, cursor))');
     if (db.prepare('INSERT OR IGNORE INTO anticheat_alerts (server, cursor, sent_at) VALUES (?, ?, ?)').run(l.server, l.cursor, now).changes !== 1) continue;
     const cheater = ban ? antiCheatBan(l.line) : null;
+    if (cheater) cheater.reason = withSigns(db, cheater.reason, cheater.steamId, l.ts);
     let banned = '';
     if (cheater && confirmedByServer(db, l.server, cheater.steamId, l.ts, now)) {
       banned = (await ban!(cheater.steamId, cheater.reason, l.server)) ? BANNED_FOR_GOOD : SITE_REFUSED;
