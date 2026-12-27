@@ -32,7 +32,7 @@ describe('bans of a server, kept', () => {
     send(NOW + H, `[Admin] Al (${STAFF}): unbanned Pat (${PAT})`, `[Admin] Console: Unbanned Bo (${BO}).`);
     send(NOW + H + 20_000, access());
     expect(pat()[0]).toMatchObject({ endedAt: NOW + H, liftedBy: 'Al' });
-    expect(playerServerBans(db, BO)[0]).toMatchObject({ endedAt: NOW + H, liftedBy: 'Console' });
+    expect(playerServerBans(db, BO)[0]).toMatchObject({ endedAt: NOW + H, liftedBy: 'the server' });
   });
 
   it('a new ban in place of the old one ends it, without anyone lifting it', () => {
@@ -58,7 +58,7 @@ describe('bans of a server, kept', () => {
 
 describe('first start: the bans from before the table', () => {
   /** As a base from before: the lines in it, no table; then the new version starts. */
-  const restart = () => { db.exec('DROP TABLE server_bans'); migrate(db); };
+  const restart = () => { db.exec('DROP TABLE server_bans; PRAGMA user_version = 0'); migrate(db); };
 
   it('from the whole [Access] lines still in the raw logs, repeats and quotes aside', () => {
     const raw = db.prepare('INSERT INTO raw_logs (server, ts, line) VALUES (1, ?, ?)');
@@ -67,6 +67,8 @@ describe('first start: the bans from before the table', () => {
     raw.run(NOW + 2000, `[Activity] CHAT Bo (${BO}) at 1 2 3 ${access(ban(BO, NOW, NOW + 9 * H))}`);
     raw.run(NOW + H, access());
     restart();
+    db.prepare('DELETE FROM raw_logs').run();
+    migrate(db); // the next start looks for nothing and keeps them
     expect(pat()).toMatchObject([{ at: NOW, endedAt: NOW + H, liftedBy: null }]);
     expect(playerServerBans(db, BO)).toEqual([]);
   });
@@ -90,8 +92,11 @@ describe('first start: the bans from before the table', () => {
     send(NOW + H, `[Admin] Al (${STAFF}): Banned Pat for 1d 2h: Spam. Proof: https://x.test/a`);
     send(NOW + H + 1000, `[Activity] LEAVE Pat (${PAT})`);
     send(NOW + 2 * H, `[Admin] Al (${STAFF}): Banned Bo for 5m: Spam.`); // Bo did not leave: another Bo, from a report
+    // the kick made the game lose who asked: the end of the line names the admin, not the banned player
+    send(NOW + 29 * H, `[Activity] JOIN Pat (${PAT})`);
+    send(NOW + 30 * H, `[Admin] Server (85560000000000000): Banned Pat forever: Cheating. (on the player of Al, ${STAFF})`, `[Activity] LEAVE Pat (${PAT})`);
     restart();
-    expect(pat()).toMatchObject([{ at: NOW + H, until: NOW + 27 * H, reason: 'Spam', by: 'Al', proof: 'https://x.test/a' }]);
+    expect(pat()).toMatchObject([{ at: NOW + 30 * H, reason: 'Cheating', by: 'Al' }, { at: NOW + H, until: NOW + 27 * H, reason: 'Spam', by: 'Al', proof: 'https://x.test/a' }]);
     expect(playerServerBans(db, BO)).toEqual([]);
   });
 });

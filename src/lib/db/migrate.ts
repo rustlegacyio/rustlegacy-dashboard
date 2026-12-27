@@ -12,7 +12,6 @@ export function migrate(db: Database): void {
   const isNew = (table: string) => !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
   const newNames = isNew('player_names');
   const newAccounts = isNew('discord_accounts');
-  const newBans = isNew('server_bans');
   db.exec(SCHEMA_SQL);
   // Created before chat replies: every old row is a popup announcement.
   const ann = db.prepare("SELECT name FROM pragma_table_info('announcements')").all() as { name: string }[];
@@ -75,9 +74,15 @@ export function migrate(db: Database): void {
       SELECT steam_id, discord_id, MAX(install_id IN (SELECT install_id FROM servers WHERE install_id IS NOT NULL)), MAX(linked_at)
       FROM discord_links GROUP BY steam_id, discord_id`);
   }
-  if (newBans) {
+  // user_version 1: the bans from before their table were looked for
+  if ((db.pragma('user_version', { simple: true }) as number) < 1) {
     const t = Date.now();
-    const n = db.transaction(() => backfillServerBans(db))();
+    const n = db.transaction(() => {
+      db.exec('DELETE FROM server_bans');
+      const found = backfillServerBans(db);
+      db.pragma('user_version = 1');
+      return found;
+    })();
     if (n) console.log(`bans des serveurs : ${n} retrouvés en ${Date.now() - t} ms`);
   }
   // The two servers that existed before the registry keep their old labels.

@@ -17,15 +17,21 @@ const LISTED = 100;
 /** The report that follows a ban or an unban comes within 30 s; the [Admin] line at once. */
 const LATE_MS = 120_000;
 
-const withoutId = (actor: string) => actor.replace(/ \(\d{17}\)$/, '');
+/** End of a line whose caller the game lost after the kick (RustPlayer.AdminLog): the admin whose menu it was. */
+const ON_PLAYER = / \(on the player of (.+), \d{17}\)$/;
+/** Who did it, in the words of the [Access] report: « Al (id) » → Al; the console → « the server », unless the line's end names the admin. */
+function author(actor: string, detail: string): string {
+  if (actor === 'Anti-cheat') return 'the anti-cheat';
+  return /^(?:Console|Server)(?: \(\d{17}\))?$/.test(actor) ? ON_PLAYER.exec(detail)?.[1] ?? 'the server' : actor.replace(/ \(\d{17}\)$/, '');
+}
 
 /** The first line of this server that lifts the player's ban in that time: « unbanned Pat (id) » (admin menu), « Unbanned Pat (id). » (console, dashboard). */
 function liftLine(db: Db, server: number, steamId: string, from: number, to: number): { ts: number; by: string } | null {
   // the first two terms are idx_events_unban's own words (migrate.ts): without it, every event of that time is read
-  const l = db.prepare(`SELECT ts, actor_name AS actor FROM events WHERE kind = 'ADMIN' AND detail LIKE 'unbanned %' AND server = ? AND ts BETWEEN ? AND ?
-    AND (detail LIKE '%(' || ? || ')' OR detail LIKE '%(' || ? || ').') ORDER BY ts, id LIMIT 1`).get(server, from, to, steamId, steamId) as
-    { ts: number; actor: string } | undefined;
-  return l ? { ts: l.ts, by: withoutId(l.actor) } : null;
+  const l = db.prepare(`SELECT ts, actor_name AS actor, detail FROM events WHERE kind = 'ADMIN' AND detail LIKE 'unbanned %' AND server = ? AND ts BETWEEN ? AND ?
+    AND (detail LIKE '%(' || ? || ')' OR detail LIKE '%(' || ? || ').' OR detail LIKE '%(' || ? || ') (on the player of %') ORDER BY ts, id LIMIT 1`)
+    .get(server, from, to, steamId, steamId, steamId) as { ts: number; actor: string; detail: string } | undefined;
+  return l ? { ts: l.ts, by: author(l.actor, l.detail) } : null;
 }
 
 /** Keeps the bans of one [Access] report, the newest of its server, and ends the ones it no longer lists. Bans without a start (game before the field) are left out. */
@@ -81,10 +87,11 @@ function durationMs(text: string): number {
  * when one single player known by that name left that server at that very moment (a ban kicks them).
  */
 function banOfLine(db: Db, l: { server: number; ts: number; actor: string; detail: string }): Omit<ServerBan, 'endedAt' | 'liftedBy'> | null {
-  const by = l.actor === 'Console' ? 'the server' : l.actor === 'Anti-cheat' ? 'the anti-cheat' : withoutId(l.actor);
-  const known = BANNED_ID.exec(l.detail);
+  const by = author(l.actor, l.detail);
+  const text = l.detail.replace(ON_PLAYER, '');
+  const known = BANNED_ID.exec(text);
   if (known) return { server: l.server, steamId: known[1], at: l.ts, until: l.ts + durationMs(known[2]), reason: known[3], by, proof: null };
-  const m = BANNED_NAME.exec(l.detail);
+  const m = BANNED_NAME.exec(text);
   if (!m) return null;
   // a streamer: « Real [Shown] » (RustPlayer.LogName), known by either name
   const names = [m[1], ...(/^(.+) \[(.+)\]$/.exec(m[1])?.slice(1) ?? [])];
@@ -95,7 +102,7 @@ function banOfLine(db: Db, l: { server: number; ts: number; actor: string; detai
 }
 
 /**
- * First start with the table: the past, from what is still there. The [Access] reports kept whole in raw_logs (until 24/12/2026, 14 days),
+ * Once, at the first start that knows it (migrate.ts): the past, from what is still there. The [Access] reports kept whole in raw_logs (until 24/12/2026, 14 days),
  * and each server's latest one, then the [Admin] lines, never deleted, for the bans no report shows. Returns how many were found.
  */
 export function backfillServerBans(db: Db): number {
