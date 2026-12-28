@@ -26,7 +26,8 @@ export type CrossRules = {
 export type Crossed = { steamId: string; name: string; server: number; score: number; signs: { name: string; times: number }[] };
 
 const HOUR_MS = 3_600_000;
-const LINE = /\[AntiCheat\] (.+?) \((\d{17})\) (.*)$/;
+/** The id as the host alone writes it: « (7656 » is replaced in a player's name (RustPlayer.LogName in the game). */
+const LINE = /\[AntiCheat\] (.+?) \((7656\d{13})\) (.*)$/;
 /** What a vehicle left or a new life explains is sometimes written just before the event. */
 const EARLY_MS = 2000;
 

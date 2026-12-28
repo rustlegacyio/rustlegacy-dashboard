@@ -127,6 +127,8 @@ export function PlayerCard({ view, chat, shotDetail = null, banParam, country = 
         {teams ? <PlayerTeamsPanel steamId={p.steamId} teams={teams} t={t} /> : null}
 
         <PlayerModeration
+          // a « Ban » link of this same page only changes the query: without a key the form would stay closed, or filled from the previous evidence
+          key={banParam ?? ''}
           steamId={p.steamId} name={p.name} servers={view.moderation} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan}
           banOpen={ban !== null} evidence={ban?.evidence ?? null} defaultServer={ban?.defaultServer ?? null}
         />
