@@ -70,11 +70,15 @@ const KIND_EVENT: Record<AnnounceKind, string> = { announce: 'ANNOUNCE', say: 'S
  * game's format, « to=Name (SteamID) :: text »). Negative ids never collide with event ids. Undelivered ones carry their status.
  */
 export function announcementEvents(db: Database, servers: ServerId[], limit: number, nowMs: number, t: T): EventRow[] {
+  if (servers.length === 0) return [];
   const nameOf = db.prepare('SELECT name FROM players WHERE steam_id = ?');
-  return recentAnnouncements(db, limit * 2)
-    // moderation commands: the game's own [Admin] line tells what was done
-    .filter((a): a is RecentAnnouncement & { kind: AnnounceKind } => a.kind in KIND_EVENT && servers.includes(a.server))
-    .slice(0, limit)
+  // no moderation commands: the game's own [Admin] line tells what was done
+  const kinds = Object.keys(KIND_EVENT);
+  // filtered before the limit: one message or ban is a row per server, a few of them would fill the page
+  return (db
+    .prepare(`SELECT id, server, text, kind, target AS "to", created_at AS createdAt, delivered_at AS deliveredAt FROM announcements
+      WHERE server IN (${servers.map(() => '?').join(', ')}) AND kind IN (${kinds.map(() => '?').join(', ')}) ORDER BY id DESC LIMIT ?`)
+    .all(...servers, ...kinds, limit) as (RecentAnnouncement & { kind: AnnounceKind })[])
     .map((a) => {
       const status = a.deliveredAt ? '' : ` (${nowMs - a.createdAt > ANNOUNCE_TTL_MS ? t.events.undelivered : t.events.pending})`;
       const to = a.kind === 'whisper' ? `to=${(nameOf.get(a.to) as { name: string } | undefined)?.name ?? a.to} (${a.to}) :: ` : '';

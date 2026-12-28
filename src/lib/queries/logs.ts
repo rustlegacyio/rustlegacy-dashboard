@@ -44,8 +44,15 @@ export function searchLogs(
  */
 export function antiCheatLines(db: Db, steamId: string, nowMs: number, limit = 20, days = 30): RawLogRow[] {
   if (!/^\d{17}$/.test(steamId)) return [];
-  return db.prepare(ANTICHEAT_SQL).all(nowMs - days * 86_400_000, `%(${steamId})%`, limit) as RawLogRow[];
+  // the limit counts the lines about them, not the ones that only name them
+  const lines = db.prepare(ANTICHEAT_SQL).all(nowMs - days * 86_400_000, `%(${steamId})%`, 50_000) as RawLogRow[];
+  return lines.filter((l) => alertSubject(l.line) === steamId).slice(0, limit);
 }
+
+/** The SteamID an « [AntiCheat] » warning is about: the first one, or the last of several in a row, since a player can write another one in their name. */
+export const alertSubject = (line: string): string | undefined =>
+  // an aim warning: the id right before « aim: », whatever the name holds (as ANTICHEAT of report-alerts.ts reads it)
+  (/^.*\((\d{17})\) aim: /.exec(line) ?? /\((\d{17})\)(?!\s*\(\d{17}\))/.exec(line))?.[1];
 
 /** Every « [AntiCheat] » warning since `sinceMs`, newest first: the suspects of the Moderation page. */
 export function allAntiCheatLines(db: Db, sinceMs: number, limit = 50_000): RawLogRow[] {

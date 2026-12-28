@@ -19,15 +19,15 @@ export function PlayersTable({ view, params, teams = [], t }: { view: PlayersVie
   return (
     <Panel id="players-title" title={t.players.ranking} icon="peak" aside={aside}>
       {view.rows.length === 0 ? (
-        params.q || params.status !== 'all' || params.period !== 'all' ? (
+        params.page > 1 ? (
+          <EmptyState title={t.players.emptyPageTitle} reason={t.players.emptyPage} />
+        ) : params.q || params.status !== 'all' || params.period !== 'all' ? (
           <>
             <EmptyState title={t.players.noMatchTitle} reason={t.players.noMatch} />
             <CloseNames query={params.q} players={view.close} href={(p) => `/players/${p.steamId}`} t={t} />
           </>
-        ) : params.page === 1 ? (
-          <EmptyState title={t.players.noneTitle} reason={t.players.none} />
         ) : (
-          <EmptyState title={t.players.emptyPageTitle} reason={t.players.emptyPage} />
+          <EmptyState title={t.players.noneTitle} reason={t.players.none} />
         )
       ) : (
         <div role="region" aria-label={t.players.table} tabIndex={0} className="overflow-x-auto">

@@ -99,6 +99,8 @@ function alertsTable(db: Db): void {
   db.exec('CREATE TABLE IF NOT EXISTS report_alerts (event_id INTEGER PRIMARY KEY, sent_at INTEGER NOT NULL)');
   const cols = db.prepare('PRAGMA table_info(report_alerts)').all() as { name: string }[];
   if (!cols.some((c) => c.name === 'message_id')) db.exec('ALTER TABLE report_alerts ADD COLUMN message_id TEXT');
+  // the cases that got worse and whose new message has not gone out yet
+  db.exec('CREATE TABLE IF NOT EXISTS report_case_retries (steam_id TEXT PRIMARY KEY, tried_at INTEGER NOT NULL)');
 }
 
 function claim(db: Db, eventId: number, now: number): boolean {
@@ -210,10 +212,11 @@ async function postCase(db: Db, target: string, eventId: number, channel: Channe
   const { send, remove } = typeof channel === 'function' ? { send: channel, remove: undefined } : channel;
   const shown = shownMessages(db, target);
   try {
-    const reports = getReportsAgainst(db, target, 50);
+    const reports = getReportsAgainst(db, target); // all of them: the message counts them, and lists only what fits
     const messageId = await send(groupMessage(reports, baseUrl, getTeams(db), serverName, getOpinions(db, reports.map((f) => f.id))));
     // a case posted again reuses its row: the old id stays beside the new one until its message is gone
     if (messageId) db.prepare("UPDATE report_alerts SET message_id = ? || COALESCE(' ' || message_id, '') WHERE event_id = ?").run(messageId, eventId);
+    db.prepare('DELETE FROM report_case_retries WHERE steam_id = ?').run(target);
   } catch (e) {
     console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
     return false;
@@ -231,14 +234,24 @@ async function postCase(db: Db, target: string, eventId: number, channel: Channe
   return true;
 }
 
-/** Works out the first opinions still open, and posts again the cases that just got worse, those of `except` left to the caller. How many. */
+/** How long a case waits before it is posted again, so two batches never post it together. */
+const CASE_RETRY_MS = 60_000;
+
+/** Works out the first opinions still open, and posts again the cases that just got worse (or that Discord refused last time), those of `except` left to the caller. How many. */
 export async function refreshCases(db: Db, now: number, channel: Channel, baseUrl?: string, except: ReadonlySet<string> = new Set()): Promise<number> {
-  const worse = refreshOpinions(db, now).filter((id) => !except.has(id));
-  if (worse.length) alertsTable(db);
+  const worse = refreshOpinions(db, now);
+  alertsTable(db);
+  const late = db.prepare('SELECT steam_id FROM report_case_retries WHERE tried_at <= ?').pluck().all(now - CASE_RETRY_MS) as string[];
+  const due = [...new Set([...worse, ...late])];
+  // written before any send: an opinion is told as worse only once, postCase removes the row when the message is out
+  const keep = db.prepare('INSERT INTO report_case_retries (steam_id, tried_at) VALUES (?, ?) ON CONFLICT (steam_id) DO UPDATE SET tried_at = excluded.tried_at');
+  for (const target of due) keep.run(target, now);
   let posted = 0;
-  for (const target of worse) {
+  for (const target of due) {
+    if (except.has(target)) continue;
     const shown = shownMessages(db, target)[0];
-    if (shown && await postCase(db, target, shown.eventId, channel, baseUrl, serverNamer(db))) posted++;
+    if (!shown) db.prepare('DELETE FROM report_case_retries WHERE steam_id = ?').run(target); // no message to replace
+    else if (await postCase(db, target, shown.eventId, channel, baseUrl, serverNamer(db))) posted++;
   }
   return posted;
 }
@@ -290,12 +303,67 @@ export async function alertReports(
   return sent;
 }
 
+/** What Discord refused is sent again at a later batch, this often at most: the servers never send their lines twice. */
+const RESEND_MS = 60_000;
+const nextResend = { reports: 0, antiCheat: 0 };
+function resendDue(what: keyof typeof nextResend, now: number): boolean {
+  if (now < nextResend[what]) return false;
+  nextResend[what] = now + RESEND_MS;
+  return true;
+}
+
+/** The recent FEEDBACK events without an alert: those Discord refused, and the forms that are not reports (alertReports skips them). */
+function unsentReports(db: Db, now: number): number[] {
+  alertsTable(db);
+  return db
+    .prepare(
+      `SELECT e.id FROM events e LEFT JOIN report_alerts a ON a.event_id = e.id
+       WHERE e.kind = 'FEEDBACK' AND e.ts >= ? AND a.event_id IS NULL ORDER BY e.id`,
+    )
+    .pluck().all(now - REPORT_RECENT_MS) as number[];
+}
+
+const UNSENT_TABLE = 'CREATE TABLE IF NOT EXISTS anticheat_unsent (id INTEGER PRIMARY KEY, text TEXT NOT NULL, ts INTEGER NOT NULL)';
+
+/** `send`, but a message Discord refuses is kept for resendKept. The text, not the line: sending it again must never ban again. */
+function keptSender(db: Db, send: (text: string) => Promise<void>): (text: string) => Promise<void> {
+  return async (text) => {
+    try {
+      await send(text);
+    } catch (e) {
+      console.error('anti-triche : alerte non envoyée, gardée', e instanceof Error ? e.message : e);
+      db.exec(UNSENT_TABLE);
+      db.prepare('INSERT INTO anticheat_unsent (text, ts) VALUES (?, ?)').run(text, Date.now());
+    }
+  };
+}
+
+/** Sends the kept messages again while they are recent, and stops at the first one Discord still refuses. */
+async function resendKept(db: Db, now: number, send: (text: string) => Promise<void>): Promise<void> {
+  db.exec(UNSENT_TABLE);
+  db.prepare('DELETE FROM anticheat_unsent WHERE ts < ?').run(now - REPORT_RECENT_MS);
+  const rows = db.prepare('SELECT id, text, ts FROM anticheat_unsent WHERE ts < ? ORDER BY id').all(now) as { id: number; text: string; ts: number }[];
+  for (const r of rows) {
+    if (db.prepare('DELETE FROM anticheat_unsent WHERE id = ?').run(r.id).changes !== 1) continue; // another batch took it
+    try {
+      await send(r.text);
+    } catch (e) {
+      console.error('anti-triche : alerte encore refusée', e instanceof Error ? e.message : e);
+      db.prepare('INSERT INTO anticheat_unsent (text, ts) VALUES (?, ?)').run(r.text, r.ts);
+      return;
+    }
+  }
+}
+
 /** Production wiring: no REPORT_WEBHOOK_URL, no alert. Never throws, never waits for Discord longer than the caller lets it. */
 export async function notifyReports(db: Db, events: number[]): Promise<void> {
   const url = process.env.REPORT_WEBHOOK_URL?.trim();
-  if (!url || events.length === 0) return;
+  if (!url) return;
   try {
-    await alertReports(db, events, Date.now(), reportChannel(url), process.env.DASHBOARD_URL?.trim());
+    const now = Date.now();
+    const due = resendDue('reports', now) ? [...new Set([...events, ...unsentReports(db, now)])] : events;
+    if (due.length === 0) return;
+    await alertReports(db, due, now, reportChannel(url), process.env.DASHBOARD_URL?.trim());
   } catch (e) {
     console.error('signalements : alerte en échec', e instanceof Error ? e.message : e);
   }
@@ -378,6 +446,8 @@ function confirmedByServer(db: Db, server: number, steamId: string, lineTs: numb
 
 const PENDING_TABLE = `CREATE TABLE IF NOT EXISTS anticheat_pending (server INTEGER NOT NULL, steam_id TEXT NOT NULL, reason TEXT NOT NULL,
   ts INTEGER NOT NULL, PRIMARY KEY (server, steam_id))`;
+/** The bans being made now, « server:SteamID ». In memory only: their row stays until the end, so a restart in the middle takes it again. */
+const settling = new Set<string>();
 
 /**
  * The automatic bans waiting for their server's confirmation: confirmed ones become bans from the whole game, those still unconfirmed
@@ -389,14 +459,25 @@ async function settleAutoBans(
   db.exec(PENDING_TABLE);
   const serverName = serverNamer(db);
   const rows = db.prepare('SELECT server, steam_id AS steamId, reason, ts FROM anticheat_pending').all() as { server: number; steamId: string; reason: string; ts: number }[];
+  const waiting = db.prepare('SELECT 1 FROM anticheat_pending WHERE server = ? AND steam_id = ?');
   for (const r of rows) {
     const confirmed = confirmedByServer(db, r.server, r.steamId, r.ts, now);
     if (!confirmed && now - r.ts < AUTO_BAN_CONFIRM_MS) continue;
-    if (db.prepare('DELETE FROM anticheat_pending WHERE server = ? AND steam_id = ?').run(r.server, r.steamId).changes !== 1) continue; // another batch took it
-    const text = !confirmed
-      ? `⚠️ No whole-game ban for ${r.steamId} (${serverName(r.server)}): the server did not confirm a ban by its anti-cheat. An admin's ban? It stays a ban of that server only.`
-      : `🔨 Automatic ban confirmed by its server, ${serverName(r.server)} (${r.steamId})${(await ban(r.steamId, r.reason, r.server)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
-    await send(text).catch((e) => console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e));
+    const key = `${r.server}:${r.steamId}`;
+    if (settling.has(key) || !waiting.get(r.server, r.steamId)) continue; // another batch took it
+    settling.add(key);
+    try {
+      const text = !confirmed
+        ? `⚠️ No whole-game ban for ${r.steamId} (${serverName(r.server)}): the server did not confirm a ban by its anti-cheat. An admin's ban? It stays a ban of that server only.`
+        : `🔨 Automatic ban confirmed by its server, ${serverName(r.server)} (${r.steamId})${(await ban(r.steamId, r.reason, r.server)) ? BANNED_FOR_GOOD : SITE_REFUSED}`;
+      // only now: a ban cut short is taken again by a later batch
+      db.prepare('DELETE FROM anticheat_pending WHERE server = ? AND steam_id = ?').run(r.server, r.steamId);
+      await send(text).catch((e) => console.error('anti-triche : alerte non envoyée', e instanceof Error ? e.message : e));
+    } catch (e) {
+      console.error('anti-triche : ban de tout le jeu à reprendre', e instanceof Error ? e.message : e);
+    } finally {
+      settling.delete(key);
+    }
   }
 }
 
@@ -442,7 +523,10 @@ export async function notifyAntiCheat(db: Db, lines: IngestLine[], mayBan = true
   const ban = mayBan && canGameBan() ? (steamId: string, reason: string, server: number) => banForGood(db, steamId, reason, server) : undefined;
   if (!url && !ban) return;
   try {
-    await alertAntiCheat(db, lines, Date.now(), url ? reportSender(url) : async () => {}, process.env.DASHBOARD_URL?.trim(), ban);
+    const now = Date.now();
+    const send: (text: string) => Promise<void> = url ? reportSender(url) : async () => {};
+    await alertAntiCheat(db, lines, now, keptSender(db, send), process.env.DASHBOARD_URL?.trim(), ban);
+    if (url && resendDue('antiCheat', now)) await resendKept(db, now, send);
   } catch (e) {
     console.error('anti-triche : alerte en échec', e instanceof Error ? e.message : e);
   }

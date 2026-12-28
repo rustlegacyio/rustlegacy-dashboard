@@ -102,7 +102,7 @@ describe('discord alerts', () => {
     expect((await interactions(new Request('http://localhost/api/discord/interactions', { method: 'POST', body: big, duplex: 'half' } as RequestInit))).status).toBe(413);
 
     const link = await interactions(signed({ type: 2, data: { name: 'link', options: [{ name: 'code', value: code }] }, member: { user: { id: 'd1' } } }));
-    expect(((await link.json()) as { data: { content: string } }).data.content).toContain('Linked to EU #1');
+    expect(((await link.json()) as { data: { content: string } }).data.content).toContain('Linked to EU \\#1');
 
     fetchMock.mockClear();
     const raid = await relayed({ install_id: A, server: 'EU #1', kind: 'raid', owners: [BOB], attacker: 'Gizmo', target: 'Metal Door' });

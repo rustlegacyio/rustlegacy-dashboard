@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { GameBan } from '@/lib/game-bans';
 import type { ServerModeration } from '@/lib/moderation';
-import { DURATIONS, REASON_MAX } from '@/lib/moderation-shared';
+import { DURATIONS, FOR_GOOD_MS, REASON_MAX } from '@/lib/moderation-shared';
 import type { AccessBan } from '@/lib/queries/access';
 import { type BanEvidence, BanForm, control, keyButton, smallButton, type Status, useModeration } from './BanForm';
 import { BusyLabel } from './BusyLabel';
@@ -16,6 +16,9 @@ import { useServerName } from './ServerName';
 /** The other sanctions the form below the ban sends; unban and unmute are buttons on the state of each server. */
 const OTHER_ACTIONS = ['kick', 'mute', 'voicemute'] as const;
 type OtherAction = (typeof OTHER_ACTIONS)[number];
+
+/** A permanent server ban has a technical end a century away; an old ban has no start, so the time left decides. */
+const forGood = (ban: AccessBan) => ban.until - (ban.at ?? Date.now()) > FOR_GOOD_MS;
 
 /**
  * Where the player stands in the whole game and on each server (as the server last reported it), the ban form (open when the
@@ -107,7 +110,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
           <tbody>
             {servers.map((s) => {
               const rows = [
-                s.ban ? { key: 'ban', text: m.banned(t.dateTime(s.ban.until)), sub: detail(s.ban), proof: s.ban.proof } : null,
+                s.ban ? { key: 'ban', text: m.banned(forGood(s.ban) ? '∞' : t.dateTime(s.ban.until)), sub: detail(s.ban), proof: s.ban.proof } : null,
                 s.chatMute ? { key: 'chat', text: m.chatMuted(t.dateTime(s.chatMute.until)), sub: detail(s.chatMute), proof: undefined } : null,
                 s.voiceMute ? { key: 'voice', text: m.voiceMuted(t.dateTime(s.voiceMute.until)), sub: detail(s.voiceMute), proof: undefined } : null,
               ].filter((r) => r !== null);

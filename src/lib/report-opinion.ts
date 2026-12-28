@@ -165,7 +165,7 @@ export function opinionsOn(db: Db, reports: Pick<FeedbackItem, 'id' | 'read' | '
   return { opinions, authors: authorRecords(db, open.filter((f) => opinions.has(f.id))) };
 }
 
-export function authorRecords(db: Db, reports: Pick<FeedbackItem, 'id' | 'actorId' | 'target'>[]): Map<number, AuthorRecord> {
+export function authorRecords(db: Db, reports: Pick<FeedbackItem, 'id' | 'actorId' | 'target'>[], nowMs = Date.now()): Map<number, AuthorRecord> {
   const by = new Map<string, Set<string>>(reports.flatMap((f) => (f.actorId ? [[f.actorId, new Set<string>()]] : [])));
   const out = new Map<number, AuthorRecord>();
   if (by.size === 0) return out;
@@ -176,8 +176,11 @@ export function authorRecords(db: Db, reports: Pick<FeedbackItem, 'id' | 'actorI
     if (d.target && forCheating(d)) by.get(r.author)!.add(d.target.steamId);
   }
   // SQLite gives the other columns of the row MAX() found: each player's last order for the whole game
-  const last = db.prepare("SELECT steam_id AS id, action, reason, MAX(id) FROM sanctions WHERE scope = 'game' GROUP BY steam_id").all() as { id: string; action: string; reason: string | null }[];
-  const banned = new Set(last.filter((s) => s.action === 'ban' && /cheat|hack/i.test(s.reason ?? '')).map((s) => s.id));
+  const last = db.prepare("SELECT steam_id AS id, action, reason, minutes, created_at AS at, MAX(id) FROM sanctions WHERE scope = 'game' GROUP BY steam_id")
+    .all() as { id: string; action: string; reason: string | null; minutes: number | null; at: number }[];
+  // a ban that ran out leaves no row of its own; 0 minutes is for good
+  const standing = (s: { minutes: number | null; at: number }) => !s.minutes || s.at + s.minutes * MIN_MS > nowMs;
+  const banned = new Set(last.filter((s) => s.action === 'ban' && standing(s) && /cheat|hack/i.test(s.reason ?? '')).map((s) => s.id));
   for (const f of reports) {
     const others = [...(by.get(f.actorId ?? '') ?? [])].filter((id) => id !== f.target?.steamId);
     if (others.length) out.set(f.id, { others: others.length, banned: others.filter((id) => banned.has(id)).length });

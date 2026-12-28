@@ -84,7 +84,7 @@ function PlayerReports({ g, teams, names, info, shots, t }: { g: ReportGroup; te
               {t.bans.open}<span className="sr-only"> {name}</span>
             </Link>
           ) : null}
-          {unread.length > 1 ? <FeedbackReadButton ids={unread.map((f) => f.id)} read={false} label={t.feedback.closeAll} report cheat={g.reports.some((f) => f.type !== 'behaviour')} /> : null}
+          {unread.length > 1 ? <FeedbackReadButton ids={unread.map((f) => f.id)} read={false} label={t.feedback.closeAll} report cheat={unread.some((f) => f.type !== 'behaviour')} /> : null}
         </span>
       </div>
       <OpinionLine o={opinion} t={t} />

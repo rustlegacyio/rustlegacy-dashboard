@@ -19,7 +19,8 @@ function total(list: CommunityServer[]): CommunityTotal {
   return { servers: on.length, players: on.reduce((a, s) => a + s.players, 0) };
 }
 
-/** Players per group since `sinceMs`: each install counts once per bucket (its highest count), official by the registry. */
+/** Players per group since `sinceMs`: each install counts once per bucket (its highest count), official by the registry,
+ * archived servers included: closing one must not move its past players to the community. */
 function curve(db: Db, sinceMs: number, nowMs: number): CommunityPoint[] {
   const w = Math.max(bucketWidth(1, sinceMs, nowMs), MIN_BUCKET_MS);
   return db.prepare(
@@ -31,7 +32,7 @@ function curve(db: Db, sinceMs: number, nowMs: number): CommunityPoint[] {
        SUM(CASE WHEN s.id IS NOT NULL THEN b.p ELSE 0 END) AS official,
        SUM(CASE WHEN s.id IS NULL AND (b.kind IS NULL OR b.kind <> 'lobby') THEN b.p ELSE 0 END) AS dedicated,
        SUM(CASE WHEN s.id IS NULL AND b.kind = 'lobby' THEN b.p ELSE 0 END) AS lobbies
-     FROM b LEFT JOIN servers s ON s.install_id = b.install_id AND s.archived_at IS NULL
+     FROM b LEFT JOIN (SELECT install_id, MIN(id) AS id FROM servers GROUP BY install_id) s ON s.install_id = b.install_id
      GROUP BY b.ts ORDER BY b.ts`,
   ).all(w, w, sinceMs, w) as CommunityPoint[];
 }

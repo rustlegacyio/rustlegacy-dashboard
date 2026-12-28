@@ -17,6 +17,8 @@ export const ACTION_KINDS = ['ADMIN', 'COMMAND'];
 /** What a player muted by the staff tried to write: nobody in the game received it. */
 export const MUTED_KINDS = ['MUTED'];
 export const CHAT_SIZE = 200;
+/** How far back a search or a type filter reads the dashboard's own messages: they are filtered after being read. */
+const DASHBOARD_SEARCH_SIZE = 10_000;
 
 /**
  * Chat filters. `from`: the author (a player, the staff; « bots » = bot lines and players' whispers to bots, Bots page only,
@@ -73,7 +75,7 @@ function chatEvents(db: Db, servers: number[], f: ChatFilter): EventRow[] {
 /** Dashboard messages matching `f`: popup announcements and chat lines are public, whispers private. */
 function dashboardEvents(db: Db, servers: number[], nowMs: number, f: ChatFilter, t: T): EventRow[] {
   if (f.from === 'players' || f.from === 'bots' || f.type === 'actions' || f.type === 'muted') return [];
-  return announcementEvents(db, servers, CHAT_SIZE, nowMs, t).filter(
+  return announcementEvents(db, servers, f.type === 'all' && !f.q ? CHAT_SIZE : DASHBOARD_SEARCH_SIZE, nowMs, t).filter(
     (e) =>
       (f.type === 'all' || (f.type === 'private') === (e.kind === 'WHISPER')) && !(f.noWhispers && e.kind === 'WHISPER') &&
       (!f.q || looseIncludes(e.actorName, f.q) || looseIncludes(e.detail, f.q)),
@@ -149,6 +151,20 @@ const nameIndex = (db: Db) => new Map(
     .map((p) => [p.name.trim().toLowerCase(), p.steam_id]),
 );
 
+/** The target of /r whatever the page shows: a filter or 200 newer lines must not send a private answer to someone else. */
+function findPartner(db: Db, servers: number[], nowMs: number, names: Map<string, string>, t: T): ChatView['lastPartner'] {
+  const f: ChatFilter = { from: 'all', type: 'private', q: '' };
+  const events = [
+    // « dashboard » is the target id of a whisper to Admin; lastPartner checks the parsed id
+    ...chatEvents(db, servers, { ...f, q: 'dashboard' }),
+    ...dashboardEvents(db, servers, nowMs, f, t),
+  ]
+    .sort((a, b) => b.ts - a.ts || b.id - a.id)
+    .slice(0, CHAT_SIZE)
+    .reverse();
+  return lastPartner(events.map((e) => toLine(e, names, t)));
+}
+
 /**
  * The last 200 lines matching `f` (public chat, /w, /r, blocked lines, dashboard messages, admin actions and players' commands), oldest
  * first, and who is online to answer.
@@ -164,7 +180,11 @@ export function getChatView(db: Db, servers: number[], nowMs: number, t: T, f: C
     .slice(0, CHAT_SIZE)
     .reverse();
   const lines = events.map((e) => toLine(e, names, t));
-  return { lines, online: getOnline(db, nowMs).filter((p) => servers.includes(p.server)), lastPartner: lastPartner(lines) };
+  const unfiltered = f.from === 'all' && f.type === 'all' && !f.q;
+  // the read-only role and the Bots page have nobody to answer
+  const partner = f.noWhispers || f.from === 'bots' ? null
+    : (unfiltered ? lastPartner(lines) : null) ?? findPartner(db, servers, nowMs, names, t);
+  return { lines, online: getOnline(db, nowMs).filter((p) => servers.includes(p.server)), lastPartner: partner };
 }
 
 /** What one player wrote, by where it went: `channels` = every channel but the team's (room, watchers, plugins). */

@@ -118,14 +118,21 @@ function VisitRow({ v, names, servers, t }: { v: Visit; names: Names; servers: R
 }
 
 function VisitList({ visits, label, ...rest }: { visits: Visit[]; label: string; names: Names; servers: Record<number, string>; t: T }) {
-  const row = (v: Visit, i: number) => <VisitRow key={`${v.server}-${v.ts}-${i}`} v={v} {...rest} />;
+  // no position in the key: a new visit on top would close the details being read below it
+  const same = new Map<string, number>();
+  const rows = visits.map((v) => {
+    const at = `${v.server}-${v.ts}`;
+    const n = same.get(at) ?? 0;
+    same.set(at, n + 1);
+    return <VisitRow key={`${at}-${n}`} v={v} {...rest} />;
+  });
   return (
     <>
-      <ol aria-label={label}>{visits.slice(0, SHOWN).map(row)}</ol>
+      <ol aria-label={label}>{rows.slice(0, SHOWN)}</ol>
       {visits.length > SHOWN ? (
         <details className="border-t border-line pt-2">
           <summary className={summary}>{rest.t.loot.earlier(visits.length - SHOWN)}</summary>
-          <ol aria-label={label}>{visits.slice(SHOWN).map(row)}</ol>
+          <ol aria-label={label}>{rows.slice(SHOWN)}</ol>
         </details>
       ) : null}
     </>

@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { TYPING_MS, useDeferredNav } from './FilterBar';
 import { Icon } from './Icon';
@@ -15,7 +15,6 @@ export function ChatSearch({ q, hidden }: { q: string; hidden: Record<string, st
   const t = useT();
   const nav = useDeferredNav();
   const path = usePathname();
-  const sp = useSearchParams();
   const [value, setValue] = useState(q);
   const input = useRef<HTMLInputElement>(null);
   // a « close name » link or the back button changed the search: show it, unless the field is being typed in
@@ -25,7 +24,8 @@ export function ChatSearch({ q, hidden }: { q: string; hidden: Record<string, st
 
   const go = (v: string, delay: number) =>
     nav(() => {
-      const next = new URLSearchParams(sp.toString());
+      // the address when the timer fires: another filter may have changed it since the last keystroke
+      const next = new URLSearchParams(window.location.search);
       next.delete('to');
       if (v.trim()) next.set('q', v.trim());
       else next.delete('q');

@@ -417,6 +417,8 @@ export function IslandMap({ layers, label, heat = null }: { layers: Layer[]; lab
   }, [setView]);
   const zoomCentre = (f: number) => setView((v, w, h) => zoomAt(v, f, w / 2, h / 2, w, h));
   const onKey = (e: React.KeyboardEvent) => {
+    // Browser shortcuts (page zoom, Alt+Left to go back) stay the browser's.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const step = 60;
     const pan = (dx: number, dy: number) => setView((v, w, h) => clampView({ ...v, x: v.x + dx, y: v.y + dy }, w, h));
     const keys: Record<string, () => void> = {

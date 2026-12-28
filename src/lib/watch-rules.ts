@@ -106,7 +106,8 @@ const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''
 
 function backAlerts(db: Db, rule: BackRule, bans: ReadonlyMap<string, unknown>, nowMs: number): WatchAlert[] {
   const banned = db.prepare(
-    `SELECT steam_id AS id, MIN(created_at) AS at FROM sanctions WHERE action = 'ban' AND created_at >= ? AND reason LIKE '%cheat%' GROUP BY steam_id`,
+    // 'Corrosion': the reason of a whole-game ban made in game by staff (staff-log)
+    `SELECT steam_id AS id, MIN(created_at) AS at FROM sanctions WHERE action = 'ban' AND created_at >= ? AND (reason LIKE '%cheat%' OR reason = 'Corrosion') GROUP BY steam_id`,
   ).all(nowMs - BACK_MS) as { id: string; at: number }[];
   const names = db.prepare('SELECT name FROM player_names WHERE steam_id = ?').pluck();
   const namesOf = (id: string) => (names.all(id) as string[]).filter((n) => n !== id && plain(n).length >= 3);
@@ -133,7 +134,9 @@ function backAlerts(db: Db, rule: BackRule, bans: ReadonlyMap<string, unknown>, 
 const HOURS = 'SELECT COALESCE(SUM(MIN(COALESCE(left_at, ?), ?) - joined_at), 0) / 3600000.0 FROM sessions WHERE steam_id = ? AND joined_at <= ?';
 
 const TOOK = /^(.+?) of (\d{17}) at (-?\d+ -?\d+ -?\d+), access=none: took /;
-const OWN_LINE = /^(?:Warning: )?\[AntiCheat\] .+? \((\d{17})\) (.*)$/;
+const OWN_LINE = /^(?:Warning: )?\[AntiCheat\] /;
+/** Each SteamID in parentheses, with the words after it. A name may hold one too: the player's is the last one before the words of the rule. */
+const NAMED = / \((\d{17})\)(?= (.*)$)/g;
 
 /** Only what was taken in the last day brings an alert; the hours played are those of the sessions, up to now. `+kind`: the index on the
  * time is the one to use, the events of a kind are those of all time. */
@@ -148,8 +151,10 @@ function lootAlerts(db: Db, rule: LootRule, bans: ReadonlyMap<string, unknown>, 
   if (rule.after) {
     const rows = db.prepare("SELECT ts, line FROM raw_logs WHERE ts >= ? AND ts <= ? AND line LIKE '%[AntiCheat]%' ORDER BY ts").all(from - rule.after * 1000, nowMs) as { ts: number; line: string }[];
     for (const r of rows) {
-      const m = OWN_LINE.exec(r.line);
-      if (m && rule.line.some((t) => m[2].includes(t))) (lines.get(m[1]) ?? lines.set(m[1], []).get(m[1])!).push(r.ts);
+      if (!OWN_LINE.test(r.line)) continue;
+      let id = '';
+      for (const m of r.line.matchAll(NAMED)) if (rule.line.some((t) => m[2].includes(t))) id = m[1];
+      if (id) (lines.get(id) ?? lines.set(id, []).get(id)!).push(r.ts);
     }
   }
   const by = new Map<string, { name: string; server: number; ts: number; box: string; owner: string }[]>();

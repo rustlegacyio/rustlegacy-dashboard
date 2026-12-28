@@ -113,7 +113,8 @@ export function ChatInput({ online, servers, label, lastPartner, prefill }: {
   }
 
   function finish(s: Status) {
-    setText('');
+    // the field stays editable while a line is sent: keep what was typed meanwhile
+    setText((cur) => (cur === text ? '' : cur));
     setSelected(-1);
     setHidden(false);
     setStatus(s);

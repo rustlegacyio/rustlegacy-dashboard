@@ -23,11 +23,13 @@ export type Evidence = {
   from: string; kind: EvidenceKind; server: number | null; ts: number; text: string; href: string; reportId: number | null;
 };
 
+import { alertSubject } from './queries/logs';
+
 const cut = (s: string) => (s.length > EXCERPT ? `${s.slice(0, EXCERPT - 1)}…` : s);
 
 /**
  * The evidence a page link names (`?ban=report:12`), read back from the base and checked against the player: a report must
- * name them as its target, a chat line be theirs, a log line contain their SteamID. null for anything else.
+ * name them as its target, a chat line be theirs, a log line contain their SteamID, an anti-cheat warning be about them. null for anything else.
  */
 export function resolveEvidence(db: Db, from: string | null | undefined, steamId: string): Evidence | null {
   if (!from || !EVIDENCE_FROM.test(from)) return null;
@@ -51,6 +53,7 @@ export function resolveEvidence(db: Db, from: string | null | undefined, steamId
   const row = db.prepare('SELECT server, ts, line FROM raw_logs WHERE server = ? AND ts = ? AND line LIKE ? LIMIT 1').get(Number(a), Number(b), `%${steamId}%`) as
     | { server: number; ts: number; line: string } | undefined;
   if (!row) return null;
+  if (/^(Warning: )?\[AntiCheat\] /.test(row.line) && alertSubject(row.line) !== steamId) return null;
   return {
     from, kind: row.line.includes('[AntiCheat]') ? 'anticheat' : 'log', server: row.server, ts: row.ts, text: cut(row.line),
     href: `/logs?q=${steamId}`, reportId: null,

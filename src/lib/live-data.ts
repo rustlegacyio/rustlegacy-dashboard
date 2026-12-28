@@ -60,7 +60,10 @@ function totals(points: { ts: number; server: ServerId; players: number }[]): { 
 }
 
 const MAX_SERIES = 6;
-/** A server's last value is carried to later timestamps for this long only: a crashed server must not stay flat on the chart. */
+/**
+ * A server's last value is carried to later timestamps for this long only: a crashed server must not stay flat on the chart.
+ * The same limit for the latest machine sample: a machine that went silent must not keep its servers running.
+ */
 const CARRY_MS = 15 * 60_000;
 
 /**
@@ -125,7 +128,7 @@ export type PickerServer = ServerInfo & { state: GameServerState['state']; playe
 
 /** The active servers for the header picker and Gestion: state, players online, slots and wipe dates. */
 export function pickerServers(db: Db, nowMs: number): PickerServer[] {
-  const samples = getMachineSeries(db, { sinceMs: nowMs - DAY_MS });
+  const samples = getMachineSeries(db, { sinceMs: nowMs - CARRY_MS });
   const m = samples.length ? samples[samples.length - 1] : null;
   const online = getOnline(db, nowMs);
   return listServers(db)
@@ -206,7 +209,7 @@ export function getLiveView(db: Db, nowMs: number, servers: number[], t: T, grou
   for (const t of totals(series)) if (t.ts >= todayStart && (!peakAt || t.total > peakAt.total)) peakAt = t;
 
   // --- KPI: memory (latest machine sample)
-  const samples = getMachineSeries(db, { sinceMs: nowMs - DAY_MS });
+  const samples = getMachineSeries(db, { sinceMs: nowMs - CARRY_MS });
   const m = samples.length ? samples[samples.length - 1] : null;
   let memory: Kpi['value'] = null;
   let memorySub: string | null = null;

@@ -41,12 +41,12 @@ export function RolesPanel({ servers }: { servers: ServerRoles[] }) {
             {s.owners.length ? <People title={r.owners} people={s.owners} hint={r.ownersHint} /> : null}
             <People
               title={r.names.admin} people={s.admins}
-              remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.admin, s.name)) : undefined} busy={busy} spins={(id) => spins(`${s.server}:${id}`)}
+              remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(isBlankName(p.name) ? p.id : p.name!, r.names.admin, s.name)) : undefined} busy={busy} spins={(id) => spins(`${s.server}:${id}`)}
             />
             {s.writable || s.moderators.length ? (
               <People
                 title={r.names.moderator} people={s.moderators}
-                remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(p.name ?? p.id, r.names.moderator, s.name)) : undefined} busy={busy} spins={(id) => spins(`${s.server}:${id}`)}
+                remove={s.writable ? (p) => void order(s.server, p.id, 'none', r.confirmRemove(isBlankName(p.name) ? p.id : p.name!, r.names.moderator, s.name)) : undefined} busy={busy} spins={(id) => spins(`${s.server}:${id}`)}
               />
             ) : null}
             {s.pending.length ? (

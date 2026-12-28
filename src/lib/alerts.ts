@@ -10,6 +10,9 @@ import { listServers } from './servers';
 
 export const ALERT_SILENCE_MS = 5 * 60_000;
 export const ALERT_DISK_RATIO = 0.9;
+/** An announced disk or memory incident ends past these only: a value that hovers around the limit is one incident. */
+export const ALERT_DISK_OFF = 0.88;
+export const ALERT_MEMORY_OFF = 0.12;
 /** Free memory under this share of the machine. */
 export const ALERT_MEMORY_RATIO = 0.1;
 /** A server's update or restart takes up to 6 min: neither a quiet server nor a stopped service is an incident before this. */
@@ -153,14 +156,16 @@ export function evaluateAlerts(s: AlertState, now: number, baseUrl?: string): Al
     }
     const { diskUsed, diskTotal, memAvailable, memTotal } = latest;
     const runs = ids.length ? `\nRuns ${ids.map((id) => plain(nameOf(id))).join(', ')}.` : '';
-    if (fresh && diskTotal > 0 && diskUsed / diskTotal > ALERT_DISK_RATIO) {
+    const diskLimit = s.active.has(`disk${suffix}`) ? ALERT_DISK_OFF : ALERT_DISK_RATIO;
+    if (fresh && diskTotal > 0 && diskUsed / diskTotal > diskLimit) {
       conds.set(`disk${suffix}`, {
         since: now, color: COLOR.warn, title: `Disk almost full on ${machineName(host)}`,
         text: `**${percent(diskUsed / diskTotal)}** used, ${gb(diskTotal - diskUsed)} left of ${gb(diskTotal)}.${runs}`,
         pages: [machinePage(ids)],
       });
     }
-    if (fresh && memTotal > 0 && memAvailable / memTotal < ALERT_MEMORY_RATIO) {
+    const memoryLimit = s.active.has(`memory${suffix}`) ? ALERT_MEMORY_OFF : ALERT_MEMORY_RATIO;
+    if (fresh && memTotal > 0 && memAvailable / memTotal < memoryLimit) {
       conds.set(`memory${suffix}`, {
         since: now, color: COLOR.warn, title: `Memory almost full on ${machineName(host)}`,
         text: `**${percent(memAvailable / memTotal)}** free, ${gb(memAvailable)} of ${gb(memTotal)}.${runs}\nRestart the server that uses the most, at a quiet hour.`,
