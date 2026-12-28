@@ -108,6 +108,9 @@ export async function banFromDiscord(db: Db, steamId: string, reason: string): P
 /** Erases the player's Discord accounts and their raid alerts, when they ask for it; how many accounts there were. */
 export const eraseDiscord = (db: Db, steamId: string): number => db.transaction(() => {
   db.prepare('DELETE FROM discord_links WHERE steam_id = ?').run(steamId);
+  // the Discord id alone stays, so that a ban the staff lifted is not made again; the table only exists after a first ban
+  db.exec('CREATE TABLE IF NOT EXISTS discord_bans (discord_id TEXT PRIMARY KEY, steam_id TEXT NOT NULL, banned_at INTEGER NOT NULL)');
+  db.prepare("UPDATE discord_bans SET steam_id = '' WHERE steam_id = ?").run(steamId);
   return db.prepare('DELETE FROM discord_accounts WHERE steam_id = ?').run(steamId).changes;
 })();
 
