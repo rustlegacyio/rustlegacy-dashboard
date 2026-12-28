@@ -18,10 +18,24 @@ export function LogsFilters({ params }: { params: LogsParams }) {
   const t = useT();
   const form = useRef<HTMLFormElement>(null);
   const qInput = useRef<HTMLInputElement>(null);
+  const periodSelect = useRef<HTMLSelectElement>(null);
+  const limitSelect = useRef<HTMLSelectElement>(null);
+  const unreadableBox = useRef<HTMLInputElement>(null);
   // « Effacer la recherche » changes the URL: mirror it in the field, unless the user is typing in it.
   useEffect(() => {
     if (qInput.current && document.activeElement !== qInput.current) qInput.current.value = params.q;
   }, [params.q]);
+  // Same for the other fields: React ignores a new default on a mounted field.
+  // One effect each, so a finished navigation does not undo another field just changed.
+  useEffect(() => {
+    if (periodSelect.current) periodSelect.current.value = params.period;
+  }, [params.period]);
+  useEffect(() => {
+    if (limitSelect.current) limitSelect.current.value = String(params.limit);
+  }, [params.limit]);
+  useEffect(() => {
+    if (unreadableBox.current) unreadableBox.current.checked = params.unreadable;
+  }, [params.unreadable]);
 
   const go = (delay = 0) =>
     nav(() => {
@@ -50,18 +64,18 @@ export function LogsFilters({ params }: { params: LogsParams }) {
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor="log-period" className="font-bold text-sm text-muted">{t.common.period}</label>
-        <select id="log-period" name="period" defaultValue={params.period} onChange={() => go()} className={control}>
+        <select ref={periodSelect} id="log-period" name="period" defaultValue={params.period} onChange={() => go()} className={control}>
           {LOG_PERIODS.map((p) => <option key={p.value} value={p.value}>{t.logs.last(t.periods[p.value])}</option>)}
         </select>
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor="log-limit" className="font-bold text-sm text-muted">{t.logs.limit}</label>
-        <select id="log-limit" name="limit" defaultValue={String(params.limit)} onChange={() => go()} className={control}>
+        <select ref={limitSelect} id="log-limit" name="limit" defaultValue={String(params.limit)} onChange={() => go()} className={control}>
           {LOG_LIMITS.map((l) => <option key={l} value={l}>{l}</option>)}
         </select>
       </div>
       <div className="flex min-h-11 items-center gap-2">
-        <input id="log-unreadable" name="unreadable" type="checkbox" value="1" defaultChecked={params.unreadable} onChange={() => go()} className="h-5 w-5" />
+        <input ref={unreadableBox} id="log-unreadable" name="unreadable" type="checkbox" value="1" defaultChecked={params.unreadable} onChange={() => go()} className="h-5 w-5" />
         <label htmlFor="log-unreadable" className="text-sm">{t.logs.unreadableOnly}</label>
       </div>
     </form>

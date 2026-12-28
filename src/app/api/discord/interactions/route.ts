@@ -1,6 +1,6 @@
 import { getDb } from '@/lib/db/instance';
 import { readLimited } from '@/lib/ingest/http';
-import { alertsToken, KEPT, linkedText, redeemCode, sendDm, unlinkDiscord, verifyDiscord } from '@/lib/discord-alerts';
+import { alertsToken, KEPT, linkedReply, linkedText, redeemCode, sendDm, unlinkDiscord, verifyDiscord } from '@/lib/discord-alerts';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,9 +50,7 @@ export async function POST(req: Request): Promise<Response> {
     if (linked.taken) return reply('This game account is already linked to another Discord account. Use that one, or ask us to change it.');
     // A test DM now, so a player with closed DMs learns it here rather than during a raid.
     const dm = await sendDm(token, userId, linkedText(linked.server));
-    return reply(dm === 'closed'
-      ? `Linked to ${linked.server}, but I can't DM you: stay in this Discord server and allow direct messages from its members. ${KEPT}`
-      : `Linked to ${linked.server}. Raid alerts will come by direct message.`);
+    return reply(linkedReply(linked.server, dm === 'closed'));
   }
   return reply('Unknown command.');
 }

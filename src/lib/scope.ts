@@ -44,7 +44,7 @@ export function sameScope(a: Scope, b: Scope): boolean {
 }
 
 const KEPT_ON_SWITCH: Record<string, string[]> = {
-  '/logs': ['q', 'period', 'limit'], '/machine': ['period'], '/map': ['kinds', 'period'], '/bots': ['period'], '/usage': ['period', 'tab'], '/errors': ['period'], '/polls': ['poll', 'by'],
+  '/logs': ['q', 'period', 'limit'], '/machine': ['period'], '/map': ['kinds', 'period', 'mode'], '/bots': ['period'], '/usage': ['period', 'tab'], '/errors': ['period'], '/polls': ['poll', 'by'],
 };
 
 /** The query entries of a scope (for links and the hidden inputs of filter forms); none for all. */
@@ -64,8 +64,8 @@ export function scopeHref(pathname: string, search: string, scope: Scope): strin
   const from = new URLSearchParams(search);
   const q = new URLSearchParams();
   for (const k of KEPT_ON_SWITCH[pathname] ?? []) {
-    const v = from.get(k);
-    if (v !== null) q.set(k, v);
+    // the map's form repeats `kinds`, once per ticked box
+    for (const v of from.getAll(k)) q.append(k, v);
   }
   for (const [k, v] of scopeEntries(scope)) q.set(k, v);
   const s = q.toString();

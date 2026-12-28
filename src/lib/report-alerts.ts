@@ -114,7 +114,9 @@ function shownMessages(db: Db, steamId: string): { eventId: number; messageId: s
        WHERE a.message_id IS NOT NULL AND e.kind = 'FEEDBACK' AND e.detail LIKE ?`,
     )
     .all(`type=% target=% (${steamId}) :: %`) as { eventId: number; messageId: string; detail: string }[];
-  return rows.filter((r) => parseFeedbackDetail(r.detail).target?.steamId === steamId);
+  // a row holds several ids, separated by spaces, while an older message could not be taken down
+  return rows.filter((r) => parseFeedbackDetail(r.detail).target?.steamId === steamId)
+    .flatMap((r) => r.messageId.split(' ').map((messageId) => ({ eventId: r.eventId, messageId })));
 }
 
 /** Where to read Discord's timestamps: each reader sees their own time zone. */
@@ -210,7 +212,8 @@ async function postCase(db: Db, target: string, eventId: number, channel: Channe
   try {
     const reports = getReportsAgainst(db, target, 50);
     const messageId = await send(groupMessage(reports, baseUrl, getTeams(db), serverName, getOpinions(db, reports.map((f) => f.id))));
-    if (messageId) db.prepare('UPDATE report_alerts SET message_id = ? WHERE event_id = ?').run(messageId, eventId);
+    // a case posted again reuses its row: the old id stays beside the new one until its message is gone
+    if (messageId) db.prepare("UPDATE report_alerts SET message_id = ? || COALESCE(' ' || message_id, '') WHERE event_id = ?").run(messageId, eventId);
   } catch (e) {
     console.error('signalements : alerte non envoyée', e instanceof Error ? e.message : e);
     return false;
@@ -218,7 +221,8 @@ async function postCase(db: Db, target: string, eventId: number, channel: Channe
   for (const old of shown) {
     try {
       if (remove) await remove(old.messageId);
-      db.prepare('UPDATE report_alerts SET message_id = NULL WHERE event_id = ? AND message_id = ?').run(old.eventId, old.messageId);
+      db.prepare("UPDATE report_alerts SET message_id = NULLIF(TRIM(REPLACE(' ' || message_id || ' ', ' ' || ? || ' ', ' ')), '') WHERE event_id = ?")
+        .run(old.messageId, old.eventId);
     } catch (e) {
       // kept: the next report about him tries again
       console.error('signalements : ancien message pas retiré', e instanceof Error ? e.message : e);

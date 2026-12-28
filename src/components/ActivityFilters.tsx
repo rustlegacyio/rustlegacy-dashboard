@@ -30,6 +30,22 @@ export function ActivityFilters({ params }: { params: ActivityParams }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const here = activityHref(params, {});
+  const shown = useRef(here);
+  const sent = useRef<string[]>([]);
+
+  // The address changed by a link or the back button: take its filters. Our own navigations are skipped,
+  // they would erase what was typed while the page loaded.
+  useEffect(() => {
+    if (here === shown.current) return;
+    shown.current = here;
+    const own = sent.current.lastIndexOf(here);
+    sent.current = own < 0 ? [] : sent.current.slice(own + 1);
+    if (own >= 0) return;
+    setKinds(params.kinds.length ? params.kinds : ALL);
+    setPlayer(params.player);
+    setPeriod(params.period);
+  }, [here, params]);
 
   // Panel: focus moves in on open, back to the « Types » button on close; Escape closes.
   useEffect(() => {
@@ -51,7 +67,10 @@ export function ActivityFilters({ params }: { params: ActivityParams }) {
       { ...params, kinds: k.length === ALL.length ? [] : k, player: (next.player ?? player).trim(), period: next.period ?? period },
       {},
     );
-    nav(href, delay);
+    nav(() => {
+      sent.current = href === shown.current ? [] : [...sent.current, href];
+      return href;
+    }, delay);
   };
   const setKindsAndGo = (next: string[]) => {
     if (next.length === 0) return;

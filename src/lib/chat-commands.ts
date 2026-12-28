@@ -126,10 +126,17 @@ export function resolveChat(text: string, online: Partner[], last: Partner | nul
     if (!last) return { kind: 'error', message: tr.commands.noPartner };
     return { kind: 'whisper', to: last.steamId, name: last.name, text: rest };
   }
-  const split = splitTarget(rest, online.map((p) => p.name));
-  if (!split) return { kind: 'error', message: tr.commands.notOnline(rest.split(' ')[0]) };
+  // names are not unique: a SteamID is a target too
+  const first = rest.split(' ')[0];
+  const byId = online.find((o) => o.steamId === first);
+  const split = byId ? { name: byId.name, message: rest.slice(first.length).trim() } : splitTarget(rest, online.map((p) => p.name));
+  if (!split) return { kind: 'error', message: tr.commands.notOnline(first) };
   if (!split.message) return { kind: 'error', message: tr.commands.usage };
-  const p = online.find((o) => lower(o.name) === lower(split.name)) as Partner;
+  const same = byId ? [byId] : online.filter((o) => lower(o.name) === lower(split.name));
+  const ids = [...new Set(same.map((o) => o.steamId))];
+  // several players with this name: show the commands that tell them apart, the same in every language
+  if (ids.length > 1) return { kind: 'error', message: `${split.name}: ${ids.map((id) => `/w ${id}`).join(', ')}` };
+  const p = same[0];
   return { kind: 'whisper', to: p.steamId, name: p.name, text: split.message };
 }
 

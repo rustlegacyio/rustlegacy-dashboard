@@ -40,7 +40,8 @@ export function recordServerBans(db: Db, server: number, ts: number, data: unkno
   const bans = data.bans.filter(isRecord).flatMap((b) => {
     const [id, at, until] = [strOrNull(b.id) ?? '', numOrNull(b.at), numOrNull(b.until)];
     if (!STEAM_ID.test(id) || !at || at <= 0 || until === null) return [];
-    return [{ server, id, at: at * 1000, until: until * 1000, reason: strOrNull(b.reason), by: strOrNull(b.by), proof: strOrNull(b.proof) }];
+    // `staff`: who really set a ban whose `by` hides them from the player (absent from older games)
+    return [{ server, id, at: at * 1000, until: until * 1000, reason: strOrNull(b.reason), by: strOrNull(b.staff) ?? strOrNull(b.by), proof: strOrNull(b.proof) }];
   });
   // a report leaves out the proofs past its size: the one already known stays
   const keep = db.prepare(`INSERT INTO server_bans (server, steam_id, at, until, reason, actor, proof) VALUES (@server, @id, @at, @until, @reason, @by, @proof)

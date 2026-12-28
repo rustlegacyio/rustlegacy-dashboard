@@ -166,10 +166,12 @@ export type BanRow = {
 export function listAllBans(db: Db, game: Map<string, GameBan> | undefined, nowMs: number): BanRow[] {
   const rows = new Map<string, BanRow>();
   const row = (id: string) => rows.get(id) ?? rows.set(id, { steamId: id, name: null, game: null, servers: [], at: null }).get(id)!;
+  // a ban lifted or over since is not the one running now: the site can set a ban this record never saw
   const lastBan = db.prepare(`SELECT actor, created_at AS at, evidence, evidence_href AS href FROM sanctions
-    WHERE steam_id = ? AND scope = 'game' AND action = 'ban' ORDER BY id DESC LIMIT 1`);
+    WHERE id = (SELECT MAX(id) FROM sanctions WHERE steam_id = ? AND scope = 'game')
+      AND action = 'ban' AND (minutes = 0 OR created_at + minutes * 60000 > ?)`);
   for (const [id, b] of game ?? []) {
-    const mine = lastBan.get(id) as { actor: string | null; at: number; evidence: string | null; href: string | null } | undefined;
+    const mine = lastBan.get(id, nowMs) as { actor: string | null; at: number; evidence: string | null; href: string | null } | undefined;
     const r = row(id);
     r.game = {
       ...b, by: mine ? shownActor(mine.actor) ?? 'dashboard' : b.reason?.startsWith('Anti-cheat') ? 'Anti-cheat' : null,

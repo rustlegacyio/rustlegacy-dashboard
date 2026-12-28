@@ -410,12 +410,14 @@ class Uploader:
         return True
 
     def deliver(self, batch, machine=None, force=False):
-        """`force`: send even an empty batch without machine (heartbeat)."""
+        """`force`: send even an empty batch without machine (heartbeat).
+        Returns False when interrupted by a shutdown, with lines left unacknowledged."""
         if not batch and machine is None and not force:
-            return
+            return True
         for i, chunk in enumerate(split_by_size(batch) or [[]]):
             if not self._deliver_chunk(chunk, machine if i == 0 else None):
-                return
+                return False
+        return True
 
 
 # ---------------------------------------------------------------- journal reader
@@ -528,7 +530,8 @@ def run(cfg, stop, spawn=default_spawn, post=default_post, sample=None, log=log,
                             save_state(cfg['state_path'], state)
                         except OSError as e:
                             log(f'état non enregistré: {e}')
-                    up.deliver(batch, machine, force=heartbeat)
+                    if not up.deliver(batch, machine, force=heartbeat):
+                        break       # a later batch would move the cursor past the unsent lines
                 if not stop.is_set():
                     rc = _exit_code(proc)
             finally:

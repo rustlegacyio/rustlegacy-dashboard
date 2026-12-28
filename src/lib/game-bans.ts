@@ -11,7 +11,7 @@ export type GameBan = { until: number | null; reason: string | null };
  * `bans` null until a first read succeeds; `at` is the last try, so a site that is down is not waited on at every page.
  * On globalThis: Next bundles the route that bans and the pages apart, each with its own copy of this module.
  */
-const shared = globalThis as { __rlGameBans?: { at: number; bans: Map<string, GameBan> | null; notice: Notice | null } };
+const shared = globalThis as { __rlGameBans?: { at: number; bans: Map<string, GameBan> | null; notice: Notice | null }; __rlGameBanOrders?: number };
 
 /** Reads the file's `bans` (steam_id, until in Unix seconds, 0 = permanent, optional reason); the ones over by `nowMs` dropped. */
 export function parseGameBans(data: unknown, nowMs: number): Map<string, GameBan> {
@@ -45,6 +45,7 @@ function parseReply(data: unknown, nowMs: number) {
 async function read(nowMs: number) {
   let cache = shared.__rlGameBans;
   if (!cache || nowMs - cache.at >= CACHE_MS) {
+    const orders = shared.__rlGameBanOrders;
     let next = { at: nowMs, bans: cache?.bans ?? null, notice: cache?.notice ?? null };   // unreachable or refused: the last list stays
     try {
       // with the token: the whole reasons, the public list masks an anti-cheat ban's
@@ -54,7 +55,9 @@ async function read(nowMs: number) {
     } catch {
       /* kept */
     }
-    cache = shared.__rlGameBans = next;
+    // an order that finished during this read left a newer list: it stays
+    if (shared.__rlGameBanOrders === orders) shared.__rlGameBans = next;
+    cache = shared.__rlGameBans ?? next;
   }
   return cache;
 }
@@ -92,6 +95,7 @@ export async function orderGameBan(order: GameBanOrder): Promise<boolean> {
     });
     if (!res.ok) return false;
     shared.__rlGameBans = parseReply(await res.json(), Date.now());
+    shared.__rlGameBanOrders = (shared.__rlGameBanOrders ?? 0) + 1;
     return true;
   } catch {
     return false;

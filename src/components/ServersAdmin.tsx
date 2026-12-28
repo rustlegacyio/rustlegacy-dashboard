@@ -212,6 +212,7 @@ export function ServersAdmin({ servers, archived, nowMs }: {
   const showToken = (name: string, value: string) => setToken({ name, token: value });
 
   async function restore(id: number) {
+    setRestoreError(null);
     const r = await send({ action: 'update', id, archived: false }, t);
     if (r.ok) router.refresh();
     else setRestoreError(r.msg);
@@ -226,7 +227,7 @@ export function ServersAdmin({ servers, archived, nowMs }: {
       >
         <AddServer onCreated={showToken} />
       </PageHead>
-      {token ? <TokenLines name={token.name} token={token.token} onClose={() => setToken(null)} /> : null}
+      {token ? <TokenLines key={token.token} name={token.name} token={token.token} onClose={() => setToken(null)} /> : null}
       {groups.map((g) => (
         <Panel key={g.region ?? 'none'} id={`region-${g.region ?? 'none'}`} title={regionLabel(g.region, t)} aside={t.scope.servers(g.list.length)}>
           <ul>

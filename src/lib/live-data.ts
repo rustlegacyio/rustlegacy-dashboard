@@ -43,14 +43,17 @@ export type Place = {
   memoryBytes: number | null; startedAt: number | null;
 };
 
-/** Sum over servers of the last known value at each timestamp (the series are bucketed per server). */
+/** Sum over servers of the last known value at each timestamp, a value older than 15 min excepted. `points`: sorted by ts, one per server and bucket. */
 function totals(points: { ts: number; server: ServerId; players: number }[]): { ts: number; total: number }[] {
-  const last = new Map<ServerId, number>();
+  const last = new Map<ServerId, { ts: number; players: number }>();
   const out: { ts: number; total: number }[] = [];
-  for (const p of points) {
-    last.set(p.server, p.players);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    last.set(p.server, { ts: p.ts, players: p.players });
+    // One total per timestamp, once every server of the bucket is read: a half-read bucket counts moving players twice.
+    if (i + 1 < points.length && points[i + 1].ts === p.ts) continue;
     let total = 0;
-    for (const v of last.values()) total += v;
+    for (const v of last.values()) if (p.ts - v.ts <= CARRY_MS) total += v.players;
     out.push({ ts: p.ts, total });
   }
   return out;

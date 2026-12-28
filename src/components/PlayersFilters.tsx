@@ -26,11 +26,29 @@ export function PlayersFilters({ params }: { params: PlayersParams }) {
   const [status, setStatus] = useState<PlayerStatus>(params.status);
   const [period, setPeriod] = useState<Period>(params.period);
 
+  // A link or Back changes the address without remounting the bar: take its filters.
+  // The bar's own navigations are skipped, or letters typed while one loads would be lost.
+  const shown = playersHref({ ...params, page: 1 });
+  const [seen, setSeen] = useState(shown);
+  const [sent, setSent] = useState(shown);
+  if (shown !== seen) {
+    setSeen(shown);
+    setSent(shown);
+    if (shown !== sent) {
+      setQ(params.q);
+      setStatus(params.status);
+      setPeriod(params.period);
+    }
+  }
+
   const go = (next: { q?: string; status?: PlayerStatus; period?: Period }, delay = 0) => {
     const href = playersHref({
       ...params, page: 1, q: (next.q ?? q).trim(), status: next.status ?? status, period: next.period ?? period,
     });
-    nav(href, delay);
+    nav(() => {
+      setSent(href);
+      return href;
+    }, delay);
   };
   const changeQ = (v: string, delay = TYPING_MS) => {
     setQ(v);

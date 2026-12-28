@@ -36,7 +36,7 @@ export function FeedbackReadButton({ id, ids, read, label, report = false, cheat
     last.current = which;
     setSending(which);
     setFailed(false);
-    const words = note.trim();
+    const words = open ? note.trim() : ''; // a note dismissed with Escape is not sent
     const text = read ? '' : which === 'cheat' ? (words ? `${NOT_A_CHEAT}: ${words}` : NOT_A_CHEAT).slice(0, NOTE_MAX) : words;
     try {
       const res = await fetch('/api/feedback/read', {

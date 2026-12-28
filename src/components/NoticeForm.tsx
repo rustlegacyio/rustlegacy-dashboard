@@ -20,7 +20,8 @@ export function NoticeForm({ notice, servers }: { notice: Notice | null | undefi
   const [text, setText] = useState(notice?.text ?? '');
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
-  const [down, setDown] = useState<Set<number>>(() => new Set(servers.map((s) => s.id)));
+  // Starts from the live notice, like the text: publishing it again must not widen it to every server.
+  const [down, setDown] = useState<Set<number>>(() => new Set(servers.filter((s) => !notice?.servers?.length || notice.servers.includes(s.name)).map((s) => s.id)));
   const some = down.size < servers.length;
 
   async function send(until: number, done: string) {

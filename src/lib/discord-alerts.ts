@@ -108,6 +108,9 @@ export async function banFromDiscord(db: Db, steamId: string, reason: string): P
 /** Erases the player's Discord accounts and their raid alerts, when they ask for it; how many accounts there were. */
 export const eraseDiscord = (db: Db, steamId: string): number => db.transaction(() => {
   db.prepare('DELETE FROM discord_links WHERE steam_id = ?').run(steamId);
+  // the Discord id alone stays, so that a ban the staff lifted is not made again; the table only exists after a first ban
+  db.exec('CREATE TABLE IF NOT EXISTS discord_bans (discord_id TEXT PRIMARY KEY, steam_id TEXT NOT NULL, banned_at INTEGER NOT NULL)');
+  db.prepare("UPDATE discord_bans SET steam_id = '' WHERE steam_id = ?").run(steamId);
   return db.prepare('DELETE FROM discord_accounts WHERE steam_id = ?').run(steamId).changes;
 })();
 
@@ -143,6 +146,11 @@ export const raidText = (server: string) => `🚨 Your base on **${plain(server)
 
 /** What a player must know before and after /unlink: the account stays known (discord_accounts). */
 export const KEPT = 'Our moderators can see that this Discord account and your Steam account are yours, even after /unlink. Want it erased? Ask us.';
+
+/** The answer to /link. The name comes from the server: plain() here too, or it could show a disguised link. */
+export const linkedReply = (server: string, closed: boolean) => closed
+  ? `Linked to ${plain(server)}, but I can't DM you: stay in this Discord server and allow direct messages from its members. ${KEPT}`
+  : `Linked to ${plain(server)}. Raid alerts will come by direct message.`;
 
 export const linkedText = (server: string) =>
   `✅ Linked. I'll DM you here when your base on **${plain(server)}** is raided. Type /unlink to stop the alerts.\n${KEPT}`;
