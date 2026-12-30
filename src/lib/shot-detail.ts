@@ -1,14 +1,17 @@
-import { at, combatProfile, type CombatProfile, type Counts, countsSince, FEW, type Measure, measures, num, obj, pourCounts, sum } from './combat';
+import { at, combatProfile, type CombatProfile, type Counts, countsIn, FEW, type Measure, measures, num, obj, pourCounts, type Span, sum } from './combat';
 import type { Db } from './db/client';
+import { envShotRules, type ShotOpinion, shotOpinions, type ShotRules } from './shot-opinion';
 import { killOf } from './watch-rules';
 
 /**
  * A player's shots over a period and on one server or all of them: by server, by weapon, by distance, by part of the body.
- * Counted from the game's counters (combat.ts) and the deaths of the log. Figures to read, no opinion: that one stays on 30 days and every server.
+ * Counted from the game's counters (combat.ts) and the deaths of the log. The period is one of SHOT_PERIODS, or any days of the last year.
  */
 const DAY_MS = 86_400_000, HOUR_MS = 3_600_000;
 export const SHOT_PERIODS = [{ value: '30d', days: 30 }, { value: '7d', days: 7 }, { value: '3d', days: 3 }, { value: '24h', days: 1 }] as const;
-export type ShotPeriod = (typeof SHOT_PERIODS)[number]['value'];
+export type ShotPeriod = (typeof SHOT_PERIODS)[number]['value'] | 'custom';
+/** The counters are kept a year (retention.ts). */
+const KEPT_DAYS = 365;
 /** Metres where each distance starts; the last has no end. */
 export const DISTANCES = [0, 10, 20, 40, 80] as const;
 export const PARTS = ['head', 'chest', 'torso', 'hip', 'arms', 'legs'] as const;
@@ -20,8 +23,12 @@ export type ServerShots = Fights & { server: number; shots: number; accuracy: Sh
 /** `accuracy` null for pellets (one shot, several hits) and for what is no gun. */
 export type WeaponShots = { weapon: string; shots: number; accuracy: Share | null; heads: Share | null; kills: number; headKills: number };
 export type ShotDetail = {
-  period: ShotPeriod; server: number | null; params: { shots?: string; shotserver?: string };
-  /** The servers they fought on over 30 days: those offered. */
+  period: ShotPeriod; server: number | null; params: { shots?: string; shotserver?: string; shotfrom?: string; shotto?: string };
+  /** The first and the last UTC day shown (their start), and the oldest and the newest one can choose. */
+  from: number; to: number; oldest: number; newest: number;
+  /** The opinion over these dates, on every server; null for the 30 days, whose opinion the page already has, and without rules. */
+  opinion: ShotOpinion | null;
+  /** The servers they fought on over 30 days, or over the chosen dates: those offered. */
   servers: number[];
   profile: CombatProfile | null; byServer: ServerShots[]; byWeapon: WeaponShots[];
   /** The first day the game counted shots, when the period starts before it: its kills are older than its shots. */
@@ -42,23 +49,45 @@ function median(list: number[]): number | null {
 /** The part of the counters that a table shows for one weapon: [hits, shots] and [heads, hits on a player]. */
 const ofWeapon = (g: Record<string, Counts>) => ({ accuracy: [Math.min(num(g.h) + num(g.b), num(g.s)), num(g.s)], heads: [at(g.z, 0), sum(g.z)] });
 
-export function getShotDetail(db: Db, steamId: string, period: unknown, server: unknown, nowMs: number): ShotDetail | null {
-  const month = fightsOf(db, steamId, nowMs - 30 * DAY_MS, nowMs);
-  const shot = db.prepare('SELECT DISTINCT server FROM combat_days WHERE steam_id = ? AND day >= ?').pluck().all(steamId, nowMs - 30 * DAY_MS) as number[];
-  const servers = [...new Set([...shot, ...month.map((f) => f.server)])].sort((a, b) => a - b);
-  if (!servers.length) return null;
-  const chosen = SHOT_PERIODS.find((p) => p.value === period) ?? SHOT_PERIODS[0];
-  const on = servers.find((s) => String(s) === server) ?? null;
-  const by = chosen.value === '24h' ? 'hour' : 'day';
+export const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** The start of the UTC day written `2026-12-24`; null for anything else, the 30th of February with it. */
+function dayOf(v: unknown): number | null {
+  const ms = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(v) : NaN;
+  return Number.isNaN(ms) || isoDay(ms) !== v ? null : ms;
+}
+
+/** `dates`: the first and the last day wanted, both shown; they win over `period`. Without a last one, until today. */
+export function getShotDetail(
+  db: Db, steamId: string, period: unknown, server: unknown, nowMs: number, dates: { from?: unknown; to?: unknown } = {}, rules: ShotRules = envShotRules(),
+): ShotDetail | null {
+  const newest = Math.floor(nowMs / DAY_MS) * DAY_MS, oldest = newest - (KEPT_DAYS - 1) * DAY_MS;
+  const kept = (day: number) => Math.min(newest, Math.max(oldest, day));
+  const first = dayOf(dates.from), last = dayOf(dates.to) ?? newest;
+  const wanted = first === null ? null : [kept(Math.min(first, last)), kept(Math.max(first, last))];
+
+  const preset = SHOT_PERIODS.find((p) => p.value === period) ?? SHOT_PERIODS[0];
+  const by = !wanted && preset.value === '24h' ? 'hour' : 'day';
   const size = by === 'hour' ? HOUR_MS : DAY_MS;
   // the counters start with a whole day, or hour: the kills with them
-  const since = Math.ceil((nowMs - chosen.days * DAY_MS) / size) * size;
+  const since = wanted ? wanted[0] : Math.ceil((nowMs - preset.days * DAY_MS) / size) * size;
+  const to = wanted ? wanted[1] : newest;
+  const span: Span = { since, until: to + DAY_MS, by };
 
-  const first = db.prepare('SELECT MIN(day) FROM combat_days').pluck().get() as number | null;
+  const month = nowMs - 30 * DAY_MS;
+  const recent = fightsOf(db, steamId, Math.min(month, since), nowMs);
+  const fights = recent.filter((f) => f.ts >= since && f.ts < span.until);
+  const shot = db.prepare('SELECT DISTINCT server, day FROM combat_days WHERE steam_id = ?').all(steamId) as { server: number; day: number }[];
+  const offered = (ts: number) => ts >= month || (ts >= since && ts < span.until);
+  const servers = [...new Set([...shot.filter((s) => offered(s.day)), ...recent.filter((f) => offered(f.ts))].map((x) => x.server))].sort((a, b) => a - b);
+  // who fought before these 30 days still has dates to choose
+  if (!servers.length && !shot.length) return null;
+  const on = servers.find((s) => String(s) === server) ?? null;
+
+  const counted = db.prepare('SELECT MIN(day) FROM combat_days').pluck().get() as number | null;
   const all = new Map<string, Counts>();
   const mine = new Map<number, Counts>();
   const perServer = new Map<number, Map<string, Counts>>();
-  for (const r of countsSince(db, since, by)) {
+  for (const r of countsIn(db, span)) {
     if (r.id === steamId) mine.set(r.server, pourCounts(mine.get(r.server), r.counts));
     if (servers.includes(r.server)) {
       const m = perServer.get(r.server) ?? perServer.set(r.server, new Map()).get(r.server)!;
@@ -66,7 +95,6 @@ export function getShotDetail(db: Db, steamId: string, period: unknown, server: 
     }
     if (on === null || r.server === on) all.set(r.id, pourCounts(all.get(r.id), r.counts));
   }
-  const fights = month.filter((f) => f.ts >= since);
   const others = (map: Map<string, Counts> | undefined) => [...(map ?? [])].flatMap(([id, c]) => (id === steamId ? [] : [c]));
   const usual = (list: number[][], enough: number) => median(list.flatMap(([n, of]) => (of >= enough ? [n / of] : [])));
 
@@ -101,10 +129,14 @@ export function getShotDetail(db: Db, steamId: string, period: unknown, server: 
   const bullets = Object.values(guns).map(obj).filter((g) => !num(g.p));
   const add = (key: string, i: number) => bullets.reduce((s, g) => s + at(g[key], i), 0);
   return {
-    period: chosen.value, server: on, servers, byServer, byWeapon,
-    params: { shots: chosen === SHOT_PERIODS[0] ? undefined : chosen.value, shotserver: on === null ? undefined : String(on) },
+    period: wanted ? 'custom' : preset.value, server: on, servers, byServer, byWeapon, from: Math.floor(since / DAY_MS) * DAY_MS, to, oldest, newest,
+    params: {
+      shots: wanted || preset === SHOT_PERIODS[0] ? undefined : preset.value, shotserver: on === null ? undefined : String(on),
+      ...(wanted ? { shotfrom: isoDay(since), shotto: isoDay(to) } : {}),
+    },
+    opinion: !wanted && preset === SHOT_PERIODS[0] ? null : shotOpinions(db, [steamId], nowMs, rules, span).get(steamId) ?? null,
     profile: own ? combatProfile(db, steamId, nowMs, new Map([...all].map(([id, c]) => [id, measures(c)]))) : null,
-    countedSince: by === 'day' && first !== null && first > since ? first : null,
+    countedSince: by === 'day' && counted !== null && counted > since ? counted : null,
     distances: DISTANCES.map((_, i) => ({ hits: add('r', i), heads: add('rh', i) })),
     parts: PARTS.map((part, i) => ({ part, hits: add('z', i) })),
   };

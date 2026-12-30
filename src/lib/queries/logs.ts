@@ -54,9 +54,9 @@ export const alertSubject = (line: string): string | undefined =>
   // an aim warning: the id right before « aim: », whatever the name holds (as ANTICHEAT of report-alerts.ts reads it)
   (/^.*\((\d{17})\) aim: /.exec(line) ?? /\((\d{17})\)(?!\s*\(\d{17}\))/.exec(line))?.[1];
 
-/** Every « [AntiCheat] » warning since `sinceMs`, newest first: the suspects of the Moderation page. */
-export function allAntiCheatLines(db: Db, sinceMs: number, limit = 50_000): RawLogRow[] {
-  return db.prepare(ANTICHEAT_SQL).all(sinceMs, '%', limit) as RawLogRow[];
+/** Every « [AntiCheat] » warning since `sinceMs`, up to `untilMs` (left out), newest first: the suspects of the Moderation page. */
+export function allAntiCheatLines(db: Db, sinceMs: number, limit = 50_000, untilMs = Number.MAX_SAFE_INTEGER): RawLogRow[] {
+  return db.prepare(ANTICHEAT_SQL.replace('ts >= ?', 'ts >= ? AND ts < ?')).all(sinceMs, untilMs, '%', limit) as RawLogRow[];
 }
 
 /** Every player's « [AntiCheat] » warnings within `ms` of each of `lines` (repeated where two are close): short reads of the index, whatever their age. */

@@ -20,6 +20,9 @@ export const shotOpinion = {
   short: { first: "suspicious", look: "unusual", good: "good", nothing: "usual" } satisfies Record<Exclude<ShotLevel, 'few'>, string>,
   /** Beside the opinion while the tables under it show less. */
   whole: "over 30 days, on every server",
+  /** The opinion on the dates chosen, when they are not the last 30 days. */
+  chosen: "Over this period, on every server",
+  chosenExplain: "Automatic, from their hits and kills over the chosen period only. The shorter it is, the less it says. It is not evidence.",
   explain: "Automatic, from their hits and kills of the last 30 days. It only speaks of how they shoot: a player who walks through walls or sees through them can have ordinary shots. It is not evidence.",
   measures: {
     heads: "headshots beyond 10 m", farHeads: "headshots beyond 40 m", sniper: "headshots with the Bolt Action Rifle", accuracy: "shots that hit someone",

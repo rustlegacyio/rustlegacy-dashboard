@@ -119,16 +119,21 @@ export function measures(d: Counts): Record<Measure, [number, number]> {
 }
 
 export type Totals = Map<string, Record<Measure, [number, number]>>;
-export function totals(db: Db, sinceMs: number): Totals {
+export function totals(db: Db, span: Span): Totals {
   const by = new Map<string, Counts>();
-  for (const r of countsSince(db, sinceMs)) by.set(r.id, pourCounts(by.get(r.id), r.counts));
+  for (const r of countsIn(db, span)) by.set(r.id, pourCounts(by.get(r.id), r.counts));
   return new Map([...by].map(([id, c]) => [id, measures(c)]));
 }
 
-/** Everyone's counters since `sinceMs`, a row per player, server and day, or hour (two days back at most). */
-export function* countsSince(db: Db, sinceMs: number, by: 'day' | 'hour' = 'day'): Generator<{ id: string; server: number; counts: Counts }> {
-  const rows = db.prepare(by === 'day' ? 'SELECT steam_id AS id, server, json FROM combat_days WHERE day >= ?' : 'SELECT steam_id AS id, server, json FROM combat_hours WHERE hour >= ?')
-    .iterate(sinceMs) as IterableIterator<{ id: string; server: number; json: string }>;
+/** From `since` to `until`, left out. `by`: which counters, the days or the hours (two days back at most). */
+export type Span = { since: number; until: number; by: 'day' | 'hour' };
+/** The last 30 days, today with them. */
+export const lastMonth = (nowMs: number): Span => ({ since: nowMs - PROFILE_DAYS * DAY_MS, until: nowMs + 1, by: 'day' });
+
+/** Everyone's counters over `span`, a row per player, server and day, or hour. */
+export function* countsIn(db: Db, { since, until, by }: Span): Generator<{ id: string; server: number; counts: Counts }> {
+  const rows = db.prepare(by === 'day' ? 'SELECT steam_id AS id, server, json FROM combat_days WHERE day >= ? AND day < ?' : 'SELECT steam_id AS id, server, json FROM combat_hours WHERE hour >= ? AND hour < ?')
+    .iterate(since, until) as IterableIterator<{ id: string; server: number; json: string }>;
   for (const r of rows) {
     // checked when it was written (recordCombat): checking each of these thousands of rows again takes longer than reading them
     const c = safeParse(r.json);
@@ -136,11 +141,13 @@ export function* countsSince(db: Db, sinceMs: number, by: 'day' | 'hour' = 'day'
   }
 }
 
-/** The counters of these players since `sinceMs`: all together, and day by day (every server). */
-export function daysOf(db: Db, steamIds: string[], sinceMs: number): Map<string, { all: Counts; days: Map<number, Counts> }> {
+/** The counters of these players over `span`: all together, and day by day, or hour by hour (every server). */
+export function daysOf(db: Db, steamIds: string[], { since, until, by }: Span): Map<string, { all: Counts; days: Map<number, Counts> }> {
   const out = new Map<string, { all: Counts; days: Map<number, Counts> }>();
-  const rows = db.prepare('SELECT day, steam_id AS id, json FROM combat_days WHERE steam_id IN (SELECT value FROM json_each(?)) AND day >= ? ORDER BY day')
-    .all(JSON.stringify(steamIds), sinceMs) as { day: number; id: string; json: string }[];
+  const rows = db.prepare(by === 'day'
+    ? 'SELECT day, steam_id AS id, json FROM combat_days WHERE steam_id IN (SELECT value FROM json_each(?)) AND day >= ? AND day < ? ORDER BY day'
+    : 'SELECT hour AS day, steam_id AS id, json FROM combat_hours WHERE steam_id IN (SELECT value FROM json_each(?)) AND hour >= ? AND hour < ? ORDER BY hour')
+    .all(JSON.stringify(steamIds), since, until) as { day: number; id: string; json: string }[];
   for (const r of rows) {
     const c = counts(safeParse(r.json));
     if (!c) continue;
@@ -154,9 +161,9 @@ export function daysOf(db: Db, steamIds: string[], sinceMs: number): Map<string,
 
 /** This player's shots of the last 30 days (or of what `all` holds), each measure placed among the players who have enough of them; null without any. `all`: the totals, when already read. */
 export function combatProfile(db: Db, steamId: string, nowMs: number, all?: Totals): CombatProfile | null {
-  const since = nowMs - PROFILE_DAYS * DAY_MS;
-  if (!all && !db.prepare('SELECT 1 FROM combat_days WHERE steam_id = ? AND day >= ? LIMIT 1').get(steamId, since)) return null;
-  all ??= totals(db, since);
+  const month = lastMonth(nowMs);
+  if (!all && !db.prepare('SELECT 1 FROM combat_days WHERE steam_id = ? AND day >= ? LIMIT 1').get(steamId, month.since)) return null;
+  all ??= totals(db, month);
   const mine = all.get(steamId);
   if (!mine) return null;
   const rows = MEASURES.flatMap((measure): CombatRow[] => {

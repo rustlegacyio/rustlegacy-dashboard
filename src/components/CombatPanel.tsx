@@ -3,11 +3,12 @@ import type { ReactNode } from 'react';
 import type { T } from '@/lib/i18n';
 import type { PlayerHref } from '@/lib/player-query';
 import { serverLabel } from '@/lib/server-label';
-import { DISTANCES, type Share, SHOT_PERIODS, type ShotDetail } from '@/lib/shot-detail';
+import { DISTANCES, isoDay, type Share, SHOT_PERIODS, type ShotDetail } from '@/lib/shot-detail';
 import type { ShotOpinion } from '@/lib/shot-opinion';
 import { EmptyState } from './EmptyState';
 import { Panel } from './Panel';
 import { PeriodNav } from './PeriodNav';
+import { ShotDates } from './ShotDates';
 import { FigureMark, ShotLine } from './ShotOpinion';
 import { segClass, segGroup } from './tab-class';
 
@@ -33,18 +34,21 @@ function Table({ title, note, cols, children, wide = false }: { title: string; n
 }
 
 /**
- * A player's shots: what they look like over 30 days on every server, then the figures of the chosen period and server, each placed
- * among the other players', and the same shots by server, weapon, distance and part of the body.
+ * A player's shots: what they look like over 30 days on every server, and over the chosen period when it is another; then the figures of
+ * that period and server, each placed among the other players', and the same shots by server, weapon, distance and part of the body.
  */
 export function CombatPanel({ detail, shots, doubt, names, href, t }: {
-  detail: ShotDetail; shots?: ShotOpinion | null; doubt?: boolean; names: Record<number, string>; href: PlayerHref; t: T;
+  detail: ShotDetail; /** Over 30 days. */ shots?: ShotOpinion | null; doubt?: boolean; names: Record<number, string>; href: PlayerHref; t: T;
 }) {
   const c = t.combat;
   const { period, server, servers, profile, byServer, byWeapon, distances, parts, countedSince } = detail;
-  // the opinion, and its word beside each figure, only stand for the whole
   const whole = period === '30d' && server === null;
-  const marks = whole && !!shots;
-  const kills = whole ? (shots?.figures ?? []).flatMap((f) => (typeof f.what === 'object' ? [{ ...f, what: f.what.text }] : [])) : [];
+  // an opinion, and its word beside each figure, only stand for every server
+  const opinion = server !== null ? null : whole ? shots : detail.opinion;
+  const kills = (opinion?.figures ?? []).flatMap((f) => (typeof f.what === 'object' ? [{ ...f, what: f.what.text }] : []));
+  const dates = new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  // the address without the dates: what their form has to keep
+  const kept = Object.fromEntries(new URLSearchParams(href({ shots: undefined, shotfrom: undefined, shotto: undefined }).split('?')[1]));
   const rank = (above: number | null, among: number) => above === null ? <span className="text-muted">{c.few}</span> : c.higher(t.num(Math.floor(above * 100)), among);
   const percent = (n: number) => new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 1 }).format(n);
   const share = (s: Share | null) => (!s?.of ? <span className="text-muted">—</span> : (
@@ -57,11 +61,12 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
   const hits = distances.reduce((s, d) => s + d.hits, 0), touched = parts.reduce((s, p) => s + p.hits, 0);
   const here = byServer.some((s) => server === null || s.server === server);
   return (
-    <Panel id="player-combat-title" title={c.title} icon="activity" aside={`${c.asides[period]} · ${server === null ? c.all : serverLabel(names, server)}`} className="lg:col-span-2">
+    <Panel id="player-combat-title" title={c.title} icon="activity" aside={`${period === 'custom' ? dates.formatRange(detail.from, detail.to) : c.asides[period]} · ${server === null ? c.all : serverLabel(names, server)}`} className="lg:col-span-2">
       <ShotLine o={shots} doubt={doubt} label={t.shotOpinion.column} scoped={!whole} t={t} />
       <p className="text-sm text-muted">{shots ? t.shotOpinion.explain : c.explain}</p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <PeriodNav periods={SHOT_PERIODS} current={period} href={(p) => href({ shots: p === '30d' ? undefined : p })} t={t} />
+        <PeriodNav periods={SHOT_PERIODS} current={period === 'custom' ? null : period} href={(p) => href({ shots: p === '30d' ? undefined : p, shotfrom: undefined, shotto: undefined })} t={t} />
+        <ShotDates from={isoDay(detail.from)} to={isoDay(detail.to)} oldest={isoDay(detail.oldest)} newest={isoDay(detail.newest)} chosen={period === 'custom'} hidden={kept} />
         {servers.length > 1 ? (
           <nav aria-label={c.server} className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-bold text-muted">{c.server}</span>
@@ -77,8 +82,9 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
           </nav>
         ) : null}
       </div>
+      <ShotLine o={detail.opinion} doubt={doubt} label={t.shotOpinion.chosen} title={t.shotOpinion.chosenExplain} t={t} />
       {countedSince === null ? null : <p className="text-sm">{c.countedSince(new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(countedSince))}</p>}
-      {!here ? <EmptyState title={c.noneTitle} reason={c.none} /> : null}
+      {!here ? <EmptyState title={c.noneTitle} reason={period === 'custom' && detail.to < detail.newest ? c.nonePast : c.none} /> : null}
       {here && (profile || kills.length) ? <div role="region" aria-label={c.title} tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse text-left text-base">
           <thead>
@@ -87,7 +93,7 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
               <th scope="col" className={`${HEAD} text-right`}>{c.value}</th>
               <th scope="col" className={`${HEAD} text-right`}>{c.sample}</th>
               <th scope="col" className={HEAD}>{c.rank}</th>
-              {marks ? <th scope="col" className="py-2 font-bold">{t.shotOpinion.column}</th> : null}
+              {opinion ? <th scope="col" className="py-2 font-bold">{t.shotOpinion.column}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -97,7 +103,7 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
                 <td className={`${CELL} font-bold`}>{percent(r.share)}</td>
                 <td className={`${CELL} text-sm`}>{c[r.unit](`${t.num(r.n)} / ${t.num(r.of)}`)}</td>
                 <td className="py-2 pr-3 text-sm">{rank(r.above, r.among)}</td>
-                {marks ? <td className="py-2 text-sm"><FigureMark f={shots.figures.find((f) => f.what === r.measure)} t={t} /></td> : null}
+                {opinion ? <td className="py-2 text-sm"><FigureMark f={opinion.figures.find((f) => f.what === r.measure)} t={t} /></td> : null}
               </tr>
             ))}
             {kills.map((f) => (

@@ -13,6 +13,8 @@ import { applyBatch } from '@/lib/ingest/apply';
 import { getShotDetail } from '@/lib/shot-detail';
 import { atLeast, envShotRules, parseShotRules, shotOpinions } from '@/lib/shot-opinion';
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/players/1', useRouter: () => ({ replace: () => {} }) }));
+
 const NOW = Date.UTC(2026, 11, 26, 12);
 const DAY = 86_400_000;
 const id = (n: number) => `765611900000${String(n).padStart(5, '0')}`;
@@ -68,6 +70,25 @@ describe('the opinion on shots', () => {
     const html = renderToStaticMarkup(createElement(CombatPanel, { detail: getShotDetail(db, id(1), undefined, undefined, NOW)!, shots: of(db), names: {}, href: () => '/', t: en }));
     expect(html).toContain('Nothing unusual');
     expect(html).toContain('1 / 1,000 readings');
+  });
+
+  it('judges the chosen dates by themselves, and says when they hold too few shots', () => {
+    const db = openDb(':memory:');
+    const day = (d: number) => Date.UTC(2026, 11, d);
+    shots(db, id(1), 5, 100, {}, day(20) + 1); shots(db, id(1), 29, 30, {}, day(22) + 1); shots(db, id(1), 1, 2, {}, day(24));
+    const on = (a: number, b: number) => shotOpinions(db, [id(1)], NOW, RULES, { since: day(a), until: day(b + 1), by: 'day' }).get(id(1))!;
+    expect(on(20, 21)).toMatchObject({ level: 'nothing', figures: [{ what: 'heads', n: 5, of: 100 }] });
+    expect(on(22, 23)).toMatchObject({ level: 'first', why: [{ n: 29, of: 30, day: null }] });
+    // the last day is in, the one after is not
+    expect(on(20, 22)).toMatchObject({ level: 'first', why: [{ n: 29, of: 30, day: day(22) }] });
+    expect(on(24, 25)).toMatchObject({ level: 'few', why: [{ n: 1, of: 2 }] });
+    expect(on(10, 12)).toMatchObject({ level: 'few', seen: false, why: [] });
+    // the kills follow the dates, and what was read for others is not reused
+    kills(db, id(2), 'head', 6);
+    const slain = (a: number, b: number) => shotOpinions(db, [id(2)], NOW, RULES, { since: day(a), until: day(b + 1), by: 'day' }).get(id(2))!;
+    expect(slain(26, 26).figures).toMatchObject([{ what: { text: 'Kills in the head' }, n: 6, of: 6 }]);
+    expect(slain(24, 25)).toMatchObject({ figures: [], seen: false });
+    expect(of(db, id(2)).figures).toHaveLength(1);
   });
 
   it('sees the one day that is not like the others', () => {

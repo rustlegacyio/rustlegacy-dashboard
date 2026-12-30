@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Counts, combatProfile, daysOf, type Measure, MEASURES, measures, totals, type Totals } from './combat';
+import { type Counts, combatProfile, daysOf, lastMonth, type Measure, MEASURES, measures, type Span, totals, type Totals } from './combat';
 import { withoutPlaces } from './auth/role';
 import type { Db } from './db/client';
 import { parseFeedbackDetail } from './feedback-detail';
@@ -10,8 +10,8 @@ import { killOf } from './watch-rules';
 /**
  * What a player's shots look like: suspicious, worth a look, those of a good player, usual, or too few to tell. Only the way they shoot,
  * nothing on walls, flying or loot; never evidence, never a ban. What is usual and what is not is in the file $DATA_DIR/shot-rules.txt,
- * never in this repository; no file, no opinion. One rule a line, `kind;key=value;…`:
- * - `shots`: a `measure` of the game's counters (combat.ts), over the 30 days and on each day by itself;
+ * never in this repository; no file, no opinion. It is drawn from the last 30 days, or from the dates one chooses. One rule a line, `kind;key=value;…`:
+ * - `shots`: a `measure` of the game's counters (combat.ts), over all of them and on each day by itself;
  * - `kills`: of the kills with one of the `weapon`s, those that hit one of `hit` (starts of the words); the servers of `skip` left out;
  * - `duels`: of the kills and deaths between players, their kills;
  * - `line`: a line of the anti-cheat that holds `text` gives `level` (look or first).
@@ -36,11 +36,9 @@ type Judged = Exclude<ShotLevel, 'few'>;
 export type ShotFigure = {
   what: Measure | { text: string }; n: number; of: number; usual: number; level: Judged; base: boolean; day: number | null; above: number | null; among: number;
 };
-/** `figures`: all that could be judged over the 30 days; `why`: those the level comes from; `lines`: the anti-cheat's words; `reports`: how many players reported them, when that is one of the signs; `seen`: they fought at all. */
+/** `figures`: all that could be judged over the whole period; `why`: those the level comes from; `lines`: the anti-cheat's words; `reports`: how many players reported them, when that is one of the signs; `seen`: they fought at all. */
 export type ShotOpinion = { level: ShotLevel; why: ShotFigure[]; lines: string[]; reports?: { by: number; hours: number }; figures: ShotFigure[]; seen: boolean };
 
-const DAY_MS = 86_400_000;
-const DAYS = 30;
 const FEW = 20;
 const LINE = /\[AntiCheat\] .+? \((\d{17})\) (.*)$/;
 
@@ -92,16 +90,19 @@ function judge(r: Lines, n: number, of: number): Judged {
   return sure >= r.first ? 'first' : sure >= r.look ? 'look' : sure >= r.good ? 'good' : 'nothing';
 }
 
-/** For each rule on kills, each player's [those that count, all]. Every death of 30 days is read: kept a minute. */
+/** For each rule on kills, each player's [those that count, all]. Every death of the period is read: kept a minute. `chosen`: null for the last 30 days. */
 type KillShares = Map<string, [number, number]>[];
-const kept = new WeakMap<Db, { at: number; key: string; shares: KillShares }>();
-function killShares(db: Db, rules: (KillShareRule | DuelRule)[], nowMs: number): KillShares {
-  const key = JSON.stringify(rules);
-  const old = kept.get(db);
-  if (old && old.key === key && Math.abs(nowMs - old.at) < 60_000) return old.shares;
+const kept = new WeakMap<Db, Map<string, { at: number; shares: KillShares }>>();
+function killShares(db: Db, rules: (KillShareRule | DuelRule)[], nowMs: number, chosen: Span | null): KillShares {
+  const key = JSON.stringify([rules, chosen]);
+  const old = kept.get(db) ?? kept.set(db, new Map()).get(db)!;
+  for (const [k, v] of old) if (Math.abs(nowMs - v.at) >= 60_000) old.delete(k);
+  const same = old.get(key);
+  if (same) return same.shares;
+  const { since, until } = chosen ?? lastMonth(nowMs);
   const shares: KillShares = rules.map(() => new Map());
-  const rows = db.prepare("SELECT server, actor_id AS victim, detail FROM events WHERE kind = 'DEATH' AND ts >= ? AND ts <= ? AND detail LIKE '%by=player %'")
-    .iterate(nowMs - DAYS * DAY_MS, nowMs) as IterableIterator<{ server: number; victim: string | null; detail: string }>;
+  const rows = db.prepare("SELECT server, actor_id AS victim, detail FROM events WHERE kind = 'DEATH' AND ts >= ? AND ts < ? AND detail LIKE '%by=player %'")
+    .iterate(since, until) as IterableIterator<{ server: number; victim: string | null; detail: string }>;
   for (const row of rows) {
     const k = killOf(row.detail);
     if (!k || !row.victim || k.killer === row.victim) continue;
@@ -116,14 +117,14 @@ function killShares(db: Db, rules: (KillShareRule | DuelRule)[], nowMs: number):
       else if (r.weapon.includes(k.weapon)) count(k.killer, r.hit.some((h) => k.hit.startsWith(h)));
     });
   }
-  kept.set(db, { at: nowMs, key, shares });
+  old.set(key, { at: nowMs, shares });
   return shares;
 }
 
-/** The most players who reported each of `ids` within `hours` of one another, over the 30 days. */
-function reporters(db: Db, ids: string[], rule: SeveralRule, nowMs: number): Map<string, number> {
-  const rows = db.prepare("SELECT ts, actor_id AS id, detail FROM events WHERE kind = 'FEEDBACK' AND ts >= ? AND ts <= ? ORDER BY ts, id")
-    .all(nowMs - DAYS * DAY_MS, nowMs) as { ts: number; id: string | null; detail: string }[];
+/** The most players who reported each of `ids` within `hours` of one another. */
+function reporters(db: Db, ids: string[], rule: SeveralRule, { since, until }: Span): Map<string, number> {
+  const rows = db.prepare("SELECT ts, actor_id AS id, detail FROM events WHERE kind = 'FEEDBACK' AND ts >= ? AND ts < ? ORDER BY ts, id")
+    .all(since, until) as { ts: number; id: string | null; detail: string }[];
   const by = new Map(ids.map((id) => [id, [] as { ts: number; from: string }[]]));
   for (const r of rows) {
     const f = parseFeedbackDetail(r.detail);
@@ -134,17 +135,18 @@ function reporters(db: Db, ids: string[], rule: SeveralRule, nowMs: number): Map
 
 const rank = (l: ShotLevel) => SHOT_LEVELS.indexOf(l);
 
-/** The opinion on each of these players' shots; empty without rules. */
-export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: ShotRules = envShotRules()): Map<string, ShotOpinion> {
+/** The opinion on each of these players' shots, over the last 30 days or over `chosen`; empty without rules. */
+export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: ShotRules = envShotRules(), chosen: Span | null = null): Map<string, ShotOpinion> {
   if (rules.length === 0 || steamIds.length === 0) return new Map();
+  const span = chosen ?? lastMonth(nowMs);
   const onShots = rules.filter((r) => r.kind === 'shots');
   const onKills = rules.filter((r) => r.kind === 'kills' || r.kind === 'duels');
   const onLines = rules.filter((r) => r.kind === 'line');
-  const shares = onKills.length ? killShares(db, onKills, nowMs) : [];
+  const shares = onKills.length ? killShares(db, onKills, nowMs, chosen) : [];
   const name = (what: ShotFigure['what']) => (typeof what === 'string' ? what : what.text);
   const looks = new Map<string, number>([...onShots.map((r): [string, number] => [r.measure, r.look]), ...onKills.map((r): [string, number] => [r.text, r.look])]);
   const ranked = new Set(onKills.filter((r) => r.good < Infinity).map((r) => r.text));
-  const lines = (onLines.length || rules.some((r) => r.kind === 'several') ? allAntiCheatLines(db, nowMs - DAYS * DAY_MS) : []).flatMap((l) => {
+  const lines = (onLines.length || rules.some((r) => r.kind === 'several') ? allAntiCheatLines(db, span.since, undefined, span.until) : []).flatMap((l) => {
     const m = LINE.exec(l.line);
     return m ? [{ id: m[1], what: m[2] }] : [];
   });
@@ -152,7 +154,7 @@ export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: S
   // read once, and only when someone is called good
   let all: Totals | undefined;
   let reported: Map<string, number> | undefined;
-  const days = daysOf(db, steamIds, nowMs - DAYS * DAY_MS);
+  const days = daysOf(db, steamIds, span);
 
   return new Map([...new Set(steamIds)].map((id): [string, ShotOpinion] => {
     const figures: ShotFigure[] = [];
@@ -171,7 +173,7 @@ export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: S
     if (theirs) {
       shots(theirs.all, null, figures);
       // someone who starts to cheat today would hide behind a month of honest shots
-      if (theirs.days.size > 1) for (const [day, counts] of theirs.days) shots(counts, day, ofDays);
+      if (span.by === 'day' && theirs.days.size > 1) for (const [day, counts] of theirs.days) shots(counts, day, ofDays);
     }
     onKills.forEach((r, i) => {
       const [n, of] = shares[i].get(id) ?? [0, 0];
@@ -198,13 +200,13 @@ export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: S
     const good = figures.filter((f) => f.level === 'good');
     if (good.length && several) {
       const raw = figures.filter((f) => f.n / f.of >= (looks.get(name(f.what)) ?? Infinity));
-      const placed = combatProfile(db, id, nowMs, (all ??= totals(db, nowMs - DAYS * DAY_MS)))?.rows ?? [];
+      const placed = combatProfile(db, id, nowMs, (all ??= totals(db, span)))?.rows ?? [];
       const high = [
         ...placed.filter((r) => several.measure.includes(r.measure) && r.n > 0 && (r.above ?? 0) >= several.top).map((r) => r.measure as string),
         ...figures.filter((f) => typeof f.what === 'object' && ranked.has(f.what.text) && (f.above ?? 0) >= several.top).map((f) => name(f.what)),
       ];
       const line = lines.find((x) => x.id === id && x.what.includes(several.text));
-      const by = (reported ??= reporters(db, steamIds, several, nowMs)).get(id) ?? 0;
+      const by = (reported ??= reporters(db, steamIds, several, span)).get(id) ?? 0;
       if ([raw.length > 0, high.length >= 2, !!line, by >= several.reports].filter(Boolean).length >= several.count) {
         return [id, {
           level: 'look', why: figures.filter((f) => raw.includes(f) || (high.length >= 2 && high.includes(name(f.what)))), lines: line ? [withoutPlaces(line.what)] : [],

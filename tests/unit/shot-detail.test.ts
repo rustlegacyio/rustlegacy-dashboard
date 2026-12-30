@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CombatPanel } from '@/components/CombatPanel';
 import { openDb, type Db } from '@/lib/db/client';
 import { migrate } from '@/lib/db/migrate';
@@ -8,6 +8,9 @@ import en from '@/lib/i18n/en';
 import { applyBatch } from '@/lib/ingest/apply';
 import { playerQuery } from '@/lib/player-query';
 import { getShotDetail } from '@/lib/shot-detail';
+import { parseShotRules } from '@/lib/shot-opinion';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/players/1', useRouter: () => ({ replace: () => {} }) }));
 
 // just after midnight UTC: the day that begins holds nothing of the evening
 const NOW = Date.UTC(2026, 11, 26, 0, 30);
@@ -44,6 +47,38 @@ describe('shots by period and server', () => {
     expect(fired('7d')).toEqual([['M4', 150], ['P250', 30], ['Hatchet', 0]]);
     expect(fired()).toEqual([['M4', 150], ['P250', 30], ['Shotgun', 10], ['Hatchet', 0]]);
     expect(of(db, 'nonsense')).toMatchObject({ period: '30d', params: { shots: undefined } });
+  });
+
+  it('follows the dates chosen, both of them shown', () => {
+    const db = filled();
+    const on = (from?: unknown, to?: unknown, period?: string) => getShotDetail(db, id(1), period, undefined, NOW, { from, to })!;
+    const fired = (from?: unknown, to?: unknown) => on(from, to).byWeapon.filter((w) => w.shots).map((w) => [w.weapon, w.shots]);
+    // P250 on the 21st, 0:30; M4 on the 24th, 0:30, then on the 25th, 22:30
+    expect(fired('2026-12-21', '2026-12-24')).toEqual([['M4', 50], ['P250', 30]]);
+    expect(fired('2026-12-22', '2026-12-23')).toEqual([]);
+    expect(fired('2026-12-24', '2026-12-24')).toEqual([['M4', 50]]);
+    expect(on('2026-12-24', '2026-12-24').byWeapon).toMatchObject([{ weapon: 'M4', kills: 1, headKills: 0 }]);
+    expect(on('2026-12-24', '2026-12-24', '24h')).toMatchObject({ period: 'custom', params: { shots: undefined, shotfrom: '2026-12-24', shotto: '2026-12-24' } });
+    expect(fired('2026-12-24', '2026-12-21')).toEqual(fired('2026-12-21', '2026-12-24'));
+    expect(on('2026-12-25').params).toMatchObject({ shotfrom: '2026-12-25', shotto: '2026-12-26' });
+    expect(on('2020-01-01', '2030-01-01').params).toMatchObject({ shotfrom: '2025-12-27', shotto: '2026-12-26' });
+    for (const bad of ['2026-02-30', 'x', '', ['2026-12-24'], undefined]) expect(on(bad, '2026-12-24')).toMatchObject({ period: '30d' });
+    // older than 30 days: the shots, and the server they were fired on
+    expect(on('2026-11-10', '2026-11-20')).toMatchObject({ servers: [1, 3, 7], byServer: [{ server: 7, shots: 999 }] });
+  });
+
+  it('compares with the others over the same dates, and gives the opinion on them alone', () => {
+    const db = filled();
+    for (let i = 10; i < 30; i++) { shoot(db, id(i), 'M4', 100, 20, 5, HOUR); shoot(db, id(i), 'M4', 100, 60, 5, 2 * DAY); }
+    const rules = parseShotRules('shots;measure=accuracy;min=60;usual=0.1;look=0.2;base=1');
+    const on = (from: string, to: string) => getShotDetail(db, id(1), undefined, undefined, NOW, { from, to }, rules)!;
+    expect(on('2026-12-25', '2026-12-25').byWeapon[0].accuracy).toEqual({ n: 40, of: 100, usual: 0.2 });
+    expect(on('2026-12-24', '2026-12-24').byWeapon[0].accuracy).toEqual({ n: 10, of: 50, usual: 0.6 });
+    expect(on('2026-12-25', '2026-12-25')).toMatchObject({ opinion: { level: 'look' }, profile: { rows: [{ measure: 'heads' }, { measure: 'accuracy', above: 1, among: 20 }, { measure: 'refused' }] } });
+    // 50 shots: neither a rank nor an opinion
+    expect(on('2026-12-24', '2026-12-24')).toMatchObject({ opinion: { level: 'few' }, profile: null });
+    expect(getShotDetail(db, id(1), '30d', undefined, NOW, {}, rules)!.opinion).toBeNull();
+    expect(getShotDetail(db, id(1), '24h', undefined, NOW, {}, rules)!.opinion).toMatchObject({ level: 'look', figures: [{ n: 40, of: 100 }] });
   });
 
   it('follows the server, and offers those of the last 30 days', () => {
@@ -97,6 +132,12 @@ describe('shots by period and server', () => {
     expect(html('7d', '3')).toContain(`/players/${id(1)}?chat=public&amp;shots=24h&amp;shotserver=3`);
     expect(html('7d', '3')).toContain(`/players/${id(1)}?chat=public&amp;shotserver=3`);
     expect(html('24h', '3')).toContain('No shots over this period');
+    const detail = getShotDetail(db, id(1), undefined, '3', NOW, { from: '2026-12-22', to: '2026-12-23' })!;
+    const dated = renderToStaticMarkup(createElement(CombatPanel, { detail, names: { 3: 'EU #3' }, href: playerQuery(id(1), { chat: 'public', ...detail.params }), t: en }));
+    expect(dated).toMatch(/22\D+23 December 2026/);
+    expect(dated).toContain(`/players/${id(1)}?chat=public&amp;shots=7d&amp;shotserver=3`);
+    expect(dated).toContain('They neither fired nor fought on these dates');
+    expect(dated).toContain('<input type="hidden" name="chat" value="public"/><input type="hidden" name="shotserver" value="3"/>');
   });
 
   it("starts with today's shots when the hours are new", () => {

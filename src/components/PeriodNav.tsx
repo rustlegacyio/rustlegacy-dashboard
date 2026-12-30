@@ -4,8 +4,8 @@ import { segClass, segGroup } from './tab-class';
 
 type PeriodKey = keyof T['periods'];
 
-/** Segmented period picker shared by the screens whose period lives in the URL. */
-export function PeriodNav<P extends PeriodKey>({ periods, current, href, t }: { periods: readonly { value: P }[]; current: P; href: (period: P) => string; t: T }) {
+/** Segmented period picker shared by the screens whose period lives in the URL. `current`: null when the screen shows other dates. */
+export function PeriodNav<P extends PeriodKey>({ periods, current, href, t }: { periods: readonly { value: P }[]; current: P | null; href: (period: P) => string; t: T }) {
   return (
     <nav aria-label={t.common.period} className="flex items-center gap-2">
       <span className="text-sm font-bold text-muted">{t.common.period}</span>

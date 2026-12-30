@@ -36,7 +36,7 @@ export function PlayerCard({ view, chat, shotDetail = null, banParam, country = 
   view: PlayerView;
   /** Their messages and commands; `banParam`: `?ban=` of the page, for the links that must keep it. */
   chat: PlayerChat; banParam?: string;
-  /** Their shots over the chosen period and server; null when they fired none in 30 days. */
+  /** Their shots over the chosen period and server; null when they never fired. */
   shotDetail?: ShotDetail | null;
   country?: string | null; gameBan?: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
   /** The page was opened on the ban form (`?ban=`), with what it was opened from. */
