@@ -3,12 +3,12 @@ import type { ReactNode } from 'react';
 import type { T } from '@/lib/i18n';
 import type { PlayerHref } from '@/lib/player-query';
 import { serverLabel } from '@/lib/server-label';
-import { DISTANCES, isoDay, type Share, SHOT_PERIODS, type ShotDetail } from '@/lib/shot-detail';
+import { DISTANCES, type Share, SHOT_PERIODS, type ShotDetail } from '@/lib/shot-detail';
 import type { ShotOpinion } from '@/lib/shot-opinion';
 import { EmptyState } from './EmptyState';
 import { Panel } from './Panel';
 import { PeriodNav } from './PeriodNav';
-import { ShotDates } from './ShotDates';
+import { LocalRange, ShotDates } from './ShotDates';
 import { FigureMark, ShotLine } from './ShotOpinion';
 import { segClass, segGroup } from './tab-class';
 
@@ -46,9 +46,6 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
   // an opinion, and its word beside each figure, only stand for every server
   const opinion = server !== null ? null : whole ? shots : detail.opinion;
   const kills = (opinion?.figures ?? []).flatMap((f) => (typeof f.what === 'object' ? [{ ...f, what: f.what.text }] : []));
-  const dates = new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  // the address without the dates: what their form has to keep
-  const kept = Object.fromEntries(new URLSearchParams(href({ shots: undefined, shotfrom: undefined, shotto: undefined }).split('?')[1]));
   const rank = (above: number | null, among: number) => above === null ? <span className="text-muted">{c.few}</span> : c.higher(t.num(Math.floor(above * 100)), among);
   const percent = (n: number) => new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 1 }).format(n);
   const share = (s: Share | null) => (!s?.of ? <span className="text-muted">—</span> : (
@@ -61,12 +58,12 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
   const hits = distances.reduce((s, d) => s + d.hits, 0), touched = parts.reduce((s, p) => s + p.hits, 0);
   const here = byServer.some((s) => server === null || s.server === server);
   return (
-    <Panel id="player-combat-title" title={c.title} icon="activity" aside={`${period === 'custom' ? dates.formatRange(detail.from, detail.to) : c.asides[period]} · ${server === null ? c.all : serverLabel(names, server)}`} className="lg:col-span-2">
+    <Panel id="player-combat-title" title={c.title} icon="activity" aside={<>{period === 'custom' ? <LocalRange from={detail.from} to={detail.to} /> : c.asides[period]}{` · ${server === null ? c.all : serverLabel(names, server)}`}</>} className="lg:col-span-2">
       <ShotLine o={shots} doubt={doubt} label={t.shotOpinion.column} scoped={!whole} t={t} />
       <p className="text-sm text-muted">{shots ? t.shotOpinion.explain : c.explain}</p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <PeriodNav periods={SHOT_PERIODS} current={period === 'custom' ? null : period} href={(p) => href({ shots: p === '30d' ? undefined : p, shotfrom: undefined, shotto: undefined })} t={t} />
-        <ShotDates from={isoDay(detail.from)} to={isoDay(detail.to)} oldest={isoDay(detail.oldest)} newest={isoDay(detail.newest)} chosen={period === 'custom'} hidden={kept} />
+        <ShotDates from={detail.from} to={detail.to} oldest={detail.oldest} newest={detail.newest} chosen={period === 'custom'} wholeDaysBefore={detail.wholeDaysBefore} />
         {servers.length > 1 ? (
           <nav aria-label={c.server} className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-bold text-muted">{c.server}</span>

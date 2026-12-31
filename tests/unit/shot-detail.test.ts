@@ -58,13 +58,41 @@ describe('shots by period and server', () => {
     expect(fired('2026-12-22', '2026-12-23')).toEqual([]);
     expect(fired('2026-12-24', '2026-12-24')).toEqual([['M4', 50]]);
     expect(on('2026-12-24', '2026-12-24').byWeapon).toMatchObject([{ weapon: 'M4', kills: 1, headKills: 0 }]);
-    expect(on('2026-12-24', '2026-12-24', '24h')).toMatchObject({ period: 'custom', params: { shots: undefined, shotfrom: '2026-12-24', shotto: '2026-12-24' } });
+    expect(on('2026-12-24', '2026-12-24', '24h')).toMatchObject({ period: 'custom', params: { shots: undefined, shotfrom: '2026-12-24T00', shotto: '2026-12-25T00' } });
     expect(fired('2026-12-24', '2026-12-21')).toEqual(fired('2026-12-21', '2026-12-24'));
-    expect(on('2026-12-25').params).toMatchObject({ shotfrom: '2026-12-25', shotto: '2026-12-26' });
-    expect(on('2020-01-01', '2030-01-01').params).toMatchObject({ shotfrom: '2025-12-27', shotto: '2026-12-26' });
-    for (const bad of ['2026-02-30', 'x', '', ['2026-12-24'], undefined]) expect(on(bad, '2026-12-24')).toMatchObject({ period: '30d' });
+    expect(on('2026-12-25').params).toMatchObject({ shotfrom: '2026-12-25T00', shotto: '2026-12-26T01' });
+    expect(on('2020-01-01', '2030-01-01').params).toMatchObject({ shotfrom: '2025-12-27T00', shotto: '2026-12-26T01' });
+    for (const bad of ['2026-02-30', '2026-12-24T24', '2026-12-24T5', 'x', '', ['2026-12-24'], undefined]) expect(on(bad, '2026-12-24')).toMatchObject({ period: '30d' });
     // older than 30 days: the shots, and the server they were fired on
     expect(on('2026-11-10', '2026-11-20')).toMatchObject({ servers: [1, 3, 7], byServer: [{ server: 7, shots: 999 }] });
+  });
+
+  it('follows the hours chosen, the last one left out', () => {
+    const db = openDb(':memory:');
+    // NOW is the 26th, 0:30: shots at 0:30 today, 23:30, 22:30 and 19:30 on the 25th, 12:30 on the 24th, 20:30 on the 23rd
+    [[0, 1], [1, 2], [2, 4], [5, 8], [36, 16], [52, 32]].forEach(([h, s]) => shoot(db, id(1), 'M4', s, 0, 0, h * HOUR));
+    kill(db, id(1), id(2), 'M4', 'head', 2 * HOUR);
+    const on = (from: string, to?: string) => getShotDetail(db, id(1), undefined, undefined, NOW, { from, to })!;
+    const m4 = (from: string, to?: string) => { const w = on(from, to).byWeapon[0]; return [w?.shots ?? 0, w?.kills ?? 0]; };
+    expect(m4('2026-12-25T22', '2026-12-25T23')).toEqual([4, 1]);
+    expect(m4('2026-12-25T23', '2026-12-26T01')).toEqual([3, 0]);
+    expect(m4('2026-12-25T20', '2026-12-25T22')).toEqual([0, 0]);
+    expect(m4('2026-12-25T19')).toEqual([15, 1]);
+    // whole days in the middle, hours at both ends: nothing twice, nothing left out
+    expect(m4('2026-12-23T20', '2026-12-25T23')).toEqual([60, 1]);
+    expect(m4('2026-12-23T21', '2026-12-26T00')).toEqual([30, 1]);
+    expect(on('2026-12-25T22', '2026-12-25T23')).toMatchObject({ wholeDaysBefore: null, from: Date.UTC(2026, 11, 25, 22), to: Date.UTC(2026, 11, 25, 23) });
+    // the same hour twice is that hour
+    expect(m4('2026-12-25T22', '2026-12-25T22')).toEqual([4, 1]);
+
+    // hours known from the 25th, 19:00 only: before, whole days, and it says so
+    db.prepare('DELETE FROM combat_hours WHERE hour < ?').run(Date.UTC(2026, 11, 25, 19));
+    const shown = (from: string, to: string) => { const d = on(from, to); return [d.params.shotfrom, d.params.shotto, d.byWeapon[0]?.shots ?? 0, d.wholeDaysBefore !== null]; };
+    expect(shown('2026-12-25T19', '2026-12-25T23')).toEqual(['2026-12-25T19', '2026-12-25T23', 12, false]);
+    expect(shown('2026-12-24T23', '2026-12-25T23')).toEqual(['2026-12-25T00', '2026-12-26T00', 14, true]);
+    expect(shown('2026-12-23T17', '2026-12-24T01')).toEqual(['2026-12-23T00', '2026-12-24T00', 32, true]);
+    expect(shown('2026-12-24T00', '2026-12-25T00')).toEqual(['2026-12-24T00', '2026-12-25T00', 16, false]);
+    expect(on('2026-12-23T17', '2026-12-24T01').wholeDaysBefore).toBe(Date.UTC(2026, 11, 25, 19));
   });
 
   it('compares with the others over the same dates, and gives the opinion on them alone', () => {
@@ -134,10 +162,10 @@ describe('shots by period and server', () => {
     expect(html('24h', '3')).toContain('No shots over this period');
     const detail = getShotDetail(db, id(1), undefined, '3', NOW, { from: '2026-12-22', to: '2026-12-23' })!;
     const dated = renderToStaticMarkup(createElement(CombatPanel, { detail, names: { 3: 'EU #3' }, href: playerQuery(id(1), { chat: 'public', ...detail.params }), t: en }));
-    expect(dated).toMatch(/22\D+23 December 2026/);
+    expect(dated).toMatch(/22 Dec 2026, 01:00.*24 Dec 2026, 01:00 CET/);
+    expect(dated).toContain('name="from" value="2026-12-22"');
     expect(dated).toContain(`/players/${id(1)}?chat=public&amp;shots=7d&amp;shotserver=3`);
     expect(dated).toContain('They neither fired nor fought on these dates');
-    expect(dated).toContain('<input type="hidden" name="chat" value="public"/><input type="hidden" name="shotserver" value="3"/>');
   });
 
   it("starts with today's shots when the hours are new", () => {

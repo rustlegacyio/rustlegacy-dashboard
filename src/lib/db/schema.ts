@@ -367,7 +367,7 @@ CREATE TABLE IF NOT EXISTS combat_days (
   PRIMARY KEY (day, steam_id, server)
 );
 CREATE INDEX IF NOT EXISTS idx_combat_days_player ON combat_days (steam_id);
--- The same by hour, kept two days: a UTC day that has just begun says nothing of the last 24 hours.
+-- The same by hour, kept 30 days: for the last 24 hours, and the hours one chooses.
 CREATE TABLE IF NOT EXISTS combat_hours (
   hour INTEGER NOT NULL,
   steam_id TEXT NOT NULL,

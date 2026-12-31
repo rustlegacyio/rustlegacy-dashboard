@@ -4,7 +4,7 @@ import { isRecord, safeParse } from './queries/util';
 
 /**
  * What each player's shots add up to. An official server sends a `[Combat] {"id","d"}` line per player every few minutes: counters
- * since the last one, added here into one row per day, and one per hour for the last two days. Figures to compare players with one another, never a verdict.
+ * since the last one, added here into one row per day (kept a year), and one per hour (kept 30 days, retention.ts). Figures to compare players with one another, never a verdict.
  *
  * d.w[weapon]: s shots, p 1 or more = pellets, h hits on players, b hits on bots, bh those on a bot's head,
  *   z where players were hit [head, chest, torso, hip, arms, legs, no part, part refused], r hits by distance [<10, <20, <40, <80, 80+ m], rh those on the head
@@ -125,15 +125,24 @@ export function totals(db: Db, span: Span): Totals {
   return new Map([...by].map(([id, c]) => [id, measures(c)]));
 }
 
-/** From `since` to `until`, left out. `by`: which counters, the days or the hours (two days back at most). */
-export type Span = { since: number; until: number; by: 'day' | 'hour' };
-/** The last 30 days, today with them. */
-export const lastMonth = (nowMs: number): Span => ({ since: nowMs - PROFILE_DAYS * DAY_MS, until: nowMs + 1, by: 'day' });
+/** From `since` to `until`, left out: whole UTC hours. */
+export type Span = { since: number; until: number };
+const midnight = (ms: number) => Math.ceil(ms / DAY_MS) * DAY_MS;
+/** The last 30 days, from a midnight UTC, today with them. */
+export const lastMonth = (nowMs: number): Span => ({ since: midnight(nowMs - PROFILE_DAYS * DAY_MS), until: midnight(nowMs + 1) });
+
+/** What to read for `span`: the UTC days it holds whole in the days, what is left at each end in the hours. */
+function reads({ since, until }: Span): { days: [number, number]; hours: [number, number, number, number] } {
+  const a = midnight(since), b = Math.floor(until / DAY_MS) * DAY_MS;
+  return a <= b ? { days: [a, b], hours: [since, a, b, until] } : { days: [0, 0], hours: [since, until, 0, 0] };
+}
+const IN_HOURS = '((hour >= ? AND hour < ?) OR (hour >= ? AND hour < ?))';
 
 /** Everyone's counters over `span`, a row per player, server and day, or hour. */
-export function* countsIn(db: Db, { since, until, by }: Span): Generator<{ id: string; server: number; counts: Counts }> {
-  const rows = db.prepare(by === 'day' ? 'SELECT steam_id AS id, server, json FROM combat_days WHERE day >= ? AND day < ?' : 'SELECT steam_id AS id, server, json FROM combat_hours WHERE hour >= ? AND hour < ?')
-    .iterate(since, until) as IterableIterator<{ id: string; server: number; json: string }>;
+export function* countsIn(db: Db, span: Span): Generator<{ id: string; server: number; counts: Counts }> {
+  const { days, hours } = reads(span);
+  const rows = db.prepare(`SELECT steam_id AS id, server, json FROM combat_days WHERE day >= ? AND day < ? UNION ALL SELECT steam_id, server, json FROM combat_hours WHERE ${IN_HOURS}`)
+    .iterate(...days, ...hours) as IterableIterator<{ id: string; server: number; json: string }>;
   for (const r of rows) {
     // checked when it was written (recordCombat): checking each of these thousands of rows again takes longer than reading them
     const c = safeParse(r.json);
@@ -141,22 +150,23 @@ export function* countsIn(db: Db, { since, until, by }: Span): Generator<{ id: s
   }
 }
 
-/** The counters of these players over `span`: all together, and day by day, or hour by hour (every server). */
-export function daysOf(db: Db, steamIds: string[], { since, until, by }: Span): Map<string, { all: Counts; days: Map<number, Counts> }> {
-  const out = new Map<string, { all: Counts; days: Map<number, Counts> }>();
-  const rows = db.prepare(by === 'day'
-    ? 'SELECT day, steam_id AS id, json FROM combat_days WHERE steam_id IN (SELECT value FROM json_each(?)) AND day >= ? AND day < ? ORDER BY day'
-    : 'SELECT hour AS day, steam_id AS id, json FROM combat_hours WHERE steam_id IN (SELECT value FROM json_each(?)) AND hour >= ? AND hour < ? ORDER BY hour')
-    .all(JSON.stringify(steamIds), since, until) as { day: number; id: string; json: string }[];
+/** The counters of these players over `span`, every server: all together, and those of each day it holds whole; `parts`: how many days that makes, the cut ones too. */
+export function daysOf(db: Db, steamIds: string[], span: Span): Map<string, { all: Counts; days: Map<number, Counts>; parts: number }> {
+  const { days, hours } = reads(span);
+  const ids = JSON.stringify(steamIds), ours = 'steam_id IN (SELECT value FROM json_each(?))';
+  const rows = db.prepare(`SELECT day, 1 AS whole, steam_id AS id, json FROM combat_days WHERE ${ours} AND day >= ? AND day < ?
+    UNION ALL SELECT hour, 0, steam_id, json FROM combat_hours WHERE ${ours} AND ${IN_HOURS} ORDER BY 1`)
+    .all(ids, ...days, ids, ...hours) as { day: number; whole: 0 | 1; id: string; json: string }[];
+  const out = new Map<string, { all: Counts; days: Map<number, Counts>; parts: Set<number> }>();
   for (const r of rows) {
     const c = counts(safeParse(r.json));
     if (!c) continue;
-    const p = out.get(r.id);
-    if (!p) { out.set(r.id, { all: c, days: new Map([[r.day, c]]) }); continue; }
+    const p = out.get(r.id) ?? out.set(r.id, { all: {}, days: new Map(), parts: new Set() }).get(r.id)!;
     p.all = addCounts(p.all, c);
-    p.days.set(r.day, addCounts(p.days.get(r.day), c));
+    p.parts.add(Math.floor(r.day / DAY_MS));
+    if (r.whole) p.days.set(r.day, addCounts(p.days.get(r.day), c));
   }
-  return out;
+  return new Map([...out].map(([id, p]) => [id, { ...p, parts: p.parts.size }]));
 }
 
 /** This player's shots of the last 30 days (or of what `all` holds), each measure placed among the players who have enough of them; null without any. `all`: the totals, when already read. */

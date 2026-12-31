@@ -19,7 +19,7 @@ function offsetAt(ms: number, tz: string): number {
 }
 
 /** UTC instant at which the wall clock of `tz` reads y-m-d hour:minute. */
-function wallToUtc(y: number, m: number, d: number, hour: number, minute: number, tz: string): number {
+export function wallToUtc(y: number, m: number, d: number, hour: number, minute: number, tz: string): number {
   const local = Date.UTC(y, m, d, hour, minute);
   return local - offsetAt(local - offsetAt(local, tz), tz);
 }

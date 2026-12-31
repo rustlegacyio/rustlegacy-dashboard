@@ -10,8 +10,8 @@ import { killOf } from './watch-rules';
 /**
  * What a player's shots look like: suspicious, worth a look, those of a good player, usual, or too few to tell. Only the way they shoot,
  * nothing on walls, flying or loot; never evidence, never a ban. What is usual and what is not is in the file $DATA_DIR/shot-rules.txt,
- * never in this repository; no file, no opinion. It is drawn from the last 30 days, or from the dates one chooses. One rule a line, `kind;key=value;…`:
- * - `shots`: a `measure` of the game's counters (combat.ts), over all of them and on each day by itself;
+ * never in this repository; no file, no opinion. It is drawn from the last 30 days, or from the hours one chooses. One rule a line, `kind;key=value;…`:
+ * - `shots`: a `measure` of the game's counters (combat.ts), over all of them and on each whole day by itself;
  * - `kills`: of the kills with one of the `weapon`s, those that hit one of `hit` (starts of the words); the servers of `skip` left out;
  * - `duels`: of the kills and deaths between players, their kills;
  * - `line`: a line of the anti-cheat that holds `text` gives `level` (look or first).
@@ -90,16 +90,15 @@ function judge(r: Lines, n: number, of: number): Judged {
   return sure >= r.first ? 'first' : sure >= r.look ? 'look' : sure >= r.good ? 'good' : 'nothing';
 }
 
-/** For each rule on kills, each player's [those that count, all]. Every death of the period is read: kept a minute. `chosen`: null for the last 30 days. */
+/** For each rule on kills, each player's [those that count, all]. Every death of the period is read: kept a minute. */
 type KillShares = Map<string, [number, number]>[];
 const kept = new WeakMap<Db, Map<string, { at: number; shares: KillShares }>>();
-function killShares(db: Db, rules: (KillShareRule | DuelRule)[], nowMs: number, chosen: Span | null): KillShares {
-  const key = JSON.stringify([rules, chosen]);
+function killShares(db: Db, rules: (KillShareRule | DuelRule)[], nowMs: number, { since, until }: Span): KillShares {
+  const key = JSON.stringify([rules, since, until]);
   const old = kept.get(db) ?? kept.set(db, new Map()).get(db)!;
   for (const [k, v] of old) if (Math.abs(nowMs - v.at) >= 60_000) old.delete(k);
   const same = old.get(key);
   if (same) return same.shares;
-  const { since, until } = chosen ?? lastMonth(nowMs);
   const shares: KillShares = rules.map(() => new Map());
   const rows = db.prepare("SELECT server, actor_id AS victim, detail FROM events WHERE kind = 'DEATH' AND ts >= ? AND ts < ? AND detail LIKE '%by=player %'")
     .iterate(since, until) as IterableIterator<{ server: number; victim: string | null; detail: string }>;
@@ -135,14 +134,13 @@ function reporters(db: Db, ids: string[], rule: SeveralRule, { since, until }: S
 
 const rank = (l: ShotLevel) => SHOT_LEVELS.indexOf(l);
 
-/** The opinion on each of these players' shots, over the last 30 days or over `chosen`; empty without rules. */
-export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: ShotRules = envShotRules(), chosen: Span | null = null): Map<string, ShotOpinion> {
+/** The opinion on each of these players' shots, over the last 30 days or over `span`; empty without rules. */
+export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: ShotRules = envShotRules(), span: Span = lastMonth(nowMs)): Map<string, ShotOpinion> {
   if (rules.length === 0 || steamIds.length === 0) return new Map();
-  const span = chosen ?? lastMonth(nowMs);
   const onShots = rules.filter((r) => r.kind === 'shots');
   const onKills = rules.filter((r) => r.kind === 'kills' || r.kind === 'duels');
   const onLines = rules.filter((r) => r.kind === 'line');
-  const shares = onKills.length ? killShares(db, onKills, nowMs, chosen) : [];
+  const shares = onKills.length ? killShares(db, onKills, nowMs, span) : [];
   const name = (what: ShotFigure['what']) => (typeof what === 'string' ? what : what.text);
   const looks = new Map<string, number>([...onShots.map((r): [string, number] => [r.measure, r.look]), ...onKills.map((r): [string, number] => [r.text, r.look])]);
   const ranked = new Set(onKills.filter((r) => r.good < Infinity).map((r) => r.text));
@@ -173,7 +171,7 @@ export function shotOpinions(db: Db, steamIds: string[], nowMs: number, rules: S
     if (theirs) {
       shots(theirs.all, null, figures);
       // someone who starts to cheat today would hide behind a month of honest shots
-      if (span.by === 'day' && theirs.days.size > 1) for (const [day, counts] of theirs.days) shots(counts, day, ofDays);
+      if (theirs.parts > 1) for (const [day, counts] of theirs.days) shots(counts, day, ofDays);
     }
     onKills.forEach((r, i) => {
       const [n, of] = shares[i].get(id) ?? [0, 0];

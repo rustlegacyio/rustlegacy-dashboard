@@ -76,16 +76,21 @@ describe('the opinion on shots', () => {
     const db = openDb(':memory:');
     const day = (d: number) => Date.UTC(2026, 11, d);
     shots(db, id(1), 5, 100, {}, day(20) + 1); shots(db, id(1), 29, 30, {}, day(22) + 1); shots(db, id(1), 1, 2, {}, day(24));
-    const on = (a: number, b: number) => shotOpinions(db, [id(1)], NOW, RULES, { since: day(a), until: day(b + 1), by: 'day' }).get(id(1))!;
+    const on = (a: number, b: number) => shotOpinions(db, [id(1)], NOW, RULES, { since: day(a), until: day(b + 1) }).get(id(1))!;
     expect(on(20, 21)).toMatchObject({ level: 'nothing', figures: [{ what: 'heads', n: 5, of: 100 }] });
     expect(on(22, 23)).toMatchObject({ level: 'first', why: [{ n: 29, of: 30, day: null }] });
     // the last day is in, the one after is not
     expect(on(20, 22)).toMatchObject({ level: 'first', why: [{ n: 29, of: 30, day: day(22) }] });
     expect(on(24, 25)).toMatchObject({ level: 'few', why: [{ n: 1, of: 2 }] });
     expect(on(10, 12)).toMatchObject({ level: 'few', seen: false, why: [] });
+    // hours alone: the shots of 0:00 to 1:00 on the 22nd, then a day cut in two
+    const hours = (a: number, b: number) => shotOpinions(db, [id(1)], NOW, RULES, { since: a, until: b }).get(id(1))!;
+    expect(hours(day(22), day(22) + 3_600_000)).toMatchObject({ level: 'first', why: [{ n: 29, of: 30, day: null }] });
+    expect(hours(day(22) + 3_600_000, day(23))).toMatchObject({ level: 'few', seen: false });
+    expect(hours(day(20), day(22) + 3_600_000)).toMatchObject({ figures: [{ n: 34, of: 130 }] });
     // the kills follow the dates, and what was read for others is not reused
     kills(db, id(2), 'head', 6);
-    const slain = (a: number, b: number) => shotOpinions(db, [id(2)], NOW, RULES, { since: day(a), until: day(b + 1), by: 'day' }).get(id(2))!;
+    const slain = (a: number, b: number) => shotOpinions(db, [id(2)], NOW, RULES, { since: day(a), until: day(b + 1) }).get(id(2))!;
     expect(slain(26, 26).figures).toMatchObject([{ what: { text: 'Kills in the head' }, n: 6, of: 6 }]);
     expect(slain(24, 25)).toMatchObject({ figures: [], seen: false });
     expect(of(db, id(2)).figures).toHaveLength(1);

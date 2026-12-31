@@ -16,7 +16,7 @@ import { getPlayerTeams, getTeams } from '@/lib/teams';
 
 export const dynamic = 'force-dynamic';
 
-/** `?chat=` filters their messages (PLAYER_CHAT_TYPES). `?ban=` opens the ban form: `?ban=1`, or the evidence it was opened from (`report:12`, `chat:34`, `log:3:1797…`). Reading it writes nothing. `?shots=` and `?shotserver=`: the period and the server of their shots; `?shotfrom=` and `?shotto=`: the days chosen instead of a period (shot-detail.ts). */
+/** `?chat=` filters their messages (PLAYER_CHAT_TYPES). `?ban=` opens the ban form: `?ban=1`, or the evidence it was opened from (`report:12`, `chat:34`, `log:3:1797…`). Reading it writes nothing. `?shots=` and `?shotserver=`: the period and the server of their shots; `?shotfrom=` and `?shotto=`: the UTC hours chosen instead of a period, `2026-12-24T19` (shot-detail.ts). */
 export default async function PlayerPage({ params, searchParams }: {
   params: Promise<{ steamId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {

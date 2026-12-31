@@ -57,7 +57,7 @@ describe('runRetention: plain tables', () => {
     add(300, 'Warning: [AntiCheat] Pat (76561190000000001) odd'); add(366, 'Warning: [AntiCheat] Pat (76561190000000001) old');
     add(20, '[Activity] CHAT Pat (76561190000000001) [AntiCheat] Sam (76561190000000002) odd');
     for (const d of [300, 366]) db.prepare('INSERT INTO combat_days (day, steam_id, server, json) VALUES (?, ?, 1, ?)').run(NOW - d * DAY, '76561190000000001', '{}');
-    for (const h of [40, 50]) db.prepare('INSERT INTO combat_hours (hour, steam_id, server, json) VALUES (?, ?, 1, ?)').run(NOW - h * 3_600_000, '76561190000000001', '{}');
+    for (const h of [29 * 24, 31 * 24]) db.prepare('INSERT INTO combat_hours (hour, steam_id, server, json) VALUES (?, ?, 1, ?)').run(NOW - h * 3_600_000, '76561190000000001', '{}');
     expect(runRetention(db, NOW).deleted).toMatchObject({ raw_logs: 2, combat_days: 1, combat_hours: 1 });
     expect(db.prepare('SELECT line FROM raw_logs').pluck().all()).toEqual(['Warning: [AntiCheat] Pat (76561190000000001) odd']);
   });
