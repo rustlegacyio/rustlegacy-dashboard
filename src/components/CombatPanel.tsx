@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { T } from '@/lib/i18n';
+import { dayFirst, isoHour } from '@/lib/local-hours';
 import type { PlayerHref } from '@/lib/player-query';
 import { serverLabel } from '@/lib/server-label';
 import { DISTANCES, type Share, SHOT_PERIODS, type ShotDetail } from '@/lib/shot-detail';
@@ -80,7 +81,7 @@ export function CombatPanel({ detail, shots, doubt, names, href, t }: {
         ) : null}
       </div>
       <ShotLine o={detail.opinion} doubt={doubt} label={t.shotOpinion.chosen} title={t.shotOpinion.chosenExplain} t={t} />
-      {countedSince === null ? null : <p className="text-sm">{c.countedSince(new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(countedSince))}</p>}
+      {countedSince === null ? null : <p className="text-sm">{c.countedSince(dayFirst(isoHour(countedSince).slice(0, 10)))}</p>}
       {!here ? <EmptyState title={c.noneTitle} reason={period === 'custom' && detail.to < detail.newest ? c.nonePast : c.none} /> : null}
       {here && (profile || kills.length) ? <div role="region" aria-label={c.title} tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse text-left text-base">

@@ -1,11 +1,12 @@
 import type { T } from '@/lib/i18n';
+import { dayFirst, isoHour } from '@/lib/local-hours';
 import type { ShotFigure, ShotLevel, ShotOpinion } from '@/lib/shot-opinion';
 
 const CHIP: Record<ShotLevel, string> = { first: 'kill', look: 'death', good: 'join', few: 'other', nothing: 'chat' };
 
 const percent = (n: number) => new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: n < 0.1 ? 1 : 0 }).format(n);
 const whole = (n: number) => new Intl.NumberFormat('en').format(n);
-const date = (ms: number) => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(ms);
+const date = (ms: number) => dayFirst(isoHour(ms).slice(0, 10));
 
 /**
  * What a player's shots look like, and the figures that say so. `doubt`: something else speaks against the player (a ban, an opinion

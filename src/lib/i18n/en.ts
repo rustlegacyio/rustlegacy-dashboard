@@ -523,6 +523,8 @@ const en: T = {
     days: "The 3, 7 and 30 days start at midnight UTC. The dates and hours you choose are in your own time.",
     fromHour: "Start hour",
     toHour: "End hour",
+    calendar: "Open the calendar",
+    badDate: "Write the date as 31/12/2026.",
     wholeDays: (d: string) => `Before ${d}, shots are only known by whole day, from midnight to midnight UTC: the period was moved to the nearest days.`,
     dates: "Choose the dates and hours",
     from: "From",

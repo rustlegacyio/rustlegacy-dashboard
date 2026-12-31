@@ -526,6 +526,8 @@ const fr = {
     days: "Les 3, 7 et 30 jours commencent à minuit UTC. Les dates et heures que vous choisissez sont à votre heure.",
     fromHour: "Heure de début",
     toHour: "Heure de fin",
+    calendar: "Ouvrir le calendrier",
+    badDate: "Écrivez la date comme 31/12/2026.",
     wholeDays: (d: string) => `Avant le ${d}, les tirs ne sont connus que par jour entier, de minuit à minuit UTC : la période a été calée sur les jours les plus proches.`,
     dates: "Choisir les dates et heures",
     from: "Du",

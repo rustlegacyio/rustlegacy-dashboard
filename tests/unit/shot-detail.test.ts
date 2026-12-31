@@ -162,8 +162,8 @@ describe('shots by period and server', () => {
     expect(html('24h', '3')).toContain('No shots over this period');
     const detail = getShotDetail(db, id(1), undefined, '3', NOW, { from: '2026-12-22', to: '2026-12-23' })!;
     const dated = renderToStaticMarkup(createElement(CombatPanel, { detail, names: { 3: 'EU #3' }, href: playerQuery(id(1), { chat: 'public', ...detail.params }), t: en }));
-    expect(dated).toMatch(/22 Dec 2026, 01:00.*24 Dec 2026, 01:00 CET/);
-    expect(dated).toContain('name="from" value="2026-12-22"');
+    expect(dated).toContain('22/12/2026 01:00 – 24/12/2026 01:00');
+    expect(dated).toMatch(/name="from"[^>]*value="22\/12\/2026"/);
     expect(dated).toContain(`/players/${id(1)}?chat=public&amp;shots=7d&amp;shotserver=3`);
     expect(dated).toContain('They neither fired nor fought on these dates');
   });

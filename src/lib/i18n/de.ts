@@ -522,6 +522,8 @@ const de: T = {
     days: "Die 3, 7 und 30 Tage beginnen um Mitternacht UTC. Die gewählten Daten und Uhrzeiten gelten in deiner Ortszeit.",
     fromHour: "Startzeit",
     toHour: "Endzeit",
+    calendar: "Kalender öffnen",
+    badDate: "Schreibe das Datum wie 31/12/2026.",
     wholeDays: (d: string) => `Vor dem ${d} sind Schüsse nur für ganze Tage bekannt, von Mitternacht bis Mitternacht UTC: Der Zeitraum wurde auf die nächstliegenden Tage verschoben.`,
     dates: "Zeitraum wählen",
     from: "Von",

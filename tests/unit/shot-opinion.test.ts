@@ -103,7 +103,7 @@ describe('the opinion on shots', () => {
     shots(db, id(1), 29, 30);
     const o = of(db);
     expect(o).toMatchObject({ level: 'first', why: [{ what: 'heads', n: 29, of: 30, day: Date.UTC(2026, 11, 26) }] });
-    expect(renderToStaticMarkup(createElement(ShotLine, { o, t: en }))).toContain('headshots beyond 10 m 97%, 29 of 30 on Dec 26 (usual: 10%)');
+    expect(renderToStaticMarkup(createElement(ShotLine, { o, t: en }))).toContain('headshots beyond 10 m 97%, 29 of 30 on 26/12/2026 (usual: 10%)');
   });
 
   it('reads the kills: the part hit, another weapon and a server left out', () => {

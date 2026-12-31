@@ -522,6 +522,8 @@ const es: T = {
     days: "Los 3, 7 y 30 días empiezan a medianoche UTC. Las fechas y horas que eliges están en tu hora local.",
     fromHour: "Hora de inicio",
     toHour: "Hora de fin",
+    calendar: "Abrir el calendario",
+    badDate: "Escribe la fecha como 31/12/2026.",
     wholeDays: (d: string) => `Antes del ${d}, los disparos solo se conocen por día entero, de medianoche a medianoche UTC: el período se ajustó a los días más cercanos.`,
     dates: "Elegir las fechas",
     from: "Del",
