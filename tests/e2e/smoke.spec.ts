@@ -149,7 +149,7 @@ test.describe('écrans', () => {
     await page.getByRole('button', { name: 'Créer' }).click();
     const lines = page.getByRole('region', { name: /Jeton de Test NA/ });
     await expect(lines).toContainText(/rl_dashboard_token rl_[A-Za-z0-9_-]{43}/);
-    await expect(lines).toContainText('rl_dashboard_url http://localhost:3100');
+    await expect(lines).toContainText(`rl_dashboard_url ${E2E_BASE_URL}`);
     await page.reload();
     await expect(page.getByText(/rl_dashboard_token rl_/)).toHaveCount(0);
     await expect(page.getByRole('region', { name: /Amérique du Nord/ }).getByRole('textbox', { name: /Nom de #\d+/ }).last()).toHaveValue('Test NA');
