@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CombatPanel } from '@/components/CombatPanel';
 import { openDb, type Db } from '@/lib/db/client';
 import { migrate } from '@/lib/db/migrate';
@@ -176,5 +176,47 @@ describe('shots by period and server', () => {
     db.exec('DROP TABLE combat_hours');
     migrate(db); migrate(db);
     expect(db.prepare('SELECT hour FROM combat_hours').pluck().all()).toEqual([today + 12 * HOUR]);
+  });
+});
+
+describe("everyone's counters, kept a minute", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  /** How many times `run` reads everyone's. */
+  const reads = (db: Db, run: () => void) => {
+    const spy = vi.spyOn(db, 'prepare');
+    run();
+    const n = spy.mock.calls.filter(([sql]) => sql.startsWith('SELECT steam_id AS id, server, json FROM combat_days WHERE day')).length;
+    spy.mockRestore();
+    return n;
+  };
+  const crowd = (db: Db, h: number) => { for (let k = 2; k < 40; k++) shoot(db, id(k), 'M4', 200, h, 1, HOUR + h); };
+
+  it("the player's own are always up to date, the others' after a minute", () => {
+    vi.useFakeTimers();
+    const db = filled();
+    crowd(db, 20);
+    const m4 = () => of(db).byWeapon.find((w) => w.weapon === 'M4')!;
+    expect(m4()).toMatchObject({ shots: 150, accuracy: { n: 50, of: 150, usual: 0.1 } });
+    shoot(db, id(1), 'M4', 500, 100, 0, HOUR);
+    crowd(db, 60); // 80 hits out of 400 shots each
+    expect(m4()).toMatchObject({ shots: 650, accuracy: { n: 150, of: 650, usual: 0.1 } });
+    expect(of(db).byServer.find((s) => s.server === 1)).toMatchObject({ shots: 630 });
+    vi.advanceTimersByTime(60_000);
+    expect(m4()).toMatchObject({ shots: 650, accuracy: { n: 150, of: 650, usual: 0.2 } });
+  });
+
+  it('two periods at most, never the dates chosen by hand, and nothing holds the process open', () => {
+    vi.useFakeTimers();
+    const db = filled();
+    expect(reads(db, () => { of(db); of(db); of(db, '30d', '1'); getShotDetail(db, id(2), '30d', undefined, NOW); })).toBe(1);
+    expect(reads(db, () => { of(db, '7d'); of(db); of(db, '7d'); })).toBe(1);
+    expect(reads(db, () => { of(db, '3d'); of(db, '3d'); of(db); })).toBe(2); // the 30 days made room
+    const chosen = () => getShotDetail(db, id(1), undefined, undefined, NOW, { from: '2026-12-22', to: '2026-12-24' });
+    expect(reads(db, () => { chosen(); chosen(); })).toBe(2);
+    vi.useRealTimers();
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    of(filled());
+    expect((timer.mock.results[0].value as NodeJS.Timeout).hasRef()).toBe(false);
+    timer.mockRestore();
   });
 });

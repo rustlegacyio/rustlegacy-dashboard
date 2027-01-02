@@ -71,6 +71,31 @@ function choose(from: number, to: number, bounds: Span, hoursSince: number): Spa
   return { since, until, moved };
 }
 
+/** Everyone's counters over a period, by server then player, and on every server together. */
+type Fleet = { perServer: Map<number, Map<string, Counts>>; all?: Map<string, Counts> };
+function readFleet(db: Db, span: Span): Fleet {
+  const perServer: Fleet['perServer'] = new Map();
+  for (const r of countsIn(db, span)) {
+    const m = perServer.get(r.server) ?? perServer.set(r.server, new Map()).get(r.server)!;
+    m.set(r.id, pourCounts(m.get(r.id), r.counts));
+  }
+  return { perServer };
+}
+
+/** Kept a minute: a page left open asks again every few seconds, and the others' medians hardly move. Thousands of players each: no more than two. */
+const KEEP_MS = 60_000, KEPT = 2;
+const fleets = new WeakMap<Db, Map<string, Fleet>>();
+function keptFleet(db: Db, span: Span): Fleet {
+  const kept = fleets.get(db) ?? fleets.set(db, new Map()).get(db)!;
+  const key = `${span.since}:${span.until}`, had = kept.get(key);
+  if (had) return had;
+  const fleet = readFleet(db, span);
+  if (kept.size >= KEPT) kept.delete(kept.keys().next().value!);
+  kept.set(key, fleet);
+  setTimeout(() => { if (kept.get(key) === fleet) kept.delete(key); }, KEEP_MS).unref();
+  return fleet;
+}
+
 /** `dates`: the first hour wanted and the one it stops at (isoHour), or two UTC days, both shown; they win over `period`. Without an end, until now. */
 export function getShotDetail(
   db: Db, steamId: string, period: unknown, server: unknown, nowMs: number, dates: { from?: unknown; to?: unknown } = {}, rules: ShotRules = envShotRules(),
@@ -102,17 +127,17 @@ export function getShotDetail(
   const on = servers.find((s) => String(s) === server) ?? null;
 
   const counted = db.prepare('SELECT MIN(day) FROM combat_days').pluck().get() as number | null;
-  const all = new Map<string, Counts>();
+  // theirs are always read: beside their kills, a minute late would show
   const mine = new Map<number, Counts>();
-  const perServer = new Map<number, Map<string, Counts>>();
-  for (const r of countsIn(db, span)) {
-    if (r.id === steamId) mine.set(r.server, pourCounts(mine.get(r.server), r.counts));
-    if (servers.includes(r.server)) {
-      const m = perServer.get(r.server) ?? perServer.set(r.server, new Map()).get(r.server)!;
-      m.set(r.id, pourCounts(m.get(r.id), r.counts));
-    }
-    if (on === null || r.server === on) all.set(r.id, pourCounts(all.get(r.id), r.counts));
+  for (const r of countsIn(db, span, steamId)) mine.set(r.server, pourCounts(mine.get(r.server), r.counts));
+  // dates chosen by hand are as many as one likes: not kept
+  const fleet = wanted ? readFleet(db, span) : keptFleet(db, span);
+  const perServer = fleet.perServer;
+  if (on === null && !fleet.all) {
+    fleet.all = new Map();
+    for (const m of perServer.values()) for (const [id, c] of m) fleet.all.set(id, pourCounts(fleet.all.get(id), c));
   }
+  const all = on === null ? fleet.all : perServer.get(on);
   const others = (map: Map<string, Counts> | undefined) => [...(map ?? [])].flatMap(([id, c]) => (id === steamId ? [] : [c]));
   const usual = (list: number[][], enough: number) => median(list.flatMap(([n, of]) => (of >= enough ? [n / of] : [])));
 
@@ -128,10 +153,12 @@ export function getShotDetail(
     }];
   });
 
-  const own = all.get(steamId);
+  let own: Counts | undefined;
+  for (const [id, c] of mine) if (on === null || id === on) own = pourCounts(own, c);
   const guns = obj(obj(own).w);
   const kills = fights.filter((f) => f.weapon !== null && (on === null || f.server === on));
-  const rest = others(all).map((c) => obj(obj(c).w));
+  const them = [...(all ?? [])].filter(([id]) => id !== steamId);
+  const rest = them.map(([, c]) => obj(obj(c).w));
   const byWeapon = [...new Set([...Object.keys(guns), ...kills.map((k) => k.weapon!)])].map((weapon): WeaponShots => {
     const g = obj(guns[weapon]), pellets = num(g.p) > 0;
     const w = ofWeapon(g);
@@ -154,7 +181,7 @@ export function getShotDetail(
       ...(wanted ? { shotfrom: isoHour(since), shotto: isoHour(to) } : {}),
     },
     opinion: !wanted && preset === SHOT_PERIODS[0] ? null : shotOpinions(db, [steamId], nowMs, rules, span).get(steamId) ?? null,
-    profile: own ? combatProfile(db, steamId, nowMs, new Map([...all].map(([id, c]) => [id, measures(c)]))) : null,
+    profile: own ? combatProfile(db, steamId, nowMs, new Map([[steamId, measures(own)], ...them.map(([id, c]) => [id, measures(c)] as const)])) : null,
     countedSince: counted !== null && counted > since ? counted : null,
     distances: DISTANCES.map((_, i) => ({ hits: add('r', i), heads: add('rh', i) })),
     parts: PARTS.map((part, i) => ({ part, hits: add('z', i) })),

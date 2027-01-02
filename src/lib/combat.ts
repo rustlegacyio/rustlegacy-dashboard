@@ -49,9 +49,12 @@ export function addCounts(a: Counts | undefined, b: Counts): Counts {
   return b;
 }
 
+const copy = (c: Counts): Counts =>
+  typeof c === 'number' ? c : Array.isArray(c) ? c.map(copy) : Object.fromEntries(Object.entries(c).map(([k, v]) => [k, copy(v)]));
+
 /** The same into `a`, which must be the caller's own: a sum over thousands of rows, without a copy at each. */
 export function pourCounts(a: Counts | undefined, b: Counts): Counts {
-  if (typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return a === undefined ? structuredClone(b) : addCounts(a, b);
+  if (typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return a === undefined ? copy(b) : addCounts(a, b);
   const into = a as Record<string, Counts>;
   for (const [k, v] of Object.entries(b)) {
     const old = Object.hasOwn(into, k) ? into[k] : undefined;
@@ -138,11 +141,12 @@ function reads({ since, until }: Span): { days: [number, number]; hours: [number
 }
 const IN_HOURS = '((hour >= ? AND hour < ?) OR (hour >= ? AND hour < ?))';
 
-/** Everyone's counters over `span`, a row per player, server and day, or hour. */
-export function* countsIn(db: Db, span: Span): Generator<{ id: string; server: number; counts: Counts }> {
+/** Everyone's counters over `span`, or those of `steamId` alone, a row per player, server and day, or hour. */
+export function* countsIn(db: Db, span: Span, steamId?: string): Generator<{ id: string; server: number; counts: Counts }> {
   const { days, hours } = reads(span);
-  const rows = db.prepare(`SELECT steam_id AS id, server, json FROM combat_days WHERE day >= ? AND day < ? UNION ALL SELECT steam_id, server, json FROM combat_hours WHERE ${IN_HOURS}`)
-    .iterate(...days, ...hours) as IterableIterator<{ id: string; server: number; json: string }>;
+  const [one, id] = steamId === undefined ? ['', []] : ['steam_id = ? AND ', [steamId]];
+  const rows = db.prepare(`SELECT steam_id AS id, server, json FROM combat_days WHERE ${one}day >= ? AND day < ? UNION ALL SELECT steam_id, server, json FROM combat_hours WHERE ${one}${IN_HOURS}`)
+    .iterate(...id, ...days, ...id, ...hours) as IterableIterator<{ id: string; server: number; json: string }>;
   for (const r of rows) {
     // checked when it was written (recordCombat): checking each of these thousands of rows again takes longer than reading them
     const c = safeParse(r.json);
