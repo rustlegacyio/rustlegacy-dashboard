@@ -144,7 +144,7 @@ CREATE INDEX IF NOT EXISTS idx_announcements_pending ON announcements (delivered
 -- Bans and unbans made from the dashboard (lib/bans): who, why, from what evidence. The public list of whole-game bans has
 -- no author, date or evidence; the reason it carries is public, these columns never leave the dashboard.
 -- scope: game (rustlegacy.io, plus an order to each server) or server; servers: the ids ordered, comma-separated;
--- minutes: 0 = permanent, null for an unban; report_id: the report the ban closed.
+-- minutes: 0 = permanent, null for an unban; reason of an unban: for the staff alone; report_id: the report the ban closed.
 CREATE TABLE IF NOT EXISTS sanctions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   steam_id TEXT NOT NULL,

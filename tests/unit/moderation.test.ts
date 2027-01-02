@@ -8,6 +8,7 @@ import { POST as moderate } from '@/app/api/moderation/route';
 import { BansList } from '@/components/BansList';
 import { LangProvider } from '@/components/LangProvider';
 import { PlayerModeration } from '@/components/PlayerModeration';
+import { PlayerRecord } from '@/components/PlayerRecord';
 import { RolesPanel } from '@/components/RolesPanel';
 import { announcementEvents, pendingAnnouncements } from '@/lib/announce';
 import { listAllBans, playerSanctions, resolveEvidence, serverRoles } from '@/lib/bans';
@@ -178,6 +179,23 @@ describe('bans from the dashboard (POST /api/moderation)', () => {
     expect(await getGameBan(P)).toEqual({ until: null, reason: "esp 'x'" });
     expect(calls).toHaveLength(1);   // the list shown next is the site's reply, not a second read
   });
+  it('keeps why a player was unbanned, for the staff alone; written or changed later, on an unban of that player only', async () => {
+    const calls = site(() => Response.json({ bans: [] }));
+    const { live } = fleet();
+    expect((await post({ action: 'unban', steamId: P, scope: 'game', reason: ' It was\nhis ping ' })).status).toBe(200);
+    expect(calls[0].body).toEqual({ action: 'unban', steam_id: P }); // the site's list is public
+    expect(pendingAnnouncements(live, Date.now()).every((a) => a.text === '')).toBe(true);
+    const why = () => playerSanctions(live, P).map((x) => [x.action, x.reason]);
+    expect(why()).toEqual([['unban', 'It was his ping']]);
+    const { id } = playerSanctions(live, P)[0];
+    expect((await post({ action: 'unban-reason', steamId: P, id, reason: 'Packet loss' })).status).toBe(200);
+    expect((await post({ action: 'unban-reason', steamId: Q, id, reason: 'x' })).status).toBe(404);
+    await post(ban);
+    expect((await post({ action: 'unban-reason', steamId: P, id: playerSanctions(live, P)[0].id, reason: 'x' })).status).toBe(404);
+    expect(why()).toEqual([['ban', "esp 'x'"], ['unban', 'Packet loss']]);
+    expect((await post({ action: 'unban-reason', steamId: P, id, reason: '' })).status).toBe(200);
+    expect(why()[1]).toEqual(['unban', null]);
+  });
   it('a whole-game unban lifts it on the site and on every server that can run it', async () => {
     const calls = site(() => Response.json({ bans: [] }));
     const { live, ready, longer } = fleet();
@@ -263,6 +281,24 @@ describe('bans from the dashboard (POST /api/moderation)', () => {
     expect(ready).toBeGreaterThan(0);
     const html = renderToString(createElement(LangProvider, { lang: 'en', children: createElement(BansList, { rows, ready: [ready], canGameBan: true }) }));
     for (const s of ['2 banned players', `/players/${P}`, 'Whole game', 'Permanent', 'by Anti-cheat', 'by Admin', Q]) expect(html).toContain(s);
+  });
+});
+
+describe('why a player was unbanned', () => {
+  const at = 1_800_000_000_000;
+  const row = (over: object = {}) => ({ id: 7, steamId: P, action: 'unban' as const, scope: 'game' as const, servers: [1], minutes: null, reason: 'His ping', evidence: null, evidenceHref: null, reportId: null, actor: 'Admin', createdAt: at, ...over });
+  const html = (el: Parameters<typeof renderToString>[0]) => renderToString(createElement(LangProvider, { lang: 'en', children: el })).replace(/<!-- -->/g, '');
+
+  it('shows at the top of the player panel, with who and when', () => {
+    const panel = (lastUnban: ReturnType<typeof row> | null) => html(createElement(PlayerModeration, { steamId: P, name: 'Pat', servers: [], gameBan: null, canGameBan: true, lastUnban }));
+    for (const x of ['Unbanned on', 'by Admin', 'Whole game', 'Reason: His ping']) expect(panel(row())).toContain(x);
+    expect(panel(null)).not.toContain('Unbanned on');
+  });
+  it('shows in the record, where it can be written later', () => {
+    const record = (reason: string | null) => html(createElement(PlayerRecord, { steamId: P, items: [{ kind: 'sanction', ts: at, sanction: row({ reason }) }], nowMs: at, t: en }));
+    expect(record('His ping')).toContain('His ping');
+    expect(record('His ping')).toContain('Edit the reason');
+    expect(record(null)).toContain('Write the reason');
   });
 });
 

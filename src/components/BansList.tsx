@@ -5,11 +5,11 @@ import { isBlankName } from '@/lib/player-name';
 import { useState } from 'react';
 import { looseIncludes } from '@/lib/search-key';
 import type { BanRow } from '@/lib/bans';
-import { control, smallButton, type Status, useModeration } from './BanForm';
+import { control, type Status, useModeration } from './BanForm';
 import { EmptyState } from './EmptyState';
-import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 import { LinkedText } from './LinkedText';
+import { ReasonForm } from './ReasonForm';
 import { TeamMark } from './TeamMark';
 import type { Team } from '@/lib/teams';
 import { useServerName } from './ServerName';
@@ -30,7 +30,7 @@ function fold(list: BanRow['servers']) {
 
 /**
  * Every running ban, one row per player: the whole game and each server, with who set it, why, since and until when, and one
- * « Unban » that lifts what the row shows (a whole-game unban is also ordered to every server). Filtered as you type.
+ * « Unban », with its reason, that lifts what the row shows (a whole-game unban is also ordered to every server). Filtered as you type.
  */
 export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow[]; ready: number[]; canGameBan: boolean; teams?: Team[] }) {
   const t = useT();
@@ -44,15 +44,16 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
     ? rows.filter((r) => [r.steamId, r.name, r.game?.reason, r.game?.by, ...r.servers.flatMap((s) => [s.reason, s.by])].some((v) => looseIncludes(v, q)))
     : rows;
 
-  async function unban(r: BanRow) {
-    const who = r.name ? `${r.name} (${r.steamId})` : r.steamId;
-    const game = !!r.game && canGameBan;
-    const servers = r.servers.map((s) => s.server).filter((s) => ready.includes(s));
-    if (!game && !servers.length) return;
-    if (!window.confirm(game ? b.confirmUnbanGame(who) : b.confirmUnbanServers(who, servers.map(serverName).join(', ')))) return;
+  const whoIs = (r: BanRow) => (r.name ? `${r.name} (${r.steamId})` : r.steamId);
+  const readyOf = (r: BanRow) => r.servers.map((s) => s.server).filter((s) => ready.includes(s));
+  const question = (r: BanRow) => (r.game && canGameBan ? b.confirmUnbanGame(whoIs(r)) : b.confirmUnbanServers(whoIs(r), readyOf(r).map(serverName).join(', ')));
+  async function unban(r: BanRow, reason: string): Promise<boolean> {
+    const who = whoIs(r);
+    const servers = readyOf(r);
     setStatus(null);
-    const res = await send(game ? { action: 'unban', steamId: r.steamId, scope: 'game' } : { action: 'unban', steamId: r.steamId, scope: 'server', servers }, r.steamId);
+    const res = await send({ action: 'unban', steamId: r.steamId, reason, ...(r.game && canGameBan ? { scope: 'game' } : { scope: 'server', servers }) }, r.steamId);
     setStatus(res.status === 200 ? { ok: true, msg: b.unbanned(who) } : { ok: false, msg: res.status === 502 ? b.failedSite : res.status === 0 ? t.send.network : t.send.refused });
+    return res.status === 200;
   }
 
   const until = (ms: number | null) => (ms === null ? b.permanent : b.until(t.dateTime(ms)));
@@ -98,7 +99,12 @@ export function BansList({ rows, ready, canGameBan, teams = [] }: { rows: BanRow
                     </p>
                   ))}
                 </div>
-                {lift ? <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void unban(r)} aria-label={`${b.unban} ${r.name ?? r.steamId}`}><BusyLabel busy={spins(r.steamId)}>{b.unban}</BusyLabel></button> : null}
+                {lift ? (
+                  <ReasonForm
+                    label={b.unban} ariaLabel={`${b.unban} ${r.name ?? r.steamId}`} question={question(r)} submit={b.unban}
+                    busy={busy} spins={spins(r.steamId)} onSend={(reason) => unban(r, reason)}
+                  />
+                ) : null}
               </li>
             );
           })}

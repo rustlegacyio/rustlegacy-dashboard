@@ -62,6 +62,7 @@ export function PlayerCard({ view, chat, shotDetail = null, banParam, country = 
   const doubt = !!gameBan || toLookAt(opinion) || (view.suspicion?.score ?? 0) >= SUSPECT_SCORE;
   const query = playerQuery(p.steamId, { ban: banParam, chat: chat.type === 'all' ? undefined : chat.type, ...shotDetail?.params });
   const closedBy = t.player.closedBy as Record<string, string>;
+  const lastUnban = view.record.flatMap((r) => (r.kind === 'sanction' && r.sanction.action === 'unban' ? [r.sanction] : []))[0] ?? null;
   const pastNames = view.names.filter((n) => n.name !== p.name);
   return (
     <>
@@ -129,7 +130,7 @@ export function PlayerCard({ view, chat, shotDetail = null, banParam, country = 
         <PlayerModeration
           // a « Ban » link of this same page only changes the query: without a key the form would stay closed, or filled from the previous evidence
           key={banParam ?? ''}
-          steamId={p.steamId} name={p.name} servers={view.moderation} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan}
+          steamId={p.steamId} name={p.name} servers={view.moderation} gameBan={gameBan} letIn={letIn} canGameBan={canGameBan} lastUnban={lastUnban}
           banOpen={ban !== null} evidence={ban?.evidence ?? null} defaultServer={ban?.defaultServer ?? null}
         />
 

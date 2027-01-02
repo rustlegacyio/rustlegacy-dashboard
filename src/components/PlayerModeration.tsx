@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import type { Sanction } from '@/lib/bans';
 import type { GameBan } from '@/lib/game-bans';
 import type { ServerModeration } from '@/lib/moderation';
 import { DURATIONS, FOR_GOOD_MS, REASON_MAX } from '@/lib/moderation-shared';
@@ -11,6 +12,7 @@ import { BusyLabel } from './BusyLabel';
 import { useT } from './LangProvider';
 import { LinkedText } from './LinkedText';
 import { Panel } from './Panel';
+import { ReasonForm } from './ReasonForm';
 import { useServerName } from './ServerName';
 
 /** The other sanctions the form below the ban sends; unban and unmute are buttons on the state of each server. */
@@ -24,8 +26,10 @@ const forGood = (ban: AccessBan) => ban.until - (ban.at ?? Date.now()) > FOR_GOO
  * Where the player stands in the whole game and on each server (as the server last reported it), the ban form (open when the
  * page was reached from a « Ban » link), unban and unmute buttons, and kick or mute on the servers picked.
  */
-export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGameBan = false, banOpen = false, evidence = null, defaultServer = null }: {
+export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGameBan = false, lastUnban = null, banOpen = false, evidence = null, defaultServer = null }: {
   steamId: string; name: string; servers: ServerModeration[]; gameBan: GameBan | null | undefined; letIn?: boolean; canGameBan?: boolean;
+  /** The latest unban made from the dashboard: why they were let back in, still worth reading once banned again. */
+  lastUnban?: Sanction | null;
   banOpen?: boolean; evidence?: BanEvidence | null; defaultServer?: number | null;
 }) {
   const t = useT();
@@ -50,8 +54,8 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
   const canSend = !busy && targets.length > 0 && (!timed || reason.trim().length > 0);
   const failed = (code: number) => (code === 409 ? m.notReady : code === 502 ? b.failedSite : code === 0 ? t.send.network : t.send.refused);
 
-  async function order(body: object, question: string, key = ''): Promise<boolean> {
-    if (!window.confirm(question)) return false;
+  async function order(body: object, question: string | null, key = ''): Promise<boolean> {
+    if (question !== null && !window.confirm(question)) return false;
     setStatus(null);
     const r = await send({ steamId, ...body }, key);
     setStatus(r.status === 200 ? { ok: true, msg: m.sent } : { ok: false, msg: failed(r.status) });
@@ -70,6 +74,12 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
     <button data-admin type="button" disabled={busy} className={smallButton} onClick={() => void order(body, question, JSON.stringify(body))}><BusyLabel busy={spins(JSON.stringify(body))}>{label}</BusyLabel></button>
   );
 
+  /** The unban buttons ask in the page, with a line for the reason. */
+  const unban = (body: object, question: string) => (
+    <ReasonForm label={b.unban} question={question} submit={b.unban} busy={busy} spins={spins(JSON.stringify(body))}
+      onSend={(why) => order({ action: 'unban', ...body, reason: why }, null, JSON.stringify(body))} />
+  );
+
   return (
     <Panel id="player-moderation-title" title={m.title} icon="admin" className="lg:col-span-2">
       <div className="flex flex-wrap items-center gap-3">
@@ -80,7 +90,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
               ? m.gameBanNone
               : m.gameBan(gameBan.until === null ? null : t.dateTime(gameBan.until), gameBan.reason)}
         </p>
-        {gameBan && canGameBan ? lift(b.unban, { action: 'unban', scope: 'game' }, b.confirmUnbanGame(name)) : null}
+        {gameBan && canGameBan ? unban({ scope: 'game' }, b.confirmUnbanGame(name)) : null}
         {letIn ? <p className="text-sm text-muted">{m.letIn}</p> : null}
         {canGameBan && letIn !== undefined
           ? lift(letIn ? m.letInRemove : m.letInButton, { action: 'letin', on: !letIn }, letIn ? m.confirmLetInRemove(name) : m.confirmLetIn(name))
@@ -89,6 +99,14 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
           <button data-admin type="button" className={`${keyButton} ml-auto`} onClick={() => setOpen(true)}>{b.open}</button>
         )}
       </div>
+
+      {lastUnban ? (
+        <p className="break-words text-sm">
+          <span className="font-bold">{b.lastUnban(t.dateTime(lastUnban.createdAt), lastUnban.actor)}</span>
+          <span className="text-muted"> · {lastUnban.scope === 'game' ? b.scopeGame : lastUnban.servers.map(serverName).join(', ')}</span>
+          {lastUnban.reason ? <span className="block">{b.reasonText}{t.common.colon}{lastUnban.reason}</span> : null}
+        </p>
+      ) : null}
 
       {open ? (
         <BanForm
@@ -132,7 +150,7 @@ export function PlayerModeration({ steamId, name, servers, gameBan, letIn, canGa
                   <td className="py-2 text-sm text-muted">
                     {s.blocker === 'game' ? m.needGame : s.blocker === 'agent' ? m.needAgent : (
                       <span className="flex flex-wrap gap-2">
-                        {s.ban ? lift(b.unban, { action: 'unban', scope: 'server', servers: [s.server] }, b.confirmUnbanServers(name, s.name)) : null}
+                        {s.ban ? unban({ scope: 'server', servers: [s.server] }, b.confirmUnbanServers(name, s.name)) : null}
                         {s.chatMute || s.voiceMute ? lift(m.actions.unmute, { action: 'unmute', servers: [s.server] }, m.confirm(m.actions.unmute, name, s.name)) : null}
                         {rows.length ? null : m.ready}
                       </span>

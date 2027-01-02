@@ -16,6 +16,7 @@ import { EmptiedLines, OwnedText } from './OwnedText';
 import { alertNotes, alertText } from '@/lib/ownership';
 import type { Team } from '@/lib/teams';
 import { LinkedText } from './LinkedText';
+import { UnbanReason } from './UnbanReason';
 
 const link = 'font-bold underline decoration-line underline-offset-2 hover:decoration-text';
 
@@ -93,8 +94,8 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
           body = (
             <>
               {s.action === 'ban' ? <span className="font-bold">{minutes(s.minutes)}</span> : null}
-              {s.reason ? <span> · {s.reason}</span> : null}
-              {s.scope === 'game' && s.servers.length ? <span className="text-muted">{s.action === 'ban' ? ' · ' : ''}{r.ordered(servers(s.servers))}</span> : null}
+              {s.reason ? <span>{s.action === 'ban' ? ' · ' : ''}{s.reason}</span> : null}
+              {s.scope === 'game' && s.servers.length ? <span className="text-muted">{s.action === 'ban' || s.reason ? ' · ' : ''}{r.ordered(servers(s.servers))}</span> : null}
               {s.evidence ? (
                 <span className="block text-sm text-muted">
                   {t.bans.evidence}{t.common.colon}{s.evidenceHref ? <Link href={s.evidenceHref} className="underline underline-offset-2">{s.evidence}</Link> : <LinkedText text={s.evidence} />}
@@ -102,7 +103,12 @@ export function PlayerRecord({ steamId, items, nowMs, names = {}, teams = [], ow
               ) : null}
             </>
           );
-          side = <span className="break-all text-xs text-muted">{s.actor ?? r.dashboard}</span>;
+          side = (
+            <>
+              <span className="break-all text-xs text-muted">{s.actor ?? r.dashboard}</span>
+              {s.action === 'unban' ? <UnbanReason steamId={steamId} id={s.id} reason={s.reason} /> : null}
+            </>
+          );
         } else if (it.kind === 'order') {
           const o = it.order;
           label = o.kind.toUpperCase();

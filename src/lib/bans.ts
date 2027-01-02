@@ -76,6 +76,7 @@ export type BanRequest = {
   except?: number;
   /** Ban only: 1..MAX_MINUTES, or 0 for a permanent ban from the whole game. */
   minutes?: number;
+  /** For an unban: why, kept for the staff alone, never sent to the site, a server or the player. */
   reason?: string; from?: string | null; actor?: string | null;
   /** What a member of the staff saw and their link, for a ban made in the game: kept as its evidence, for the staff alone. */
   seen?: string;
@@ -126,7 +127,7 @@ export async function applyBan(db: Db, r: BanRequest, nowMs: number, deps: Deps 
     }
     db.prepare(`INSERT INTO sanctions (steam_id, action, scope, servers, minutes, reason, evidence, evidence_href, report_id, actor, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      r.steamId, r.action, r.scope, servers.join(','), ban ? minutes : null, ban ? reason || null : null,
+      r.steamId, r.action, r.scope, servers.join(','), ban ? minutes : null, reason || null,
       evidence?.text ?? (ban ? r.seen : null) ?? stood, evidence?.href ?? (stood ? `/players/${r.steamId}` : null), evidence?.reportId ?? null, r.actor ?? null, nowMs,
     );
     if (evidence?.reportId) setFeedbackRead(db, evidence.reportId, true, nowMs, closed);
@@ -144,6 +145,11 @@ const SANCTION_COLS = `id, steam_id AS steamId, action, scope, servers, minutes,
   report_id AS reportId, actor, created_at AS createdAt`;
 const toSanction = (r: Omit<Sanction, 'servers'> & { servers: string }): Sanction =>
   ({ ...r, actor: shownActor(r.actor), servers: r.servers ? r.servers.split(',').map(Number) : [] });
+
+/** Why one of the player's unbans was made, written or changed afterwards (empty: cleared). false when that row is not an unban of theirs. */
+export function setUnbanReason(db: Db, steamId: string, id: number, reason: string): boolean {
+  return db.prepare("UPDATE sanctions SET reason = ? WHERE id = ? AND steam_id = ? AND action = 'unban'").run(cleanReason(reason) || null, id, steamId).changes === 1;
+}
 
 /** The player's bans and unbans from the dashboard, newest first. */
 export function playerSanctions(db: Db, steamId: string, limit = 50): Sanction[] {
