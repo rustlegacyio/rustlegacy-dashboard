@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { ChatLine, Segment } from '@/lib/chat';
 import { STEAM_ID } from '@/lib/screens/views';
 import type { T } from '@/lib/i18n';

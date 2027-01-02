@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/HoverLink';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
 import { IslandMap } from '@/components/IslandMap';

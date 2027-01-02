@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from './HoverLink';
 import { isBlankName } from '@/lib/player-name';
 import { useState } from 'react';
 import { looseIncludes } from '@/lib/search-key';

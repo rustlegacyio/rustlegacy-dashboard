@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { FreshItem } from './FreshList';
 import { Icon } from './Icon';
 import { KindChip } from './KindChip';

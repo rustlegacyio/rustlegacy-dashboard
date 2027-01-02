@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/HoverLink';
 import { DataTable, td, th } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHead } from '@/components/PageHead';

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from './HoverLink';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { steamIdIn } from '@/lib/moderation-shared';

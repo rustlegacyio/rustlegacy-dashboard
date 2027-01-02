@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { ReactNode } from 'react';
 import type { T } from '@/lib/i18n';
 import { dayFirst, isoHour } from '@/lib/local-hours';

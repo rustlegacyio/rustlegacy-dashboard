@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { banHref } from '@/lib/moderation-shared';
 import type { T } from '@/lib/i18n';
 import { type PlayerSort, type PlayersParams, playersHref } from '@/lib/screens/players-params';

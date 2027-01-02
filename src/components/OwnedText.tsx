@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { T } from '@/lib/i18n';
 import { ownedLine, type Relation, type Tally } from '@/lib/ownership';
 import { shownName } from '@/lib/player-name';

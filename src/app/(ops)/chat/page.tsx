@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/HoverLink';
 import { ChatInput } from '@/components/ChatInput';
 import { ChatLog } from '@/components/ChatLog';
 import { ChatSearch } from '@/components/ChatSearch';

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { HEAT_STOPS, MAP_KINDS, type MapKind } from '@/lib/map/layers';
 import type { T } from '@/lib/i18n';
 import { Icon } from './Icon';

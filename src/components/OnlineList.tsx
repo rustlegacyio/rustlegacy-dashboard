@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { OnlineRow } from '@/lib/live-data';
 import { EmptyState } from './EmptyState';
 import type { T } from '@/lib/i18n';

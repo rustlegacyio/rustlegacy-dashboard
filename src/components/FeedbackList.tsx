@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { countReports, type FeedbackEntry, type FeedbackItem, type ReportGroup } from '@/lib/feedback';
 import { isReport } from '@/lib/feedback-detail';
 import { shownName } from '@/lib/player-name';

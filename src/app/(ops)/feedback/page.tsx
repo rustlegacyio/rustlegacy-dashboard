@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/HoverLink';
 import { FeedbackList } from '@/components/FeedbackList';
 import { PageHead } from '@/components/PageHead';
 import { Panel } from '@/components/Panel';

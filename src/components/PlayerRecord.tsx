@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { orderTtlMs } from '@/lib/announce-shared';
 import type { T } from '@/lib/i18n';
 import { banHref, FOR_GOOD_MS, MAX_MINUTES } from '@/lib/moderation-shared';

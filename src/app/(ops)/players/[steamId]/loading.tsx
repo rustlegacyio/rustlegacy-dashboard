@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/HoverLink';
 import { getT } from '@/lib/i18n/server';
 
 /** Shown the moment a player's name is clicked, while their page is read (same frame as PlayerCard: header, figures, panels). */

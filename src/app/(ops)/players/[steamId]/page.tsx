@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/HoverLink';
 import { notFound } from 'next/navigation';
 import { PlayerCard } from '@/components/PlayerCard';
 import { banEvidence } from '@/lib/bans';

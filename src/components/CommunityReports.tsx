@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { CommunityBan, CommunityFigures, CommunitySource, PlayerOnCommunity } from '@/lib/community-reports';
 import type { T } from '@/lib/i18n';
 import { FOR_GOOD_MS } from '@/lib/moderation-shared';

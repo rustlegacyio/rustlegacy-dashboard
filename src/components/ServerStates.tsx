@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { T } from '@/lib/i18n';
 import type { GameServerState, Place } from '@/lib/live-data';
 import { regionLabel, type RegionCode } from '@/lib/regions';

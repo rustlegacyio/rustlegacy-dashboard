@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from './HoverLink';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { PickerServer } from '@/lib/live-data';

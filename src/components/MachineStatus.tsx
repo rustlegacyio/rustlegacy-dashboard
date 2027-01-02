@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { T } from '@/lib/i18n';
 import type { MachinePoint } from '@/lib/queries/machine';
 import { type MachineView, ratioPercent, type ServiceView } from '@/lib/screens/machine-view';

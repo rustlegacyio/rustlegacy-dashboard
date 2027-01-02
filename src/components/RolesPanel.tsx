@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from './HoverLink';
 import { useState } from 'react';
 import type { ServerRoles } from '@/lib/bans';
 import { type Role, steamIdIn } from '@/lib/moderation-shared';

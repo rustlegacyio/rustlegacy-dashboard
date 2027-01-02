@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { type LogsParams, logsHref } from '@/lib/screens/logs-params';
 import { excerpt, sanitizeLogLine, splitHighlight } from '@/lib/screens/log-text';
 import { LOG_LINE_MAX, type LogRow } from '@/lib/queries/logs';

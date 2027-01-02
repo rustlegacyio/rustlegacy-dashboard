@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import type { Suspicion } from '@/lib/anticheat-score';
 import type { Suspect } from '@/lib/screens/views';
 import type { T } from '@/lib/i18n';

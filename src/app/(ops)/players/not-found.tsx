@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/HoverLink';
 import { getT } from '@/lib/i18n/server';
 
 export default async function PlayerNotFound() {

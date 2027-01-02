@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { type ActivityParams, activityHref } from '@/lib/screens/activity-params';
 import type { ActivityView } from '@/lib/screens/views';
 import type { T } from '@/lib/i18n';

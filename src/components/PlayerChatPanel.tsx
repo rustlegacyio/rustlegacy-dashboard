@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from './HoverLink';
 import { type PlayerChat, PLAYER_CHAT_SIZE } from '@/lib/chat';
 import type { T } from '@/lib/i18n';
 import type { PlayerHref } from '@/lib/player-query';
