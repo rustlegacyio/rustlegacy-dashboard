@@ -325,7 +325,7 @@ export function IslandMap({ layers, label, heat = null }: { layers: Layer[]; lab
         terrain.current = img;
         redrawNow.current();
       };
-      img.src = '/map/island.png';
+      img.src = '/map/island.webp';
     }
     const ro = new ResizeObserver(redraw);
     ro.observe(el);

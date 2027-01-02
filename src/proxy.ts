@@ -20,5 +20,5 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   // static files (public/, build output) carry no data; everything else goes through the door
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|map/island.png).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|map/island.webp).*)'],
 };

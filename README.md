@@ -385,7 +385,7 @@ come say hi on [Discord](https://discord.gg/4ASt3cURrD).
 
 ## 📄 License
 
-[MIT](LICENSE). The map image `public/map/island.png` is rendered from Rust Legacy game data and is not covered by the MIT
+[MIT](LICENSE). The map image `public/map/island.webp` is rendered from Rust Legacy game data and is not covered by the MIT
 license.
 
 <div align="center">
