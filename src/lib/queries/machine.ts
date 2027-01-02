@@ -37,8 +37,9 @@ export function getMachineSeries(db: Db, o: { sinceMs: number; host?: string }):
       ? db.prepare('SELECT ts, json FROM machine_samples WHERE host = ? AND ts >= ? ORDER BY ts ASC, rowid ASC').all(host, since)
       : db
           .prepare(
-            `SELECT MAX(ts) AS ts, json FROM machine_samples WHERE host = ? AND ts >= ?
-             GROUP BY CAST(ts / CAST(? AS INTEGER) AS INTEGER) ORDER BY ts ASC`,
+            // the rows are chosen in the index alone, then their JSON read
+            `SELECT b.ts, s.json FROM (SELECT MAX(ts) AS ts, rowid AS id FROM machine_samples WHERE host = ? AND ts >= ?
+             GROUP BY CAST(ts / CAST(? AS INTEGER) AS INTEGER)) b JOIN machine_samples s ON s.rowid = b.id ORDER BY b.ts ASC`,
           )
           .all(host, since, bucketWidth(1, st.lo, st.hi))
   ) as { ts: number; json: string }[];

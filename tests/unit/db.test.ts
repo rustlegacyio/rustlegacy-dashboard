@@ -87,6 +87,22 @@ describe('db', () => {
     }
   });
 
+  it('opens a database whose machine samples have no host yet', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rl-mig-'));
+    try {
+      const old = openDb(join(dir, 'a.db'));
+      old.exec('DROP TABLE machine_samples; CREATE TABLE machine_samples (ts INTEGER NOT NULL, json TEXT NOT NULL)');
+      old.prepare('INSERT INTO machine_samples (ts, json) VALUES (1, ?)').run('{}');
+      old.close();
+      const db = openDb(join(dir, 'a.db'));
+      expect(db.prepare('SELECT ts, host FROM machine_samples').all()).toEqual([{ ts: 1, host: '' }]);
+      expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'idx_machine_samples_host_ts'").get()).toBeTruthy();
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects two events with the same (server, cursor)', () => {
     const db = openDb(':memory:');
     insertEvent(db, 1, 5);

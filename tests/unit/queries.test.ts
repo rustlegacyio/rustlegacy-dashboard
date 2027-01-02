@@ -404,6 +404,13 @@ describe('indexes the queries count on', () => {
     seed(db);
     for (const p of plans('left_at IS NULL', () => getOnline(db, T0))) expect(p).toContain('idx_sessions_open');
   });
+  it('the curves of players and machines choose their rows in the index alone', () => {
+    const snap = db.prepare("INSERT INTO players_snapshots (server, ts, json) VALUES (1, ?, '[]')");
+    const sample = db.prepare("INSERT INTO machine_samples (ts, json) VALUES (?, '{}')");
+    db.transaction(() => { for (let i = 0; i < 400; i++) { snap.run(T0 + i); sample.run(T0 + i); } })();
+    expect(plans('GROUP BY', () => getPopulationSeries(db, { sinceMs: 0, bucketMs: 1 })).join()).toContain('COVERING INDEX idx_players_snapshots_server_ts');
+    expect(plans('GROUP BY', () => getMachineSeries(db, { sinceMs: 0 })).join()).toContain('COVERING INDEX idx_machine_samples_host_ts');
+  });
   it('the map: its index holds every kind it draws, and its two queries use it', () => {
     expect(Object.values(EVENT_KINDS).flat().filter((k) => !MAP_KINDS.includes(k))).toEqual([]);
     for (const kinds of [...Object.values(EVENT_KINDS), MAP_KINDS]) for (const servers of [undefined, [1, 2]]) {

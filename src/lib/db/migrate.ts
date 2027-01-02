@@ -62,6 +62,8 @@ export function migrate(db: Database): void {
   // Samples from before a second machine: all from the main one (host '').
   const ms = db.prepare("SELECT name FROM pragma_table_info('machine_samples')").all() as { name: string }[];
   if (!ms.some((c) => c.name === 'host')) db.exec("ALTER TABLE machine_samples ADD COLUMN host TEXT NOT NULL DEFAULT ''");
+  // here, once the column is there: a machine's curve finds the last sample of each step without reading the others
+  db.exec('CREATE INDEX IF NOT EXISTS idx_machine_samples_host_ts ON machine_samples (host, ts)');
   // First start with these tables: past names from every event, and the accounts already linked for the raid alerts.
   if (newNames) {
     db.exec(`INSERT INTO player_names (steam_id, name, first_seen, last_seen)
