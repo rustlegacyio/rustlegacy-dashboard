@@ -134,7 +134,7 @@ export function getPlayer(db: Db, steamId: string, nowMs: number): PlayerProfile
   ).map((s) => ({ id: s.id, server: s.server, joinedAt: s.joined_at, leftAt: s.left_at, closedBy: s.closed_by }));
   const events = (
     db
-      .prepare(`SELECT ${EVENT_COLUMNS} FROM events WHERE actor_id = ? ORDER BY id DESC LIMIT 20`)
+      .prepare(`SELECT ${EVENT_COLUMNS} FROM events WHERE actor_id = ? ORDER BY ts DESC, id DESC LIMIT 20`)
       .all(steamId) as Parameters<typeof toEventRow>[0][]
   ).map(toEventRow);
   const pos = db

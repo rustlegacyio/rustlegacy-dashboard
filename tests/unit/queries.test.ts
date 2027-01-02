@@ -113,6 +113,10 @@ describe('players', () => {
     expect(getPlayer(db, 'nope', T0)).toBeNull();
     expect(getPlayer(db, 'bot:3', T0)).toBeNull();
   });
+  it('getPlayer lists the latest events by date, a line received late in its place', () => {
+    db.prepare("INSERT INTO events (server, ts, kind, actor_id, cursor) VALUES (1, ?, 'CHAT', ?, 'late')").run(T0 - 550_000, ALICE);
+    expect(getPlayer(db, ALICE, T0)!.events.map((e) => e.kind)).toEqual(['PLACE', 'KILL', 'CHAT', 'JOIN']);
+  });
   it('getPlayer lastPosition null and lists capped at 20', () => {
     db.prepare('INSERT INTO players (steam_id, name, first_seen, last_seen) VALUES (?,?,?,?)').run('9', 'Z', 1, 1);
     for (let i = 0; i < 30; i++) {
