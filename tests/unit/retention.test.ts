@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb, type Db } from '@/lib/db/client';
@@ -360,36 +360,36 @@ describe('runRetention: machine_samples', () => {
 });
 
 describe('backupTo', () => {
-  it('creates a copy openable by openDb with the data', () => {
+  it('creates a copy openable by openDb with the data', async () => {
     const db = openDb(':memory:');
     db.prepare('INSERT INTO events (server, ts, kind, cursor) VALUES (1, 5, ?, ?)').run('JOIN', 'x');
     const dir = join(tmp(), 'nested', 'backups');
-    const path = backupTo(db, dir, Date.UTC(2026, 10, 2, 3, 30, 5));
+    const path = await backupTo(db, dir, Date.UTC(2026, 10, 2, 3, 30, 5));
     expect(path).toBe(join(dir, 'dashboard-20261102-033005.db'));
     const copy = openDb(path);
     expect(count(copy, 'events')).toBe(1);
     copy.close();
   });
 
-  it('keeps only the 7 newest after 9 calls', () => {
+  it('keeps only the 7 newest after 9 calls', async () => {
     const db = openDb(':memory:');
     const dir = tmp();
-    for (let i = 0; i < 9; i++) backupTo(db, dir, NOW + i * DAY);
+    for (let i = 0; i < 9; i++) await backupTo(db, dir, NOW + i * DAY);
     const files = readdirSync(dir).sort();
     expect(files).toHaveLength(7);
     expect(files[0]).toBe('dashboard-20261104-120000.db');
   });
 
-  it('does not overwrite on a same-second collision, and rotation orders suffixes numerically', () => {
+  it('does not overwrite on a same-second collision, and rotation orders suffixes numerically', async () => {
     const db = openDb(':memory:');
     const dir = tmp();
-    const a = backupTo(db, dir, NOW);
-    const b = backupTo(db, dir, NOW);
-    const c = backupTo(db, dir, NOW);
+    const a = await backupTo(db, dir, NOW);
+    const b = await backupTo(db, dir, NOW);
+    const c = await backupTo(db, dir, NOW);
     expect(new Set([a, b, c]).size).toBe(3);
     expect(readdirSync(dir)).toHaveLength(3);
-    for (let i = 0; i < 4; i++) backupTo(db, dir, NOW); // total 7
-    for (let i = 0; i < 6; i++) backupTo(db, dir, NOW); // total 13 -> 7
+    for (let i = 0; i < 4; i++) await backupTo(db, dir, NOW); // total 7
+    for (let i = 0; i < 6; i++) await backupTo(db, dir, NOW); // total 13 -> 7
     const names = readdirSync(dir);
     expect(names).toHaveLength(7);
     // the newest (highest suffix) survive, the plain oldest name is gone
@@ -397,37 +397,103 @@ describe('backupTo', () => {
     expect(existsSync(join(dir, 'dashboard-20261102-120000-12.db'))).toBe(true);
   });
 
-  it('leaves other files alone and cleans stale temp files', () => {
+  it('leaves other files alone and cleans stale temp files', async () => {
     const db = openDb(':memory:');
     const dir = tmp();
     writeFileSync(join(dir, 'notes.txt'), 'x');
     writeFileSync(join(dir, 'dashboard.db'), 'x');
     writeFileSync(join(dir, 'dashboard-20200101-000000.db.bak'), 'x');
     writeFileSync(join(dir, '.dashboard-20200101-000000.db.tmp'), 'partial');
-    for (let i = 0; i < 9; i++) backupTo(db, dir, NOW + i * DAY);
+    for (let i = 0; i < 9; i++) await backupTo(db, dir, NOW + i * DAY);
     const names = readdirSync(dir);
     expect(names).toEqual(expect.arrayContaining(['notes.txt', 'dashboard.db', 'dashboard-20200101-000000.db.bak']));
     expect(names.filter((n) => n.endsWith('.tmp'))).toEqual([]);
     expect(names.filter((n) => /^dashboard-\d{8}-\d{6}\.db$/.test(n))).toHaveLength(7);
   });
 
-  it('works for a file-backed WAL database and produces a non-empty file', () => {
+  it('works for a file-backed WAL database and produces a non-empty file', async () => {
     const d = tmp();
     const db = openDb(join(d, 'live.db'));
     db.prepare('INSERT INTO events (server, ts, kind, cursor) VALUES (1, 5, ?, ?)').run('JOIN', 'x');
-    const p = backupTo(db, join(d, 'b'), NOW);
+    const p = await backupTo(db, join(d, 'b'), NOW);
     expect(statSync(p).size).toBeGreaterThan(0);
     const copy = openDb(p);
     expect(count(copy, 'events')).toBe(1);
     copy.close(); db.close();
   });
 
-  it('latestBackupMs reads the newest backup stamp (UTC) or null', () => {
+  it('copies a file in a thread: the server goes on answering and writing', async () => {
+    const d = tmp();
+    const db = openDb(join(d, 'live.db'));
+    const prepare = vi.spyOn(db, 'prepare');
+    const path = backupTo(db, join(d, 'b'), NOW);
+    let turns = 0;
+    const timer = setInterval(() => { turns++; db.exec("INSERT INTO players_snapshots (server, ts, json) VALUES (1, 1, '[]')"); }, 1);
+    const copy = openDb(await path);
+    clearInterval(timer);
+    expect(turns).toBeGreaterThan(0);
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes('VACUUM'))).toEqual([]);
+    expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+    copy.close(); db.close();
+  });
+
+  it('a copy holds nothing of what was deleted', async () => {
+    const d = tmp();
+    const db = openDb(join(d, 'live.db'));
+    const ins = db.prepare("INSERT INTO events (server, ts, kind, detail, cursor) VALUES (1, 5, 'CHAT', ?, ?)");
+    db.transaction(() => { for (let i = 0; i < 2000; i++) ins.run(`PRIVATE-${i}`, `x${i}`); })();
+    db.exec('DELETE FROM events');
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    expect(readFileSync(db.name).includes('PRIVATE-')).toBe(true);
+    expect(readFileSync(await backupTo(db, join(d, 'b'), NOW)).includes('PRIVATE-')).toBe(false);
+    db.close();
+  });
+
+  it('two calls at once follow one another: two whole copies', async () => {
+    const d = tmp();
+    const db = openDb(join(d, 'live.db'));
+    const paths = await Promise.all([backupTo(db, join(d, 'b'), NOW), backupTo(db, join(d, 'b'), NOW)]);
+    expect(readdirSync(join(d, 'b')).sort()).toEqual(['dashboard-20261102-120000-1.db', 'dashboard-20261102-120000.db']);
+    for (const p of paths) { const copy = openDb(p); expect(copy.pragma('quick_check', { simple: true })).toBe('ok'); copy.close(); }
+    db.close();
+  });
+
+  it('without the thread, the server makes the copy itself', async () => {
+    const d = tmp();
+    const db = openDb(join(d, 'live.db'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cwd = process.cwd();
+    process.chdir(d); // no better-sqlite3 to be found from here
+    try {
+      const copy = openDb(await backupTo(db, join(d, 'b'), NOW));
+      expect(count(copy, 'servers')).toBe(2);
+      copy.close();
+      expect(error.mock.calls[0][0]).toContain('thread indisponible');
+    } finally { process.chdir(cwd); error.mockRestore(); db.close(); }
+  });
+
+  it('a copy that fails is not tried again by the server, and leaves nothing behind', async () => {
+    const d = tmp();
+    const db = openDb(join(d, 'live.db'));
+    const ins = db.prepare("INSERT INTO events (server, ts, kind, detail, cursor) VALUES (1, 5, 'CHAT', ?, ?)");
+    db.transaction(() => { for (let i = 0; i < 5000; i++) ins.run('y'.repeat(200), `x${i}`); })();
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    const size = statSync(db.name).size;
+    const bytes = readFileSync(db.name).fill(0xff, Math.floor(size / 2 / 4096) * 4096, size - 4096);
+    writeFileSync(db.name, bytes);
+    const prepare = vi.spyOn(db, 'prepare');
+    await expect(backupTo(db, join(d, 'b'), NOW)).rejects.toThrow(/malformed/);
+    expect(prepare).not.toHaveBeenCalled();
+    expect(readdirSync(join(d, 'b'))).toEqual([]);
+    db.close();
+  });
+
+  it('latestBackupMs reads the newest backup stamp (UTC) or null', async () => {
     const db = openDb(':memory:');
     const dir = tmp();
     expect(latestBackupMs(dir)).toBeNull();
     expect(latestBackupMs(join(dir, 'missing'))).toBeNull();
-    backupTo(db, dir, NOW); backupTo(db, dir, NOW + DAY);
+    await backupTo(db, dir, NOW); await backupTo(db, dir, NOW + DAY);
     expect(latestBackupMs(dir)).toBe(NOW + DAY);
   });
 });
@@ -646,11 +712,11 @@ describe('clock guards (fix round 1)', () => {
     expect(retentionSkipReason(db2, NOW)).toMatch(/horloge suspecte/);
   });
 
-  it('backupTo never prunes the copy it just wrote (backward clock)', () => {
+  it('backupTo never prunes the copy it just wrote (backward clock)', async () => {
     const db = openDb(':memory:');
     const dir = tmp();
-    for (let i = 0; i < 7; i++) backupTo(db, dir, NOW + (10 + i) * DAY);
-    const p = backupTo(db, dir, NOW - 100 * DAY);
+    for (let i = 0; i < 7; i++) await backupTo(db, dir, NOW + (10 + i) * DAY);
+    const p = await backupTo(db, dir, NOW - 100 * DAY);
     expect(existsSync(p)).toBe(true);
     const names = readdirSync(dir).sort();
     expect(names).toHaveLength(7);
@@ -814,17 +880,17 @@ describe('re-arm under clock steps (fix round 2)', () => {
 });
 
 describe('future-dated backups (fix round 2)', () => {
-  it('are pruned first; a fresh copy survives; latestBackupMs ignores them', () => {
+  it('are pruned first; a fresh copy survives; latestBackupMs ignores them', async () => {
     const db = openDb(':memory:');
     const dir = tmp();
-    for (let i = 0; i < 7; i++) backupTo(db, dir, NOW + (30 + i) * DAY); // wrong clock
-    const fresh = backupTo(db, dir, NOW);
+    for (let i = 0; i < 7; i++) await backupTo(db, dir, NOW + (30 + i) * DAY); // wrong clock
+    const fresh = await backupTo(db, dir, NOW);
     expect(existsSync(fresh)).toBe(true);
     expect(readdirSync(dir)).toHaveLength(7);
     expect(readdirSync(dir)).not.toContain('dashboard-20261202-120000.db'); // oldest future copy gone
     expect(latestBackupMs(dir, NOW)).toBe(NOW);
     expect(latestBackupMs(dir)).toBe(NOW + 36 * DAY); // without a reference time: unchanged behaviour
-    for (let i = 1; i <= 3; i++) backupTo(db, dir, NOW + i * DAY);
+    for (let i = 1; i <= 3; i++) await backupTo(db, dir, NOW + i * DAY);
     const names = readdirSync(dir).sort();
     expect(names).toContain('dashboard-20261102-120000.db');
     expect(names.filter((n) => /20261[2]|2027/.test(n))).toHaveLength(7 - 4);

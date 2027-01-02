@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import type { Db } from './db/client';
 
 export const KEEP_BACKUPS = 7;
@@ -31,12 +32,54 @@ export function latestBackupMs(dir: string, nowMs?: number): number | null {
   return all.length ? all[all.length - 1].ms : null;
 }
 
+/** Given as text: a file of its own would have to find its way into the standalone build. `require` starts from the folder the server runs in. */
+const COPY = `
+const { parentPort, workerData } = require('node:worker_threads');
+const db = new (require('better-sqlite3'))(workerData.from, { readonly: true, fileMustExist: true });
+parentPort.postMessage('open');
+db.prepare('VACUUM INTO ?').run(workerData.to);
+db.close();`;
+
+/**
+ * `VACUUM INTO` in a thread with its own connection: it takes seconds by the gigabyte, and here nothing would be answered meanwhile.
+ * Not `db.backup`: it also copies the free pages, where deleted chat can still be read. Here after all when the thread cannot start.
+ */
+function copyTo(db: Db, file: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const here = (why?: unknown) => {
+      if (why) console.error('sauvegarde : thread indisponible, copie faite par le serveur', why);
+      db.prepare('VACUUM INTO ?').run(file);
+      resolve();
+    };
+    if (db.memory) return here();
+    let w: Worker, open = false, failure: unknown;
+    try { w = new Worker(COPY, { eval: true, workerData: { from: db.name, to: file } }); } catch (e) { return here(e); }
+    w.on('message', () => { open = true; });
+    w.on('error', (e) => { failure = e; });
+    // last of the three, whatever happened
+    w.on('exit', (code) => {
+      if (code === 0) return resolve();
+      const why = failure ?? new Error(`VACUUM INTO: exit ${code}`);
+      if (open) return reject(why);
+      try { here(why); } catch (e) { reject(e); }
+    });
+  });
+}
+
+let last: Promise<unknown> = Promise.resolve();
+
 /**
  * Writes a consistent copy of the database with `VACUUM INTO` to `dir/dashboard-YYYYMMDD-HHMMSS.db`
  * (UTC, from nowMs; `-N` suffix on a same-second collision), via a temp file renamed when complete,
- * then keeps only the 7 newest copies (files matching that pattern only). Returns the new path.
+ * then keeps only the 7 newest copies (files matching that pattern only). Returns the new path. One at a time: a call waits for the one before.
  */
-export function backupTo(db: Db, dir: string, nowMs: number): string {
+export function backupTo(db: Db, dir: string, nowMs: number): Promise<string> {
+  const run = last.then(() => backupNow(db, dir, nowMs));
+  last = run.catch(() => {});
+  return run;
+}
+
+async function backupNow(db: Db, dir: string, nowMs: number): Promise<string> {
   mkdirSync(dir, { recursive: true });
   for (const f of readdirSync(dir)) if (TMP.test(f)) rmSync(join(dir, f), { force: true }); // crashed earlier run
   const base = `dashboard-${stamp(nowMs)}`;
@@ -46,7 +89,7 @@ export function backupTo(db: Db, dir: string, nowMs: number): string {
   const final = join(dir, same.length ? `${base}-${Math.max(...same.map((f) => f.n)) + 1}.db` : `${base}.db`);
   const tmp = join(dir, `.${base}.db.tmp`);
   try {
-    db.prepare('VACUUM INTO ?').run(tmp);
+    await copyTo(db, tmp);
     renameSync(tmp, final);
   } catch (e) {
     rmSync(tmp, { force: true });

@@ -181,7 +181,7 @@ export function startNightlyMaintenance(): boolean {
         console.error('rétention : échec', e); // the backup must still happen
       }
       await new Promise((r) => setImmediate(r)); // let pending requests through between the two jobs
-      console.log('sauvegarde :', backupTo(getDb(), backups, Date.now()));
+      console.log('sauvegarde :', await backupTo(getDb(), backups, Date.now()));
     },
   });
 }
