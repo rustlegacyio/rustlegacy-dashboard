@@ -16,6 +16,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # next build (output: standalone), then the postbuild step copies .next/static next to server.js.
 RUN npm run build
+# better-sqlite3 in the image (see runtime): only what it loads on Debian, x64 or arm64, not its C sources nor the other binaries.
+RUN rm -rf .next/standalone/node_modules/better-sqlite3 \
+  && cd node_modules/better-sqlite3 \
+  && rm -rf build deps src binding.gyp prebuilds/darwin-* prebuilds/linuxmusl-* prebuilds/win32-*
 
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
