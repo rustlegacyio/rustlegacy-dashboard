@@ -385,6 +385,24 @@ describe('snapshot indexes', () => {
   });
 });
 
+describe('indexes the queries count on', () => {
+  /** The plan of the statements that `run` prepares and whose text holds `part`. */
+  const plans = (part: string, run: () => void): string[] => {
+    const spy = vi.spyOn(db, 'prepare');
+    run();
+    const asked = [...new Set(spy.mock.calls.map((c) => c[0]).filter((sql) => sql.includes(part)))];
+    spy.mockRestore();
+    expect(asked).not.toEqual([]);
+    // the values do not count for the plan: one per mark is enough
+    return asked.map((sql) => (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...Array(sql.split('?').length - 1).fill(1)) as { detail: string }[]).map((r) => r.detail).join(' | '));
+  };
+
+  it('the open session of a player online', () => {
+    seed(db);
+    for (const p of plans('left_at IS NULL', () => getOnline(db, T0))) expect(p).toContain('idx_sessions_open');
+  });
+});
+
 describe('listGameReleases', () => {
   it('each version once, dated by its first boot, newest first; starts without a version are skipped', () => {
     const start = (server: number, seq: number, ts: number, v: string) =>
