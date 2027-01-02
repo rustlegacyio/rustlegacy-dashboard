@@ -32,6 +32,9 @@ export const BOT_EVENT_SQL =
   "((actor_id LIKE 'bot:%' AND actor_id <> 'bot:0') OR (kind IN ('WHISPER', 'REPLY') AND detail LIKE 'to=% (bot) :: %'))";
 export const PLAYER_EVENT_SQL = `NOT COALESCE(${BOT_EVENT_SQL}, 0)`;
 
+/** How many of the latest events a feed looks at before the whole table. */
+const RECENT = 50_000;
+
 /** Newest first (id DESC). `kinds` empty/absent = no kind filter. `beforeId`: only events with id < beforeId. */
 export function listActivity(
   db: Db,
@@ -41,6 +44,7 @@ export function listActivity(
     /** read-only role: no private or channel line (auth/role.ts) */
     viewer?: boolean;
   },
+  recent = RECENT,
 ): EventRow[] {
   const where: string[] = [];
   if (f.from === 'bots') where.push(BOT_EVENT_SQL);
@@ -61,8 +65,20 @@ export function listActivity(
   const before = finiteOrUndef(f.beforeId);
   if (since !== undefined) { where.push('ts >= ?'); params.push(since); }
   if (before !== undefined) { where.push('id < ?'); params.push(before); }
-  const sql = `SELECT ${EVENT_COLUMNS} FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`;
-  params.push(clampInt(f.limit, 1, 500));
+  const limit = clampInt(f.limit, 1, 500);
+  let from = 'events';
+  // By server alone, SQLite reads every event of those servers and sorts them. The latest ids hold enough, unless the servers are quiet.
+  if (f.servers !== undefined && !f.kinds?.length && f.steamId === undefined) {
+    const top = before ?? ((db.prepare('SELECT MAX(id) FROM events').pluck().get() as number | null) ?? 0) + 1;
+    const rows = db.prepare(`SELECT ${EVENT_COLUMNS} FROM events NOT INDEXED WHERE ${where.join(' AND ')} AND id >= ? ORDER BY id DESC LIMIT ?`)
+      .all(...params, top - recent, limit) as Raw[];
+    if (rows.length === limit) return rows.map(toEventRow);
+    // a period that holds few events is read by its dates; a long one would cost a quiet server more than its own events
+    const most = recent * 4;
+    if (since !== undefined && (db.prepare('SELECT COUNT(*) FROM (SELECT 1 FROM events WHERE ts >= ? LIMIT ?)').pluck().get(since, most) as number) < most) from = 'events INDEXED BY idx_events_ts';
+  }
+  const sql = `SELECT ${EVENT_COLUMNS} FROM ${from} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`;
+  params.push(limit);
   return (db.prepare(sql).all(...params) as Raw[]).map(toEventRow);
 }
 

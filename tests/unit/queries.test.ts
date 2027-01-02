@@ -159,6 +159,45 @@ describe('listActivity', () => {
   });
 });
 
+describe('listActivity of a list of servers (latest ids first)', () => {
+  const KINDS = ['CHAT', 'KILL', 'WHISPER', 'ADMIN', 'PLACE', 'REPLY'];
+  // repeatable: a failure can be run again
+  let a = 7;
+  const R = (k: number) => { a = (Math.imul(a, 1103515245) + 12345) >>> 0; return (a >>> 8) % k; };
+  const fill = (rows: number) => {
+    const ins = db.prepare('INSERT INTO events (server, ts, kind, actor_id, actor_name, detail, cursor) VALUES (?,?,?,?,?,?,?)');
+    db.transaction(() => {
+      for (let i = 0; i < rows; i++) {
+        ins.run(R(50) ? 1 + R(3) : 9, i * 10 - (R(10) ? 0 : R(2000)), KINDS[R(6)], [null, 'bot:0', 'bot:3', ALICE][R(4)], 'x',
+          [null, '[Team] a', 'to=Bob (bot) :: x'][R(3)], `c${i}`);
+      }
+    })();
+  };
+
+  it('gives the rows of the plain query: ids missing, late lines, a quiet server, every filter', () => {
+    fill(600);
+    db.exec('DELETE FROM events WHERE id % 7 = 0 OR id BETWEEN 400 AND 470');
+    let some = 0, short = 0;
+    for (let i = 0; i < 1500; i++) {
+      const o: Parameters<typeof listActivity>[1] = { servers: [[1, 2, 3], [9], [1], [], [77], [2, 9]][R(6)], limit: [1, 5, 20, 100][R(4)] };
+      if (R(2)) o.beforeId = R(700) - 20;
+      if (R(2)) o.sinceMs = R(6500);
+      if (R(3) === 0) o.from = (['players', 'bots', 'all'] as const)[R(3)];
+      if (R(3) === 0) o.viewer = true;
+      if (R(4) === 0) o.exceptKinds = ['CHAT', 'WHISPER'];
+      // without a server list: the plain query
+      const plain = listActivity(db, { ...o, servers: undefined, limit: 500 }, 40).filter((e) => o.servers!.includes(e.server)).slice(0, o.limit);
+      const got = listActivity(db, o, 40);
+      expect(got, JSON.stringify(o)).toEqual(plain);
+      if (got.length) some++;
+      if (got.length < o.limit) short++;
+    }
+    expect(some).toBeGreaterThan(300);
+    expect(short).toBeGreaterThan(300);
+  });
+  it('an empty table gives nothing', () => expect(listActivity(db, { servers: [1], sinceMs: 1, limit: 5 })).toEqual([]));
+});
+
 describe('getPopulationSeries', () => {
   it('counts players per snapshot, per server, sorted', () => {
     seed(db);
