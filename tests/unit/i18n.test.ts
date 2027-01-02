@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeEvent } from '@/lib/activity-text';
-import { DEFAULT_LANG, dict, isLang, LANGS } from '@/lib/i18n';
+import { DEFAULT_LANG, isLang, LANGS } from '@/lib/i18n';
+import { dict } from '@/lib/i18n/dicts';
 import fr from '@/lib/i18n/fr';
 
 const GIB = 1024 ** 3;

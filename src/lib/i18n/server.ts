@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { cache } from 'react';
-import { DEFAULT_LANG, dict, isLang, LANG_COOKIE, type Lang, type T } from '.';
+import { DEFAULT_LANG, isLang, LANG_COOKIE, type Lang, type T } from '.';
+import { dict } from './dicts';
 
 /** The language of this request (cookie set in Settings; English without it or when unknown). */
 export const getLang = cache(async (): Promise<Lang> => {

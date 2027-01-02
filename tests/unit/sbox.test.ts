@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dict, LANGS } from '@/lib/i18n';
+import { LANGS } from '@/lib/i18n';
+import { dict } from '@/lib/i18n/dicts';
 import { openDb } from '@/lib/db/client';
 import {
   countryShares, fetchUsage, parseAchievements, parseBoard, parseStats, parseUsage, PLAYTIME_BUCKETS, playtimeBuckets,
