@@ -9,7 +9,7 @@ import { getFeedbackView, getReportsAgainst, unreadFeedbackCount } from '@/lib/f
 import { pendingAnnouncements } from '@/lib/announce';
 import { applyBan, listAllBans, playerSanctions } from '@/lib/bans';
 import {
-  alertAntiCheat, alertReports, antiCheatBan, banForGood, feedbackEventIds, groupMessage, refreshCases, reportChannel, reportMessage, reportSender, webReportDetail, WEB_SERVER,
+  alertAntiCheat, alertReports, banForGood, feedbackEventIds, groupMessage, refreshCases, reportChannel, reportMessage, reportSender, webReportDetail, WEB_SERVER,
 } from '@/lib/report-alerts';
 import { createServer, listServers } from '@/lib/servers';
 

@@ -77,7 +77,6 @@ export function getSboxHistory(db: Db, nowMs: number) {
     sinceMs: rows[0]?.ts ?? null,
   };
 }
-export type SboxHistory = ReturnType<typeof getSboxHistory>;
 
 /**
  * Production wiring (instrumentation.ts): one sample now-ish, then every 5 min. It reads everything the Stats screen shows,

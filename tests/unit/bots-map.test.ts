@@ -10,7 +10,7 @@ import { seed, T0 } from '../fixtures/seed';
 import { getBotStats, getBots } from '@/lib/queries/bots';
 import { BOTS_PERIODS, botsHref, parseBotsParams } from '@/lib/screens/bots-params';
 import { MAP_PERIODS, mapHref, parseMapParams } from '@/lib/screens/map-params';
-import { MAP_KINDS, layersToPixels, mapAriaLabel, splitInBounds, gridLines, type Layer } from '@/lib/map/layers';
+import { MAP_KINDS, layersToPixels, mapAriaLabel, splitInBounds, gridLines } from '@/lib/map/layers';
 import { ICON_PATHS } from '@/lib/icons';
 import { getBotsView } from '@/lib/screens/bots-view';
 import { getMapView } from '@/lib/screens/map-view';
@@ -144,11 +144,6 @@ describe('map layers: pixels and cells', () => {
     expect(g.xs).toEqual([-2000, -1000, 0, 1000, 2000]);
     expect(g.ys).toEqual([-2000, -1000, 0, 1000, 2000]);
   });
-  const layers: Layer[] = [
-    { kind: 'deaths', xy: [10, 10, 20, 30, 1500, 1500] },
-    { kind: 'kills', xy: [999, 999, 5000, 5000] }, // second one clamps into the top-right cell
-    { kind: 'builds', xy: [-1, -1] },
-  ];
   it('colours of kinds are distinct, shapes are distinct, contrast >= 3:1 on both backgrounds', () => {
     expect(new Set(MAP_KINDS.map((k) => k.color)).size).toBe(6);
     expect(new Set(MAP_KINDS.map((k) => k.icon)).size).toBe(6);

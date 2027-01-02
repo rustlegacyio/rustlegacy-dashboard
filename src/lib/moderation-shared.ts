@@ -41,9 +41,6 @@ export const banHref = (steamId: string, from?: string) => `/players/${steamId}?
 /** The SteamID64 of a player in what the admin pasted: the number itself or a steamcommunity.com/profiles/ link. */
 export const steamIdIn = (raw: string): string | null => raw.match(/\b7656119\d{10}\b/)?.[0] ?? null;
 
-export const isModerationAction = (v: unknown): v is ModerationAction =>
-  typeof v === 'string' && (MODERATION_ACTIONS as readonly string[]).includes(v);
-
 /** One line without control characters, quotes or semicolons: the agent writes it into a console line. */
 export function cleanReason(raw: string): string {
   return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/["\\]/g, "'").replace(/;/g, ',').replace(/\s+/g, ' ').trim().slice(0, REASON_MAX);
