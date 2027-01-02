@@ -51,6 +51,7 @@ export function Ambiance({ recent }: { recent: ActivityPing[] }) {
     let col: Record<'topo' | 'index' | 'combat' | 'join' | 'other' | 'mono', string> = { topo: '', index: '', combat: '', join: '', other: '', mono: '' };
     const pings: { x: number; y: number; t0: number; label: string; c: string; echo: boolean }[] = [];
     let nextEcho = 1.2;
+    let lineBase = -1, lineCols = 0, lineRows = 0, minor = new Path2D(), major = new Path2D();
     const place = (a: ActivityPing, echo: boolean) => {
       const [x0, x1] = a.server === 1 ? [W * 0.2, W * 0.6] : [W * 0.6, W];
       const c = COMBAT.has(a.kind) ? col.combat : a.kind === 'JOIN' ? col.join : col.other;
@@ -75,25 +76,37 @@ export function Ambiance({ recent }: { recent: ActivityPing[] }) {
     const draw = () => {
       const pan = t * 5;
       const cols = Math.ceil(W / STEP) + 2, rows = Math.ceil(H / STEP) + 1, base = Math.floor(pan / STEP), off = -(pan % STEP);
-      const f: number[][] = [];
-      for (let j = 0; j < rows; j++) {
-        const r: number[] = [];
-        for (let i = 0; i < cols; i++) r.push(relief((base + i) * STEP / 190, (j * STEP) / 190));
-        f.push(r);
+      // The lines only slide between two grid steps (2.4 s): their geometry is worked out once per step.
+      if (base !== lineBase || cols !== lineCols || rows !== lineRows) {
+        lineBase = base;
+        lineCols = cols;
+        lineRows = rows;
+        const f: number[][] = [];
+        for (let j = 0; j < rows; j++) {
+          const r: number[] = [];
+          for (let i = 0; i < cols; i++) r.push(relief((base + i) * STEP / 190, (j * STEP) / 190));
+          f.push(r);
+        }
+        minor = new Path2D();
+        major = new Path2D();
+        for (let L = 0; L < LEVELS; L++) {
+          const p = L % 5 === 2 ? major : minor;
+          contour((i, j) => f[j][i], cols, rows, 0.22 + L * 0.042, (x1, y1, x2, y2) => {
+            p.moveTo(x1 * STEP, y1 * STEP);
+            p.lineTo(x2 * STEP, y2 * STEP);
+          });
+        }
       }
       ctx.clearRect(0, 0, W, H);
-      for (let L = 0; L < LEVELS; L++) {
-        const lv = 0.22 + L * 0.042;
-        ctx.beginPath();
-        contour((i, j) => f[j][i], cols, rows, lv, (x1, y1, x2, y2) => {
-          ctx.moveTo(x1 * STEP + off, y1 * STEP);
-          ctx.lineTo(x2 * STEP + off, y2 * STEP);
-        });
-        const major = L % 5 === 2;
-        ctx.strokeStyle = major ? col.index : col.topo;
-        ctx.lineWidth = major ? 1.5 : 1;
-        ctx.stroke();
-      }
+      ctx.save();
+      ctx.translate(off, 0);
+      ctx.strokeStyle = col.topo;
+      ctx.lineWidth = 1;
+      ctx.stroke(minor);
+      ctx.strokeStyle = col.index;
+      ctx.lineWidth = 1.5;
+      ctx.stroke(major);
+      ctx.restore();
       // Fade towards the panels and under the title.
       ctx.globalCompositeOperation = 'destination-out';
       const g = ctx.createLinearGradient(0, H * 0.4, 0, H);
