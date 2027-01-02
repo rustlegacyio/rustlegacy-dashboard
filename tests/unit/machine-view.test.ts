@@ -8,6 +8,7 @@ import fr from '@/lib/i18n/fr';
 
 // LogsFilters navigates as filters change: no app router when rendered to a string.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: () => {} }) }));
+import Database from 'better-sqlite3';
 import { openDb, type Db } from '@/lib/db/client';
 import { seed, T0 } from '../fixtures/seed';
 import { getAgentHealth, getGamePerfSeries, getMachineSeries } from '@/lib/queries/machine';
@@ -551,6 +552,41 @@ describe('game server perf ([Stats] perf block)', () => {
     expect(rows.ping).toEqual([{ ts: 1_000, v: [90, null] }]);
     expect(rows.netOut).toEqual([{ ts: 1_000, v: [300, null] }]);
     expect(rows.players).toEqual([{ ts: 1_000, v: [6, 2] }]);
+  });
+
+  describe('past buckets kept in memory', () => {
+    const H = 3_600_000, N = Date.UTC(2026, 11, 20, 12);
+    const add = (ts: number, max_ms: number) => db.prepare('INSERT INTO stats_snapshots (server, ts, json) VALUES (1, ?, ?)')
+      .run(ts, JSON.stringify({ players: max_ms % 7, perf: { max_ms, pieces: 1 } }));
+    const view = (on: Db, now: number, hours: number) => getGamePerfSeries(on, { server: 1, sinceMs: now - hours * H, nowMs: now });
+    /** The same view on a connection that has read nothing yet. */
+    const fresh = (now: number, hours: number) => {
+      const other = new Database(db.name);
+      try { return view(other, now, hours); } finally { other.close(); }
+    };
+
+    it('gives what a first read gives, whatever the pauses and the periods', () => {
+      let now = N, end = N - 30 * H, a = 3;
+      const R = (k: number) => { a = (Math.imul(a, 1103515245) + 12345) >>> 0; return (a >>> 8) % k; };
+      for (let i = 0; i < 150; i++) {
+        db.transaction(() => { for (; end <= now; end += 60_000) add(end - R(50_000), R(90)); })();
+        const hours = [1, 6, 24][R(3)];
+        expect(view(db, now, hours), `view ${i}`).toEqual(fresh(now, hours));
+        now += [0, 2_000, 30_000, 10 * 60_000, 3 * H][R(5)];
+        if (R(8) === 0) add(now - R(20 * H), R(200)); // an agent catching up
+      }
+    });
+
+    it('a line that arrives late shows at once, a deleted one goes within the hour', () => {
+      db.transaction(() => { for (let t = N - 24 * H; t <= N; t += 60_000) add(t, 20); })();
+      const worst = (now: number) => Math.max(...view(db, now, 24).map((p) => p.maxMs!));
+      expect(worst(N)).toBe(20);
+      add(N - 6 * H, 99);
+      expect(worst(N + 2_000)).toBe(99);
+      db.prepare("DELETE FROM stats_snapshots WHERE json LIKE '%:99,%'").run();
+      add(N + 3_000, 20); // the row number of the deleted one again
+      expect(worst(N + H)).toBe(20);
+    });
   });
 
   it('an empty server has no ping, not a zero ping', () => {

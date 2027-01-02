@@ -61,24 +61,55 @@ export type GamePerfPoint = {
   ts: number; maxMs: number | null; pieces: number | null; pingP95: number | null; outKbps: number | null; players: number | null;
 };
 
+/** What was read for one server and width: every line up to row `last`, from `since` on. */
+type PerfRead = { readMs: number; last: number; since: number; points: GamePerfPoint[] };
+const perfRead = new WeakMap<Db, Map<string, PerfRead>>();
+/** Everything is read again after this, in case a line was deleted or changed by hand. */
+const PERF_KEEP_MS = 3_600_000;
+
 /**
  * The `perf` block of one server's [Stats] lines (game SnapshotReport, every rl_stats_interval s) since `sinceMs`, in at most
  * MAX_POINTS buckets that start at the same times for every server: per bucket, the worst frame (ms), the most building pieces,
  * the worst players' ping p95, the highest outgoing bandwidth (kB/s, `net` block, null before it existed or with no remote
  * player) and the most players. Lines from game versions without `perf` are skipped.
+ * The page asks again every few seconds: the buckets are kept in memory, and read again are the oldest, which the period cuts,
+ * and those from the earliest line received since.
  */
 export function getGamePerfSeries(db: Db, o: { server: number; sinceMs: number; nowMs: number }): GamePerfPoint[] {
   const width = bucketWidth(1, o.sinceMs, o.nowMs);
+  const kept = perfRead.get(db) ?? perfRead.set(db, new Map()).get(db)!;
+  const key = `${o.server}:${width}`, had = kept.get(key);
+  const last = (db.prepare('SELECT MAX(rowid) FROM stats_snapshots').pluck().get() as number | null) ?? 0;
+  const age = had ? o.nowMs - had.readMs : Infinity;
+  if (had && age >= 0 && age < PERF_KEEP_MS && had.since <= o.sinceMs && had.last <= last) {
+    // NOT INDEXED: by row, the few new ones, not every line of the server
+    const since = db.prepare('SELECT MIN(ts) FROM stats_snapshots NOT INDEXED WHERE rowid > ? AND server = ?').pluck().get(had.last, o.server) as number | null;
+    const second = (Math.floor(o.sinceMs / width) + 1) * width;
+    const from = since === null ? Infinity : Math.max(second, Math.floor(since / width) * width);
+    const points = [
+      ...readPerf(db, o.server, width, o.sinceMs, second),
+      ...had.points.filter((p) => p.ts >= second && p.ts < from),
+      ...(since === null ? [] : readPerf(db, o.server, width, from)),
+    ];
+    kept.set(key, { ...had, last, since: o.sinceMs, points });
+    return points;
+  }
+  const points = readPerf(db, o.server, width, o.sinceMs);
+  kept.set(key, { readMs: o.nowMs, last, since: o.sinceMs, points });
+  return points;
+}
+
+function readPerf(db: Db, server: number, width: number, since: number, until = Number.MAX_SAFE_INTEGER): GamePerfPoint[] {
   return db
     .prepare(
       `SELECT CAST(ts / ? AS INTEGER) * ? AS ts, MAX(json_extract(json, '$.perf.max_ms')) AS maxMs,
          MAX(json_extract(json, '$.perf.pieces')) AS pieces,
          MAX(json_extract(json, '$.net.ping_p95')) AS pingP95, MAX(json_extract(json, '$.net.out_kbps')) AS outKbps,
          MAX(json_extract(json, '$.players')) AS players
-       FROM stats_snapshots WHERE server = ? AND ts >= ? AND json_valid(json) AND json_extract(json, '$.perf') IS NOT NULL
+       FROM stats_snapshots WHERE server = ? AND ts >= ? AND ts < ? AND json_valid(json) AND json_extract(json, '$.perf') IS NOT NULL
        GROUP BY CAST(ts / ? AS INTEGER) ORDER BY ts ASC`,
     )
-    .all(width, width, o.server, o.sinceMs, width) as GamePerfPoint[];
+    .all(width, width, server, since, until, width) as GamePerfPoint[];
 }
 
 export type AgentState = { lastSeen: number; version: string | null; unreadableCount: number };
