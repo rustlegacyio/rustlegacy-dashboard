@@ -334,7 +334,7 @@ describe('getUsageView', () => {
     expect(v.uses.trade_done).toBeGreaterThan(0);
     expect(v.shares.store_item.every((r) => r.fresh + r.others > 0)).toBe(false);
     expect(v.shares.store_item[0].fresh + v.shares.store_item[0].others).toBeGreaterThan(0);
-  });
+  }, 20_000); // seeding alone takes 2 s, more on a loaded machine
 });
 
 describe('POST /api/usage', () => {

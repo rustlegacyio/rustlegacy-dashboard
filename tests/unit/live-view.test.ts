@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fr from '@/lib/i18n/fr';
 import { openDb, type Db } from '@/lib/db/client';
 import { seedDemo } from '@/lib/demo/seed';
@@ -22,8 +22,17 @@ import { OnlineList } from '@/components/OnlineList';
 import { ServerStates, sharedNextWipe } from '@/components/ServerStates';
 
 const NOW = Date.UTC(2026, 10, 2, 19, 30, 0); // 2026-11-02 20:30 Paris (winter time)
+const SEED_MS = 20_000; // seeding takes 2 s, three times that on a loaded machine
 let dir: string;
 let db: Db;
+let demo: Buffer;
+
+beforeAll(() => {
+  const first = openDb(':memory:');
+  seedDemo(first, NOW);
+  demo = first.serialize();
+  first.close();
+}, SEED_MS);
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'rl-live-'));
@@ -35,9 +44,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Puts `db` on a copy of the demo data, seeded once for the file. */
+function useDemo() {
+  db.close();
+  for (const x of ['', '-wal', '-shm']) rmSync(join(dir, `d.db${x}`), { force: true });
+  writeFileSync(join(dir, 'd.db'), demo);
+  db = openDb(join(dir, 'd.db'));
+}
+
 describe('seedDemo', () => {
   it('fills the database through the real pipeline', () => {
-    seedDemo(db, NOW);
+    useDemo();
     expect(getOnline(db, NOW).length).toBeGreaterThan(0);
     expect(getPopulationSeries(db, { sinceMs: NOW - 86_400_000, bucketMs: 300_000 }).length).toBeGreaterThan(100);
     const kinds = new Set((db.prepare('SELECT DISTINCT kind FROM events').all() as { kind: string }[]).map((r) => r.kind));
@@ -53,12 +70,12 @@ describe('seedDemo', () => {
   });
 
   it('can run twice without crashing or duplicating', () => {
-    seedDemo(db, NOW);
+    useDemo();
     const count = () => (db.prepare('SELECT COUNT(*) AS n FROM events').get() as { n: number }).n;
     const before = count();
     expect(() => seedDemo(db, NOW + 60_000)).not.toThrow();
     expect(count()).toBe(before);
-  });
+  }, SEED_MS);
 });
 
 describe('GET /api/live', () => {
@@ -258,7 +275,7 @@ describe('getLiveView', () => {
   });
 
   it('seeded: coherent figures', () => {
-    seedDemo(db, NOW);
+    useDemo();
     const v = getLiveView(db, NOW, [1, 2], fr);
     expect(v.agent.demo).toBe(true);
     expect(v.kpis.online.value).toMatch(/^\d+$/);
@@ -276,7 +293,7 @@ describe('getLiveView', () => {
   });
 
   it('server filter restricts every block', () => {
-    seedDemo(db, NOW);
+    useDemo();
     const v = getLiveView(db, NOW, [2], fr);
     expect(v.online.every((p) => p.server === 2)).toBe(true);
     expect(v.activity.every((e) => e.server === 2)).toBe(true);
@@ -284,7 +301,7 @@ describe('getLiveView', () => {
   });
 
   it('dashboard announcements show in the feed, newest first, filtered by server, with their status', () => {
-    seedDemo(db, NOW);
+    useDemo();
     const ins = db.prepare('INSERT INTO announcements (server, created_at, delivered_at, text) VALUES (?, ?, ?, ?)');
     ins.run(1, NOW - 1000, NOW - 500, 'Restart dans 5 minutes');
     ins.run(2, NOW - 2000, null, 'Wipe ce soir');

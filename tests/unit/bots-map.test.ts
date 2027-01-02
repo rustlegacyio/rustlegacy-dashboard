@@ -343,5 +343,5 @@ describe('demo seed positions', () => {
     expect(r.b).toBeLessThanOrEqual(2800);
     expect(r.c).toBeGreaterThanOrEqual(-2800);
     expect(r.d).toBeLessThanOrEqual(2800);
-  });
+  }, 20_000); // seeding alone takes 2 s, more on a loaded machine
 });
