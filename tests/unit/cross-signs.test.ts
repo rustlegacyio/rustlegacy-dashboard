@@ -89,7 +89,7 @@ describe('cross signs', () => {
     seen('opened a door', HOUR);
     const run = (bans: string[] = []) => {
       const b = new Map(bans.map((id) => [id, null]));
-      return runWatchRules(db, [], b, NOW, { text: RULES.text, found: crossAlerts(db, RULES, b, NOW) });
+      return runWatchRules(db, [], b, NOW, [{ text: RULES.text, found: crossAlerts(db, RULES, b, NOW) }]);
     };
     expect(run()).toEqual([]);
     seen('hopped', MIN);
