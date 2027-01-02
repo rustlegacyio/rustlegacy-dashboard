@@ -1,9 +1,13 @@
 import type { Db } from '../db/client';
+import { MAP_KINDS, MAP_KINDS_SQL } from '../db/schema';
 import type { ServerId } from '../parse/types';
 import { MAP_BOUNDS } from '../map/projection';
 import { finiteOrUndef, inServers } from './util';
 
 export const MAP_POINT_CAP = 5000;
+
+/** These kinds, in the words of the index when it holds them all. */
+const ofKinds = (kinds: string[]) => `${kinds.every((k) => MAP_KINDS.includes(k)) ? `${MAP_KINDS_SQL} AND ` : ''}kind IN (${kinds.map(() => '?').join(', ')})`;
 
 /** Positioned events (x and y not null), newest first, capped at 5000 (`limit` up to 5001 lets a caller tell "exactly 5000" from "more"). Empty `kinds` = no points. */
 export function getMapPoints(
@@ -18,7 +22,7 @@ export function getMapPoints(
   return db
     .prepare(
       `SELECT x, y, kind, ts FROM events
-       WHERE kind IN (${o.kinds.map(() => '?').join(', ')}) AND ts >= ? AND x IS NOT NULL AND y IS NOT NULL${srv}
+       WHERE ${ofKinds(o.kinds)} AND ts >= ? AND x IS NOT NULL AND y IS NOT NULL${srv}
        ORDER BY ts DESC, id DESC LIMIT ?`,
     )
     .all(...params) as { x: number; y: number; kind: string; ts: number }[];
@@ -71,7 +75,7 @@ function eventCells(db: Db, o: { kinds: string[]; sinceMs: number; servers?: num
   return db
     .prepare(
       `SELECT CAST((x - ?) / ? AS INTEGER) AS cx, CAST((y - ?) / ? AS INTEGER) AS cy, COUNT(*) AS n FROM events
-       WHERE kind IN (${o.kinds.map(() => '?').join(', ')}) AND ts >= ? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?${srv}
+       WHERE ${ofKinds(o.kinds)} AND ts >= ? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?${srv}
        GROUP BY cx, cy`,
     )
     .all(...params) as { cx: number; cy: number; n: number }[];

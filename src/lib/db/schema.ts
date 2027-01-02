@@ -1,3 +1,10 @@
+/**
+ * The kinds of events the map draws, and the words that name them in idx_events_map and in its queries (queries/map.ts): SQLite uses
+ * the index only when a query repeats them exactly. To change the list, give the index a new name, or databases keep the old one.
+ */
+export const MAP_KINDS = ['DEATH', 'KILL', 'BUILD', 'PLACE'];
+export const MAP_KINDS_SQL = `(${MAP_KINDS.map((k) => `kind = '${k}'`).join(' OR ')})`;
+
 // Schema SQL embedded as a string so it is bundled with the code and survives
 // the Next standalone output (no runtime file lookup). Times: ms since epoch UTC.
 export const SCHEMA_SQL = `

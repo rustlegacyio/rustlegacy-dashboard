@@ -1,6 +1,6 @@
 import type { Database } from 'better-sqlite3';
 import { backfillServerBans } from '../server-bans';
-import { SCHEMA_SQL } from './schema';
+import { MAP_KINDS_SQL, SCHEMA_SQL } from './schema';
 
 export function migrate(db: Database): void {
   // Base de données créée avant la colonne unreadable_reason : on l'ajoute (les anciennes lignes restent sans raison).
@@ -28,6 +28,8 @@ export function migrate(db: Database): void {
   db.exec("CREATE INDEX IF NOT EXISTS idx_raw_logs_anticheat ON raw_logs (ts) WHERE line LIKE '%[AntiCheat]%'");
   // who searched a place before (loot-story.ts): a few hundred rows a day and server instead of every event; its queries repeat these exact words
   db.exec("CREATE INDEX IF NOT EXISTS idx_events_searched ON events (server, ts, x, y) WHERE kind IN ('LOOT', 'SLEEPER_KILL')");
+  // the map, and every query on deaths by date, for a few kinds only: with all of them, SQLite would read the chat by date too, far slower than by id
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_events_map ON events (kind, ts) WHERE ${MAP_KINDS_SQL}`);
   // the session of each player online (queries/online.ts), asked several times by every page
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_open ON sessions (steam_id, server, joined_at) WHERE left_at IS NULL');
   // who lifted a ban (server-bans.ts): a handful of rows; its query repeats these exact words

@@ -11,7 +11,10 @@ import { applyBatch } from '@/lib/ingest/apply';
 import { getPopulationSeries } from '@/lib/queries/population';
 import { getMachineSeries } from '@/lib/queries/machine';
 import { getUnreadableSummary, searchLogs } from '@/lib/queries/logs';
-import { getMapPoints } from '@/lib/queries/map';
+import { getHeatCells, getMapPoints } from '@/lib/queries/map';
+import { EVENT_KINDS } from '@/lib/screens/map-view';
+import { MAP_KINDS } from '@/lib/db/schema';
+import { lootStory } from '@/lib/loot-story';
 import { getBots } from '@/lib/queries/bots';
 import { seed, T0, ALICE, BOB, CAROL } from '../fixtures/seed';
 
@@ -400,6 +403,21 @@ describe('indexes the queries count on', () => {
   it('the open session of a player online', () => {
     seed(db);
     for (const p of plans('left_at IS NULL', () => getOnline(db, T0))) expect(p).toContain('idx_sessions_open');
+  });
+  it('the map: its index holds every kind it draws, and its two queries use it', () => {
+    expect(Object.values(EVENT_KINDS).flat().filter((k) => !MAP_KINDS.includes(k))).toEqual([]);
+    for (const kinds of [...Object.values(EVENT_KINDS), MAP_KINDS]) for (const servers of [undefined, [1, 2]]) {
+      const o = { kinds, sinceMs: T0, servers };
+      for (const p of plans('FROM events', () => { getMapPoints(db, o); getHeatCells(db, o); })) expect(p).toContain('idx_events_map');
+    }
+  });
+  it('a kind outside the index is still found', () => {
+    db.prepare("INSERT INTO events (server, ts, kind, x, y, cursor) VALUES (1, ?, 'RAID', 1, 1, 'r'), (1, ?, 'KILL', 1, 1, 'k')").run(T0, T0);
+    const o = { kinds: ['RAID', 'KILL'], sinceMs: 0 };
+    expect([getMapPoints(db, o).length, getHeatCells(db, o).total]).toEqual([2, 2]);
+  });
+  it('the deaths of one player are found by the player, not among those of everyone', () => {
+    for (const p of plans("kind = 'DEATH'", () => lootStory(db, ALICE, [], [], T0))) expect(p).toContain('idx_events_actor_ts');
   });
 });
 

@@ -101,8 +101,9 @@ export function refreshOpinions(db: Db, nowMs: number, rules: OpinionRules | nul
   const days = Math.max(KILL_DAYS, ...kills.map((k) => k.days));
   const theirs = killsOf(db, new Set(todo.map((x) => x.target)), oldest - days * DAY_MS, kills.flatMap((k) => k.skip));
   const played = db.prepare('SELECT COALESCE(SUM(MIN(COALESCE(left_at, @ts), @ts) - joined_at), 0) FROM sessions WHERE steam_id = @id AND joined_at < @ts').pluck();
+  // +kind: by the player, not by every death of the period (idx_events_map)
   const killedBy = db.prepare(
-    "SELECT ts, detail FROM events WHERE actor_id = ? AND ts BETWEEN ? AND ? AND server = ? AND kind = 'DEATH' ORDER BY ts DESC",
+    "SELECT ts, detail FROM events WHERE actor_id = ? AND ts BETWEEN ? AND ? AND server = ? AND +kind = 'DEATH' ORDER BY ts DESC",
   );
   const save = db.prepare(
     `INSERT INTO report_opinions (event_id, level, why, killed_min, final, rules) VALUES (@id, @level, @why, @killedMin, @final, @rules)

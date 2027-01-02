@@ -63,6 +63,16 @@ describe('parseReportRules', () => {
 });
 
 describe('refreshOpinions', () => {
+  it('finds the deaths of an author by the author, not among those of everyone', () => {
+    report(T - MIN);
+    const spy = vi.spyOn(db, 'prepare');
+    refreshOpinions(db, T, RULES);
+    const sql = spy.mock.calls.map((c) => c[0]).filter((q) => q.includes('WHERE actor_id = ?') && q.includes("'DEATH'"));
+    spy.mockRestore();
+    expect(sql).toHaveLength(1);
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql[0]}`).all(ANN, 1, 2, 1) as { detail: string }[];
+    expect(plan.map((r) => r.detail).join()).toContain('idx_events_actor_ts');
+  });
   it('writes nothing without rules', () => {
     const id = report(T);
     expect(refreshOpinions(db, T, null)).toEqual([]);

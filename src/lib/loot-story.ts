@@ -177,7 +177,8 @@ export function lootStory(db: Db, player: string, alerts: { server: number; ts: 
     "SELECT ts, kind, actor_id AS id, x, y, detail FROM events WHERE kind IN ('LOOT', 'SLEEPER_KILL') AND server = ? AND ts BETWEEN ? AND ? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY ts",
   );
   type Seen = { ts: number; kind: string; id: string | null; x: number; y: number; detail: string };
-  const deaths = db.prepare("SELECT ts, x, y, detail FROM events WHERE actor_id = ? AND kind = 'DEATH' AND server = ? AND ts BETWEEN ? AND ? ORDER BY ts DESC");
+  // +kind: by the player, not by every death of the period (idx_events_map)
+  const deaths = db.prepare("SELECT ts, x, y, detail FROM events WHERE actor_id = ? AND +kind = 'DEATH' AND server = ? AND ts BETWEEN ? AND ? ORDER BY ts DESC");
   const isBanned = db.prepare("SELECT action = 'ban' FROM sanctions WHERE steam_id = ? AND scope = 'game' ORDER BY created_at DESC, id DESC LIMIT 1").pluck();
   const cleared = db.prepare("SELECT 1 FROM events WHERE actor_id = ? AND kind = 'CLEARED' LIMIT 1").pluck();
   const cheater = new Map<string, boolean>();

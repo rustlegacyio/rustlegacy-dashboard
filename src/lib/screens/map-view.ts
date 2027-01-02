@@ -8,7 +8,7 @@ import type { MapParams } from './map-params';
 import { scopeServers } from '../scope';
 import { listServers } from '../servers';
 
-const EVENT_KINDS: Partial<Record<MapKind, string[]>> = { deaths: ['DEATH'], kills: ['KILL'], builds: ['BUILD', 'PLACE'] };
+export const EVENT_KINDS: Partial<Record<MapKind, string[]>> = { deaths: ['DEATH'], kills: ['KILL'], builds: ['BUILD', 'PLACE'] };
 const ORDER: MapKind[] = ['deaths', 'kills', 'builds', 'players', 'bots', 'bases'];
 
 /** `layers`/`total` hold only in-bounds points (what is drawn and counted); `outside` counts the others. */
