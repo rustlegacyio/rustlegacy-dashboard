@@ -16,9 +16,9 @@ test('after a live refresh: no prefetch again, and a tab pressed shows at once t
   const refreshed = page.waitForResponse((r) => rsc(new URL(r.url())));
   prefetches = 0;
   await page.clock.runFor(10_000);
-  await (await refreshed).finished();
+  await refreshed;
   await page.clock.runFor(1000);
-  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(1500); // real time: a prefetch would leave as soon as the refresh is in the page
   expect(prefetches).toBe(0);
 
   const held: (() => void)[] = [];
